@@ -4,11 +4,36 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle2, Clock, Hourglass, PackageCheck, ReceiptText, Wallet } from "lucide-react";
 import { PageHeader, StatCard } from "@/components/admin/admin-shell";
 import { BatchStatusBadge, OrderStatusBadge, PaymentStatusBadge } from "@/components/ui";
-import { REVENUE_WEEKS } from "@/lib/mock-data";
 import { batchLabel, openBatches } from "@/lib/availability";
 import { cn, compactRupiah, formatDateTime, formatDay, ORDER_STATUS_LABEL, rupiah } from "@/lib/format";
 import { useStore } from "@/lib/store";
-import type { OrderStatus } from "@/lib/types";
+import type { Order, OrderStatus } from "@/lib/types";
+
+const DAY = 86_400_000;
+
+function weekStart(iso: string) {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  const t = Date.UTC(y, m - 1, d);
+  return t - ((new Date(t).getUTCDay() + 6) % 7) * DAY;
+}
+
+function isoWeek(start: number) {
+  const thursday = new Date(start + 3 * DAY);
+  const firstThursday = Date.UTC(thursday.getUTCFullYear(), 0, 4);
+  const firstStart = firstThursday - ((new Date(firstThursday).getUTCDay() + 6) % 7) * DAY;
+  return Math.round((start - firstStart) / (7 * DAY)) + 1;
+}
+
+function weeklyRevenue(orders: Order[], paid: Order[]) {
+  const latest = orders.reduce<string | null>((m, o) => (!m || o.createdAt > m ? o.createdAt : m), null);
+  if (!latest) return [{ label: "Now", value: 0 }];
+  const current = weekStart(latest);
+  return Array.from({ length: 9 }, (_, i) => {
+    const start = current - (8 - i) * 7 * DAY;
+    const value = paid.filter((o) => weekStart(o.createdAt) === start).reduce((s, o) => s + o.total, 0);
+    return { label: i === 8 ? "Now" : `W${isoWeek(start)}`, value };
+  });
+}
 
 const statusColor: Record<OrderStatus, string> = {
   "pending-confirmation": "#d9c7a6",
@@ -31,8 +56,8 @@ export default function DashboardPage() {
   const revenue = paid.reduce((s, o) => s + o.jastipTotal + o.deliveryFee, 0);
   const gmv = paid.reduce((s, o) => s + o.total, 0);
 
-  const weeks = [...REVENUE_WEEKS, { label: "Now", value: gmv }];
-  const max = Math.max(...weeks.map((w) => w.value));
+  const weeks = weeklyRevenue(orders, paid);
+  const max = Math.max(1, ...weeks.map((w) => w.value));
 
   const statusCounts = (Object.keys(ORDER_STATUS_LABEL) as OrderStatus[])
     .map((s) => ({ s, n: orders.filter((o) => o.status === s).length }))
