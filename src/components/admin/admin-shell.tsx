@@ -12,7 +12,6 @@ import {
   Menu,
   Package,
   ReceiptText,
-  RotateCcw,
   Store,
   Wallet,
   X,
@@ -34,7 +33,7 @@ const nav = [
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { admin, hydrated, logout, resetDemo, orders } = useStore();
+  const { admin, hydrated, logout, orders, customer } = useStore();
   const [open, setOpen] = useState(false);
   const pending = orders.filter((o) => ["proof-submitted", "verification"].includes(o.paymentStatus) && o.status !== "cancelled").length;
 
@@ -82,13 +81,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       <Link href="/" target="_blank" className="flex min-h-10 items-center gap-3 rounded-md px-3 text-sm text-cream/60 hover:text-cream">
         <ExternalLink className="size-4" /> Lihat website
       </Link>
-      <button type="button" onClick={resetDemo} className="flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-sm text-cream/60 hover:text-cream">
-        <RotateCcw className="size-4" /> Reset data demo
-      </button>
       <button
         type="button"
-        onClick={() => {
-          logout();
+        onClick={async () => {
+          await logout();
           router.replace("/admin/login");
         }}
         className="flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-sm text-cream/60 hover:text-cream"
@@ -97,9 +93,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </button>
       <div className="mt-3 flex items-center gap-3 rounded-md bg-cream/10 p-3">
         <span className="grid size-9 place-items-center rounded-full bg-yellow font-display font-bold text-ink">SB</span>
-        <div className="text-xs">
+        <div className="min-w-0 text-xs">
           <p className="font-semibold text-cream">Owner</p>
-          <p className="text-cream/50">owner@shopandbite.id</p>
+          <p className="truncate text-cream/50">{customer?.email ?? ""}</p>
         </div>
       </div>
     </div>

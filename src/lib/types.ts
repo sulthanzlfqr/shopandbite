@@ -22,6 +22,7 @@ export type Restaurant = {
   popular?: boolean;
   createdAt: string;
   infoVerified?: boolean;
+  position?: number;
 };
 
 export type Product = {
@@ -40,6 +41,7 @@ export type Product = {
   popular?: boolean;
   isDemo?: boolean;
   unit?: string;
+  position?: number;
 };
 
 export type BatchStatus = "open" | "closed" | "completed";
@@ -52,6 +54,8 @@ export type Batch = {
   deadline: string;
   status: BatchStatus;
   capacity: number;
+  orderCount?: number;
+  position?: number;
 };
 
 export type Availability = "available" | "limited" | "next" | "sold-out";
@@ -117,6 +121,14 @@ export type OrderItem = {
   qty: number;
 };
 
+export type OrderProof = {
+  key: string;
+  uploadedAt: string;
+  contentType: string;
+};
+
+export type OrderAddressSnapshot = Omit<Address, "isDefault">;
+
 export type Order = {
   id: string;
   createdAt: string;
@@ -140,6 +152,7 @@ export type Order = {
   status: OrderStatus;
   paymentStatus: PaymentStatus;
   proofUploaded?: boolean;
+  proof?: OrderProof | null;
   courierTracking?: string;
 };
 

@@ -1,21 +1,15 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { BATCHES, EXPENSES, ORDERS, PRODUCTS, RESTAURANTS } from "./mock-data";
+import { arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDocs, increment, query, serverTimestamp, setDoc, where, writeBatch } from "firebase/firestore";
+import { apiFetch, errorMessage, uploadToSignedUrl } from "./api";
+import { useAdminData } from "./data/admin-data";
+import { nextPosition, useCatalog } from "./data/catalog";
+import { firestoreErrorMessage } from "./data/convert";
+import { useOrders } from "./data/orders";
 import { useSession } from "./data/session";
-import { COURIER_FEE } from "./format";
+import { firestore } from "./firebase/client";
 import type { Address, Batch, CartItem, Customer, DeliveryMethod, Expense, Order, PaymentMethod, Product, Restaurant } from "./types";
-
-type Persisted = {
-  restaurants: Restaurant[];
-  products: Product[];
-  batches: Batch[];
-  orders: Order[];
-  cart: CartItem[];
-  expenses: Expense[];
-  checklist: Record<string, string[]>;
-  admin: boolean;
-};
 
 export type CartLine = CartItem & { product: Product; batch?: Batch; restaurant?: Restaurant };
 
@@ -29,8 +23,21 @@ export type NewOrderInput = {
   paymentMethod: PaymentMethod;
 };
 
-type StoreValue = Persisted & {
+export type ImageKind = "restaurant-cover" | "restaurant-logo" | "product";
+
+type StoreValue = {
+  restaurants: Restaurant[];
+  products: Product[];
+  batches: Batch[];
+  orders: Order[];
+  cart: CartItem[];
+  expenses: Expense[];
+  checklist: Record<string, string[]>;
+  admin: boolean;
   hydrated: boolean;
+  authReady: boolean;
+  catalogReady: boolean;
+  ordersReady: boolean;
   cartLines: CartLine[];
   cartCount: number;
   cartTotals: { subtotal: number; jastip: number };
@@ -38,11 +45,14 @@ type StoreValue = Persisted & {
   setQty: (productId: string, qty: number) => void;
   removeFromCart: (productId: string) => void;
   clearCart: () => void;
-  createOrder: (input: NewOrderInput) => Order;
+  createOrder: (input: NewOrderInput) => Promise<string>;
   updateOrder: (id: string, patch: Partial<Order>) => void;
-  setOrderPayment: (id: string, method: PaymentMethod) => void;
+  setOrderPayment: (id: string, method: PaymentMethod) => Promise<void>;
+  markProofSent: (id: string) => Promise<void>;
+  uploadProof: (id: string, file: File) => Promise<void>;
+  getProofUrl: (id: string) => Promise<string>;
+  uploadImage: (kind: ImageKind, id: string, file: File) => Promise<string>;
   customer: Customer | null;
-  authReady: boolean;
   refreshClaims: () => Promise<boolean>;
   signOut: () => Promise<void>;
   updateProfile: (patch: Partial<Pick<Customer, "name" | "phone">>) => void;
@@ -59,38 +69,26 @@ type StoreValue = Persisted & {
   resetChecklist: (batchId: string) => void;
   addExpense: (expense: Expense) => void;
   removeExpense: (id: string) => void;
-  login: () => void;
-  logout: () => void;
-  resetDemo: () => void;
+  logout: () => Promise<void>;
   toast: string | null;
   notify: (message: string) => void;
 };
 
-const STORAGE_KEY = "shopandbite-prototype-v3";
-
-const initialState: Persisted = {
-  restaurants: RESTAURANTS,
-  products: PRODUCTS,
-  batches: BATCHES,
-  orders: ORDERS,
-  cart: [],
-  expenses: EXPENSES,
-  checklist: {},
-  admin: false,
-};
+const CART_KEY = "shopandbite-cart-v1";
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 const StoreContext = createContext<StoreValue | null>(null);
 const ServerContext = createContext<StoreValue | null>(null);
 
-function derive(state: Persisted) {
-  const cartLines: CartLine[] = state.cart
+function deriveCart(cart: CartItem[], products: Product[], batches: Batch[], restaurants: Restaurant[]) {
+  const cartLines: CartLine[] = cart
     .map((c) => {
-      const product = state.products.find((p) => p.id === c.productId)!;
+      const product = products.find((p) => p.id === c.productId)!;
       return {
         ...c,
         product,
-        batch: state.batches.find((b) => b.id === c.batchId),
-        restaurant: product ? state.restaurants.find((r) => r.id === product.restaurantId) : undefined,
+        batch: batches.find((b) => b.id === c.batchId),
+        restaurant: product ? restaurants.find((r) => r.id === product.restaurantId) : undefined,
       };
     })
     .filter((l) => l.product);
@@ -111,49 +109,12 @@ function randomCode() {
   return out;
 }
 
-function nowIso() {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
 export function StoreProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<Persisted>(initialState);
-  const [hydrated, setHydrated] = useState(false);
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [cartLoaded, setCartLoaded] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [paymentOverlay, setPaymentOverlay] = useState<Record<string, PaymentMethod>>({});
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const stateRef = useRef(state);
-  const notifyRef = useRef<(message: string) => void>(() => {});
-  const stableNotify = useCallback((message: string) => notifyRef.current(message), []);
-  const session = useSession(stableNotify);
-  const uidRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    uidRef.current = session.user?.uid ?? null;
-  }, [session.user]);
-
-  useEffect(() => {
-    stateRef.current = state;
-  }, [state]);
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const { restaurants, products, batches, orders, cart, expenses, checklist, admin } = JSON.parse(raw) as Partial<Persisted>;
-        const saved = Object.fromEntries(Object.entries({ restaurants, products, batches, orders, cart, expenses, checklist, admin }).filter(([, v]) => v !== undefined));
-        setState((s) => ({ ...s, ...saved }));
-      }
-    } catch {}
-    setHydrated(true);
-  }, []);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {}
-  }, [state, hydrated]);
 
   const notify = useCallback((message: string) => {
     setToast(message);
@@ -161,18 +122,49 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toastTimer.current = setTimeout(() => setToast(null), 2400);
   }, []);
 
+  const session = useSession(notify);
+  const catalog = useCatalog(notify);
+  const uid = session.user?.uid ?? null;
+  const { orders: rawOrders, ordersReady } = useOrders(uid, session.admin, session.authReady, notify);
+  const adminData = useAdminData(session.admin, notify);
+
+  const orders = useMemo(
+    () => (Object.keys(paymentOverlay).length ? rawOrders.map((o) => (paymentOverlay[o.id] ? { ...o, paymentMethod: paymentOverlay[o.id] } : o)) : rawOrders),
+    [rawOrders, paymentOverlay],
+  );
+
+  const stateRef = useRef({ cart, products: catalog.products, restaurants: catalog.restaurants, batches: catalog.batches, orders });
   useEffect(() => {
-    notifyRef.current = notify;
-  }, [notify]);
+    stateRef.current = { cart, products: catalog.products, restaurants: catalog.restaurants, batches: catalog.batches, orders };
+  }, [cart, catalog.products, catalog.restaurants, catalog.batches, orders]);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(CART_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw) as unknown;
+        if (Array.isArray(saved)) setCart(saved.filter((c) => c && typeof c.productId === "string" && typeof c.batchId === "string" && typeof c.qty === "number"));
+      }
+    } catch {}
+    setCartLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (!cartLoaded) return;
+    try {
+      localStorage.setItem(CART_KEY, JSON.stringify(cart));
+    } catch {}
+  }, [cart, cartLoaded]);
+
+  const fail = useCallback((fallback: string) => (err: unknown) => notify(firestoreErrorMessage(err, fallback)), [notify]);
 
   const addToCart = useCallback(
     (productId: string, batchId: string, qty = 1) => {
-      setState((s) => {
-        const existing = s.cart.find((c) => c.productId === productId);
-        const cart = existing
-          ? s.cart.map((c) => (c.productId === productId ? { ...c, batchId, qty: Math.min(c.qty + qty, 20) } : c))
-          : [...s.cart, { productId, batchId, qty }];
-        return { ...s, cart };
+      setCart((list) => {
+        const existing = list.find((c) => c.productId === productId);
+        return existing
+          ? list.map((c) => (c.productId === productId ? { ...c, batchId, qty: Math.min(c.qty + qty, 20) } : c))
+          : [...list, { productId, batchId, qty }];
       });
       const p = stateRef.current.products.find((x) => x.id === productId);
       notify(`${p?.name ?? "Produk"} masuk keranjang`);
@@ -181,154 +173,197 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const setQty = useCallback((productId: string, qty: number) => {
-    setState((s) => ({
-      ...s,
-      cart: s.cart.map((c) => (c.productId === productId ? { ...c, qty: Math.max(1, Math.min(qty, 20)) } : c)),
-    }));
+    setCart((list) => list.map((c) => (c.productId === productId ? { ...c, qty: Math.max(1, Math.min(qty, 20)) } : c)));
   }, []);
 
   const removeFromCart = useCallback((productId: string) => {
-    setState((s) => ({ ...s, cart: s.cart.filter((c) => c.productId !== productId) }));
+    setCart((list) => list.filter((c) => c.productId !== productId));
   }, []);
 
-  const clearCart = useCallback(() => setState((s) => ({ ...s, cart: [] })), []);
+  const clearCart = useCallback(() => setCart([]), []);
 
-  const derived = useMemo(() => derive(state), [state]);
-
-  const createOrder = useCallback((input: NewOrderInput) => {
-    const s = stateRef.current;
-    const batch = s.batches.find((b) => b.id === input.batchId);
-    const items = s.cart
-      .map((c) => {
-        const p = s.products.find((x) => x.id === c.productId);
-        if (!p) return null;
-        const r = s.restaurants.find((x) => x.id === p.restaurantId);
-        return { productId: p.id, restaurantId: p.restaurantId, restaurantName: r?.name ?? "-", name: p.name, price: p.price, jastipFee: p.jastipFee, qty: c.qty };
-      })
-      .filter((x): x is NonNullable<typeof x> => x !== null);
-    const subtotal = items.reduce((sum, i) => sum + i.price * i.qty, 0);
-    const jastipTotal = items.reduce((sum, i) => sum + i.jastipFee * i.qty, 0);
-    const deliveryFee = input.delivery === "courier" ? COURIER_FEE : 0;
-    const addr = input.delivery === "courier" ? input.address : undefined;
-    const order: Order = {
-      id: `SNB-${batch?.number ?? "00"}-${randomCode()}`,
-      createdAt: nowIso(),
-      customerId: uidRef.current ?? undefined,
+  const createOrder = useCallback(async (input: NewOrderInput) => {
+    const items = stateRef.current.cart.map((c) => ({ productId: c.productId, qty: c.qty }));
+    const { id } = await apiFetch<{ id: string }>("/api/orders", "POST", {
       customerName: input.customerName,
       whatsapp: input.whatsapp,
       delivery: input.delivery,
-      addressId: addr?.id,
-      addressLabel: addr?.label,
-      address: addr ? [addr.address, addr.district, addr.postalCode].filter(Boolean).join(", ") : undefined,
-      city: addr ? `${addr.city}, ${addr.province}` : undefined,
+      addressId: input.delivery === "courier" ? input.address?.id : undefined,
       batchId: input.batchId,
       notes: input.notes,
       paymentMethod: input.paymentMethod,
-      restaurantIds: Array.from(new Set(items.map((i) => i.restaurantId))),
       items,
-      subtotal,
-      jastipTotal,
-      deliveryFee,
-      total: subtotal + jastipTotal + deliveryFee,
-      status: "pending-confirmation",
-      paymentStatus: "unpaid",
-    };
-    setState((prev) => ({ ...prev, orders: [order, ...prev.orders], cart: [] }));
-    return order;
-  }, []);
-
-  const updateOrder = useCallback((id: string, patch: Partial<Order>) => {
-    setState((s) => ({ ...s, orders: s.orders.map((o) => (o.id === id ? { ...o, ...patch } : o)) }));
-  }, []);
-
-  const setOrderPayment = useCallback((id: string, method: PaymentMethod) => {
-    setState((s) => ({ ...s, orders: s.orders.map((o) => (o.id === id ? { ...o, paymentMethod: method } : o)) }));
-  }, []);
-
-  const saveRestaurant = useCallback((restaurant: Restaurant) => {
-    setState((s) => {
-      const exists = s.restaurants.some((r) => r.id === restaurant.id);
-      return {
-        ...s,
-        restaurants: exists ? s.restaurants.map((r) => (r.id === restaurant.id ? restaurant : r)) : [restaurant, ...s.restaurants],
-      };
     });
+    setCart([]);
+    return id;
   }, []);
 
-  const deleteRestaurant = useCallback((id: string) => {
-    setState((s) => {
-      const productIds = s.products.filter((p) => p.restaurantId === id).map((p) => p.id);
-      return {
-        ...s,
-        restaurants: s.restaurants.filter((r) => r.id !== id),
-        products: s.products.filter((p) => p.restaurantId !== id),
-        cart: s.cart.filter((c) => !productIds.includes(c.productId)),
-      };
-    });
+  const updateOrder = useCallback(
+    (id: string, patch: Partial<Order>) => {
+      const db = firestore();
+      const current = stateRef.current.orders.find((o) => o.id === id);
+      const data: Record<string, unknown> = { updatedAt: serverTimestamp() };
+      if (patch.status) data.status = patch.status;
+      if (patch.paymentStatus) data.paymentStatus = patch.paymentStatus;
+      if ("proofUploaded" in patch) data.proofUploaded = !!patch.proofUploaded;
+      if ("courierTracking" in patch) data.courierTracking = patch.courierTracking ? patch.courierTracking : deleteField();
+      const batch = writeBatch(db);
+      batch.update(doc(db, "orders", id), data);
+      if (current && patch.status && patch.status !== current.status && stateRef.current.batches.some((b) => b.id === current.batchId)) {
+        const wasCancelled = current.status === "cancelled";
+        const nowCancelled = patch.status === "cancelled";
+        if (wasCancelled !== nowCancelled) batch.update(doc(db, "batches", current.batchId), { orderCount: increment(nowCancelled ? -1 : 1) });
+      }
+      batch.commit().catch(fail("Gagal memperbarui order"));
+    },
+    [fail],
+  );
+
+  const setOrderPayment = useCallback(
+    async (id: string, method: PaymentMethod) => {
+      setPaymentOverlay((o) => ({ ...o, [id]: method }));
+      try {
+        await apiFetch(`/api/orders/${encodeURIComponent(id)}/payment`, "PATCH", { paymentMethod: method });
+      } catch (err) {
+        notify(errorMessage(err, "Gagal mengganti metode pembayaran"));
+      } finally {
+        setPaymentOverlay(({ [id]: _drop, ...rest }) => {
+          void _drop;
+          return rest;
+        });
+      }
+    },
+    [notify],
+  );
+
+  const markProofSent = useCallback(async (id: string) => {
+    await apiFetch(`/api/orders/${encodeURIComponent(id)}/payment`, "PATCH", { proofSent: true });
   }, []);
 
-  const saveProduct = useCallback((product: Product) => {
-    setState((s) => {
-      const exists = s.products.some((p) => p.id === product.id);
-      return {
-        ...s,
-        products: exists ? s.products.map((p) => (p.id === product.id ? product : p)) : [product, ...s.products],
-      };
-    });
+  const uploadProof = useCallback(async (id: string, file: File) => {
+    if (!IMAGE_TYPES.includes(file.type)) throw new Error("Format file harus JPG, PNG, atau WEBP.");
+    if (file.size > 5 * 1024 * 1024) throw new Error("Ukuran file maksimal 5 MB.");
+    const path = `/api/orders/${encodeURIComponent(id)}/proof`;
+    const { uploadUrl, key } = await apiFetch<{ uploadUrl: string; key: string }>(path, "POST", { contentType: file.type, size: file.size });
+    await uploadToSignedUrl(uploadUrl, file);
+    await apiFetch(path, "PUT", { key });
   }, []);
 
-  const deleteProduct = useCallback((id: string) => {
-    setState((s) => ({
-      ...s,
-      products: s.products.filter((p) => p.id !== id),
-      cart: s.cart.filter((c) => c.productId !== id),
-    }));
+  const getProofUrl = useCallback(async (id: string) => {
+    const { url } = await apiFetch<{ url: string }>(`/api/orders/${encodeURIComponent(id)}/proof-url`, "GET");
+    return url;
   }, []);
 
-  const saveBatch = useCallback((batch: Batch) => {
-    setState((s) => {
-      const exists = s.batches.some((b) => b.id === batch.id);
-      return {
-        ...s,
-        batches: exists ? s.batches.map((b) => (b.id === batch.id ? batch : b)) : [batch, ...s.batches],
-      };
-    });
+  const uploadImage = useCallback(async (kind: ImageKind, id: string, file: File) => {
+    if (!IMAGE_TYPES.includes(file.type)) throw new Error("Format foto harus JPG, PNG, atau WEBP.");
+    if (file.size > 3 * 1024 * 1024) throw new Error("Ukuran foto maksimal 3 MB.");
+    const { uploadUrl, publicUrl } = await apiFetch<{ uploadUrl: string; publicUrl: string }>("/api/upload/image", "POST", { kind, id, contentType: file.type, size: file.size });
+    await uploadToSignedUrl(uploadUrl, file);
+    return publicUrl;
   }, []);
 
-  const deleteBatch = useCallback((id: string) => {
-    setState((s) => ({
-      ...s,
-      batches: s.batches.filter((b) => b.id !== id),
-      cart: s.cart.filter((c) => c.batchId !== id),
-    }));
-  }, []);
+  const saveRestaurant = useCallback(
+    (restaurant: Restaurant) => {
+      const list = stateRef.current.restaurants;
+      const exists = list.some((r) => r.id === restaurant.id);
+      const data = { ...restaurant, position: exists ? restaurant.position : nextPosition(list) };
+      setDoc(doc(firestore(), "restaurants", restaurant.id), data).catch(fail("Gagal menyimpan resto"));
+    },
+    [fail],
+  );
 
-  const toggleChecklist = useCallback((batchId: string, key: string) => {
-    setState((s) => {
-      const list = s.checklist[batchId] ?? [];
-      const next = list.includes(key) ? list.filter((k) => k !== key) : [...list, key];
-      return { ...s, checklist: { ...s.checklist, [batchId]: next } };
-    });
-  }, []);
+  const deleteRestaurant = useCallback(
+    (id: string) => {
+      const db = firestore();
+      const productIds = stateRef.current.products.filter((p) => p.restaurantId === id).map((p) => p.id);
+      setCart((list) => list.filter((c) => !productIds.includes(c.productId)));
+      (async () => {
+        const snap = await getDocs(query(collection(db, "products"), where("restaurantId", "==", id)));
+        const refs = [doc(db, "restaurants", id), ...snap.docs.map((d) => d.ref)];
+        for (let i = 0; i < refs.length; i += 400) {
+          const batch = writeBatch(db);
+          refs.slice(i, i + 400).forEach((ref) => batch.delete(ref));
+          await batch.commit();
+        }
+      })().catch(fail("Gagal menghapus resto"));
+    },
+    [fail],
+  );
 
-  const resetChecklist = useCallback((batchId: string) => {
-    setState((s) => ({ ...s, checklist: { ...s.checklist, [batchId]: [] } }));
-  }, []);
+  const saveProduct = useCallback(
+    (product: Product) => {
+      const list = stateRef.current.products;
+      const exists = list.some((p) => p.id === product.id);
+      const data = { ...product, position: exists ? product.position : nextPosition(list) };
+      setDoc(doc(firestore(), "products", product.id), data).catch(fail("Gagal menyimpan menu"));
+    },
+    [fail],
+  );
 
-  const addExpense = useCallback((expense: Expense) => {
-    setState((s) => ({ ...s, expenses: [...s.expenses, expense] }));
-  }, []);
+  const deleteProduct = useCallback(
+    (id: string) => {
+      setCart((list) => list.filter((c) => c.productId !== id));
+      deleteDoc(doc(firestore(), "products", id)).catch(fail("Gagal menghapus menu"));
+    },
+    [fail],
+  );
 
-  const removeExpense = useCallback((id: string) => {
-    setState((s) => ({ ...s, expenses: s.expenses.filter((e) => e.id !== id) }));
-  }, []);
+  const saveBatch = useCallback(
+    (batch: Batch) => {
+      const list = stateRef.current.batches;
+      const exists = list.some((b) => b.id === batch.id);
+      const { orderCount: _count, ...rest } = batch;
+      void _count;
+      const data = { ...rest, position: exists ? batch.position : nextPosition(list) };
+      setDoc(doc(firestore(), "batches", batch.id), data, { merge: true }).catch(fail("Gagal menyimpan batch"));
+    },
+    [fail],
+  );
 
-  const login = useCallback(() => setState((s) => ({ ...s, admin: true })), []);
-  const logout = useCallback(() => setState((s) => ({ ...s, admin: false })), []);
-  const resetDemo = useCallback(() => {
-    setState({ ...initialState, admin: stateRef.current.admin });
-    notify("Data demo dikembalikan ke awal");
-  }, [notify]);
+  const deleteBatch = useCallback(
+    (id: string) => {
+      setCart((list) => list.filter((c) => c.batchId !== id));
+      deleteDoc(doc(firestore(), "batches", id)).catch(fail("Gagal menghapus batch"));
+    },
+    [fail],
+  );
+
+  const toggleChecklist = useCallback(
+    (batchId: string, key: string) => {
+      const done = (adminData.checklist[batchId] ?? []).includes(key);
+      setDoc(doc(firestore(), "settings", "checklist"), { [batchId]: done ? arrayRemove(key) : arrayUnion(key) }, { merge: true }).catch(fail("Gagal menyimpan ceklis"));
+    },
+    [adminData.checklist, fail],
+  );
+
+  const resetChecklist = useCallback(
+    (batchId: string) => {
+      setDoc(doc(firestore(), "settings", "checklist"), { [batchId]: [] }, { merge: true }).catch(fail("Gagal mereset ceklis"));
+    },
+    [fail],
+  );
+
+  const addExpense = useCallback(
+    (expense: Expense) => {
+      setDoc(doc(firestore(), "expenses", expense.id), { label: expense.label, amount: expense.amount, batchId: expense.batchId ?? null, createdAt: serverTimestamp() }).catch(
+        fail("Gagal menambah pengeluaran"),
+      );
+    },
+    [fail],
+  );
+
+  const removeExpense = useCallback(
+    (id: string) => {
+      deleteDoc(doc(firestore(), "expenses", id)).catch(fail("Gagal menghapus pengeluaran"));
+    },
+    [fail],
+  );
+
+  const logout = useCallback(async () => {
+    await session.signOut();
+  }, [session]);
+
+  const derived = useMemo(() => deriveCart(cart, catalog.products, catalog.batches, catalog.restaurants), [cart, catalog.products, catalog.batches, catalog.restaurants]);
 
   const actions = {
     addToCart,
@@ -338,6 +373,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     createOrder,
     updateOrder,
     setOrderPayment,
+    markProofSent,
+    uploadProof,
+    getProofUrl,
+    uploadImage,
     refreshClaims: session.refreshClaims,
     signOut: session.signOut,
     updateProfile: session.updateProfile,
@@ -354,15 +393,49 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     resetChecklist,
     addExpense,
     removeExpense,
-    login,
     logout,
-    resetDemo,
     notify,
   };
 
-  const ready = hydrated && session.authReady && session.customerReady;
-  const value: StoreValue = { ...state, ...derived, customer: session.customer, authReady: session.authReady, hydrated: ready, toast, ...actions };
-  const [serverValue] = useState<StoreValue>(() => ({ ...initialState, ...derive(initialState), customer: null, authReady: false, hydrated: false, toast: null, ...actions }));
+  const hydrated = cartLoaded && session.authReady && session.customerReady && catalog.catalogReady;
+
+  const value: StoreValue = {
+    restaurants: catalog.restaurants,
+    products: catalog.products,
+    batches: catalog.batches,
+    orders,
+    cart,
+    expenses: adminData.expenses,
+    checklist: adminData.checklist,
+    admin: session.admin,
+    customer: session.customer,
+    hydrated,
+    authReady: session.authReady,
+    catalogReady: catalog.catalogReady,
+    ordersReady,
+    ...derived,
+    toast,
+    ...actions,
+  };
+
+  const [serverValue] = useState<StoreValue>(() => ({
+    restaurants: [],
+    products: [],
+    batches: [],
+    orders: [],
+    cart: [],
+    expenses: [],
+    checklist: {},
+    admin: false,
+    customer: null,
+    hydrated: false,
+    authReady: false,
+    catalogReady: false,
+    ordersReady: false,
+    ...deriveCart([], [], [], []),
+    toast: null,
+    ...actions,
+  }));
 
   return <StoreContext.Provider value={value}><ServerContext.Provider value={serverValue}>{children}</ServerContext.Provider></StoreContext.Provider>;
 }
@@ -380,3 +453,4 @@ export function useStore() {
 export function newId(prefix: string) {
   return `${prefix}${Date.now().toString(36)}${randomCode().toLowerCase()}`;
 }
+

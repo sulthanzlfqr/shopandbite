@@ -61,14 +61,14 @@ function OrderCard({ order }: { order: Order }) {
 
 export function AccountPage() {
   const router = useRouter();
-  const { customer, hydrated, orders, saveAddress, deleteAddress, setDefaultAddress, updateProfile, signOut, notify } = useStore();
+  const { customer, hydrated, ordersReady, orders, saveAddress, deleteAddress, setDefaultAddress, updateProfile, signOut, notify } = useStore();
   const [editing, setEditing] = useState<Address | null>(null);
   const [confirmDel, setConfirmDel] = useState<Address | null>(null);
   const [name, setName] = useState<string | null>(null);
   const [phone, setPhone] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
 
-  if (!hydrated) return <div className="h-[70vh]" />;
+  if (!hydrated || !ordersReady) return <div className="h-[70vh]" />;
   if (!customer) return <LoginGate next="/account" />;
 
   const mine = orders.filter((o) => o.customerId === customer.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -214,9 +214,9 @@ const TABS = [
 ] as const;
 
 export function AccountOrdersPage() {
-  const { customer, hydrated, orders } = useStore();
+  const { customer, hydrated, ordersReady, orders } = useStore();
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("all");
-  if (!hydrated) return <div className="h-[70vh]" />;
+  if (!hydrated || !ordersReady) return <div className="h-[70vh]" />;
   if (!customer) return <LoginGate next="/account/orders" />;
 
   const mine = orders.filter((o) => o.customerId === customer.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -255,8 +255,8 @@ export function AccountOrdersPage() {
 }
 
 export function AccountOrderDetail({ id }: { id: string }) {
-  const { customer, hydrated, orders, batches } = useStore();
-  if (!hydrated) return <div className="h-[70vh]" />;
+  const { customer, hydrated, ordersReady, orders, batches } = useStore();
+  if (!hydrated || !ordersReady) return <div className="h-[70vh]" />;
   if (!customer) return <LoginGate next={`/account/orders/${id}`} />;
   const order = orders.find((o) => o.id === id && o.customerId === customer.id);
   if (!order) {

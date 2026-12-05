@@ -42,9 +42,9 @@ async function commitAll(writes: Write[]) {
 
 async function main() {
   const writes: Write[] = [
-    ...RESTAURANTS.map((r) => ({ collection: "restaurants", id: r.id, data: { ...r } })),
-    ...PRODUCTS.map((p) => ({ collection: "products", id: p.id, data: { ...p } })),
-    ...BATCHES.map((b) => ({ collection: "batches", id: b.id, data: { ...b } })),
+    ...RESTAURANTS.map((r, position) => ({ collection: "restaurants", id: r.id, data: { ...r, position } })),
+    ...PRODUCTS.map((p, position) => ({ collection: "products", id: p.id, data: { ...p, position } })),
+    ...BATCHES.map((b, position) => ({ collection: "batches", id: b.id, data: { ...b, position } })),
     { collection: "settings", id: "public", data: { courierFee: COURIER_FEE, contact: { ...CONTACT }, updatedAt: FieldValue.serverTimestamp() } },
   ];
   await commitAll(writes);

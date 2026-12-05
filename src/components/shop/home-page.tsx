@@ -36,13 +36,13 @@ const steps = [
 
 export function HomePage() {
   const router = useRouter();
-  const { restaurants, products, batches, orders } = useStore();
+  const { restaurants, products, batches } = useStore();
   const [q, setQ] = useState("");
   const active = openBatches(batches)[0];
   const upcoming = batches.filter((b) => b.status === "closed").sort((a, b) => a.shoppingDate.localeCompare(b.shoppingDate))[0];
   const featured = restaurants.filter((r) => r.featured);
   const featuredList = featured.length ? featured : restaurants;
-  const filled = active ? orders.filter((o) => o.batchId === active.id && o.status !== "cancelled").length : 0;
+  const filled = active ? Math.max(0, active.orderCount ?? 0) : 0;
   const pct = active ? Math.min(100, Math.round((filled / active.capacity) * 100)) : 0;
 
   const groups = restaurants.map((r) =>

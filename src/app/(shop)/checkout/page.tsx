@@ -10,6 +10,7 @@ import { EmptyState, SummaryRow } from "@/components/ui";
 import { batchLabel, openBatches } from "@/lib/availability";
 import { cartIssues } from "@/lib/cart-check";
 import { cn, COURIER_FEE, formatDateTime, formatDay, normalizePhone, rupiah } from "@/lib/format";
+import { errorMessage } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import type { Address, DeliveryMethod, PaymentMethod } from "@/lib/types";
 
@@ -87,7 +88,7 @@ export default function CheckoutPage() {
     return Object.keys(e).length === 0;
   };
 
-  const submit = (ev: React.FormEvent) => {
+  const submit = async (ev: React.FormEvent) => {
     ev.preventDefault();
     if (!validate()) {
       requestAnimationFrame(() => document.querySelector("[data-error='true']")?.scrollIntoView({ behavior: "smooth", block: "center" }));
@@ -96,16 +97,22 @@ export default function CheckoutPage() {
     setSubmitting(true);
     const phone = normalizePhone(waValue);
     if (!customer.phone) updateProfile({ phone });
-    const order = createOrder({
-      customerName: nameValue.trim(),
-      whatsapp: phone,
-      delivery,
-      address: delivery === "courier" ? selectedAddress : undefined,
-      batchId,
-      notes: notes.trim() || undefined,
-      paymentMethod: payment,
-    });
-    router.push(`/payment?order=${order.id}&new=1`);
+    try {
+      const id = await createOrder({
+        customerName: nameValue.trim(),
+        whatsapp: phone,
+        delivery,
+        address: delivery === "courier" ? selectedAddress : undefined,
+        batchId,
+        notes: notes.trim() || undefined,
+        paymentMethod: payment,
+      });
+      router.push(`/payment?order=${id}&new=1`);
+    } catch (err) {
+      setSubmitting(false);
+      setErrors({ cart: errorMessage(err, "Gagal bikin pesanan. Coba lagi ya.") });
+      requestAnimationFrame(() => document.querySelector("[data-error='true']")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+    }
   };
 
   const fieldError = (key: keyof Errors) =>

@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { Check, Copy, Info, MessageCircle, PackageSearch, PartyPopper } from "lucide-react";
+import { Check, Copy, Info, Loader2, MessageCircle, PackageSearch, PartyPopper } from "lucide-react";
 import { QrPlaceholder } from "@/components/qr-placeholder";
 import { PaymentPicker, ProviderTile } from "@/components/payment-picker";
 import { EmptyState, OrderStatusBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
 import { BANKS, CONTACT, EWALLETS } from "@/lib/config";
 import { cn, formatDateTime, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
+import { errorMessage } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import type { PaymentMethod } from "@/lib/types";
 
@@ -38,13 +39,26 @@ function steps(m: PaymentMethod, provider?: string) {
 
 export function PaymentPage() {
   const params = useSearchParams();
-  const { orders, batches, updateOrder, setOrderPayment, hydrated, notify } = useStore();
+  const { orders, batches, setOrderPayment, markProofSent, hydrated, ordersReady, customer, notify } = useStore();
   const [copied, setCopied] = useState<string | null>(null);
+  const [marking, setMarking] = useState(false);
   const id = params.get("order");
   const isNew = params.get("new") === "1";
   const order = orders.find((o) => o.id === id);
 
-  if (!hydrated) return <div className="h-[70vh]" />;
+  if (!hydrated || !ordersReady) return <div className="h-[70vh]" />;
+
+  if (!customer) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-20">
+        <EmptyState
+          title="Masuk dulu yuk"
+          body="Halaman pembayaran butuh akun yang dipakai waktu pesan. Masuk pakai Google cuma sekali klik."
+          action={<Link href={`/login?next=${encodeURIComponent(id ? `/payment?order=${id}` : "/account/orders")}`} className="btn-primary mt-2">Masuk dengan Google</Link>}
+        />
+      </div>
+    );
+  }
 
   if (!order) {
     return (
@@ -196,13 +210,21 @@ export function PaymentPage() {
             {editable && (
               <button
                 type="button"
-                onClick={() => {
-                  updateOrder(order.id, { paymentStatus: "proof-submitted", proofUploaded: true });
-                  notify("Sip! Ditandai udah kirim bukti, tunggu dicek admin ya");
+                disabled={marking}
+                onClick={async () => {
+                  setMarking(true);
+                  try {
+                    await markProofSent(order.id);
+                    notify("Sip! Ditandai udah kirim bukti, tunggu dicek admin ya");
+                  } catch (err) {
+                    notify(errorMessage(err, "Gagal menandai bukti, coba lagi ya"));
+                  } finally {
+                    setMarking(false);
+                  }
                 }}
-                className="mt-4 min-h-11 w-full rounded-md border-2 border-dashed border-ink text-sm font-semibold hover:bg-pink-soft"
+                className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border-2 border-dashed border-ink text-sm font-semibold hover:bg-pink-soft disabled:opacity-60"
               >
-                Aku udah kirim bukti bayar via WhatsApp
+                {marking && <Loader2 className="size-4 animate-spin" />} Aku udah kirim bukti bayar via WhatsApp
               </button>
             )}
           </div>

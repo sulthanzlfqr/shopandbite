@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { ORDERS } from "@/lib/mock-data";
 import { AccountOrderDetail } from "@/components/account/account-pages";
 
 type Props = { params: Promise<{ id: string }> };
@@ -8,7 +7,7 @@ type Props = { params: Promise<{ id: string }> };
 export const metadata: Metadata = { title: "Detail Pesanan" };
 
 export function generateStaticParams() {
-  return ORDERS.filter((o) => o.customerId).map((o) => ({ id: o.id }));
+  return [{ id: "SNB-0-XXXX" }];
 }
 
 async function Detail({ params }: Props) {

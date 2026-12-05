@@ -2,26 +2,49 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { AlertCircle, ArrowLeft, Eye, EyeOff, LogIn } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertCircle, ArrowLeft, Loader2 } from "lucide-react";
 import { StampBadge, Wordmark } from "@/components/brand";
+import { GoogleMark } from "@/components/account/login-page";
+import { apiFetch, ApiError, errorMessage } from "@/lib/api";
+import { authErrorMessage, authProvider } from "@/lib/auth";
 import { useStore } from "@/lib/store";
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const { login } = useStore();
-  const [email, setEmail] = useState("owner@shopandbite.id");
-  const [password, setPassword] = useState("");
-  const [show, setShow] = useState(false);
+  const { admin, hydrated, refreshClaims } = useStore();
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!/^\S+@\S+\.\S+$/.test(email)) return setError("Format email belum benar.");
-    if (password.length < 4) return setError("Password minimal 4 karakter (prototype: isi bebas).");
+  useEffect(() => {
+    if (hydrated && admin && !busy) router.replace("/admin/dashboard");
+  }, [hydrated, admin, busy, router]);
+
+  const submit = async () => {
     setError(null);
-    login();
-    router.push("/admin/dashboard");
+    setBusy(true);
+    let user;
+    try {
+      user = await authProvider.signInWithGoogle();
+    } catch (err) {
+      setError(authErrorMessage(err));
+      setBusy(false);
+      return;
+    }
+    try {
+      await apiFetch("/api/admin/claim", "POST");
+      const ok = await refreshClaims();
+      if (!ok) throw new ApiError(403, "Akses owner belum aktif. Coba masuk lagi ya.");
+      router.replace("/admin/dashboard");
+    } catch (err) {
+      await authProvider.signOut().catch(() => {});
+      setError(
+        err instanceof ApiError && err.status === 403
+          ? `${user.email} bukan akun owner Shop and Bite. Masuk pakai akun Google owner yang terdaftar.`
+          : errorMessage(err, "Gagal memeriksa akses owner. Coba lagi ya."),
+      );
+      setBusy(false);
+    }
   };
 
   return (
@@ -46,38 +69,18 @@ export default function AdminLoginPage() {
           </Link>
           <Wordmark className="text-3xl lg:hidden" />
           <h1 className="display mt-6 text-5xl">Owner login</h1>
-          <p className="mt-2 text-sm text-ink/70">Prototype visual, tanpa autentikasi asli. Isi password apa saja (min. 4 karakter).</p>
-          <form onSubmit={submit} className="mt-8 space-y-5" noValidate>
-            <div>
-              <label htmlFor="email" className="label">Email</label>
-              <input id="email" type="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
-            </div>
-            <div>
-              <label htmlFor="password" className="label">Password</label>
-              <div className="relative">
-                <input
-                  id="password"
-                  type={show ? "text" : "password"}
-                  className="input pr-12"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="current-password"
-                  placeholder="••••••••"
-                />
-                <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? "Sembunyikan password" : "Tampilkan password"} className="absolute top-1/2 right-1 grid size-10 -translate-y-1/2 place-items-center text-ink/60">
-                  {show ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
-                </button>
-              </div>
-            </div>
+          <p className="mt-2 text-sm text-ink/70">Masuk pakai akun Google owner. Hanya email yang terdaftar sebagai owner yang bisa membuka dashboard.</p>
+          <div className="mt-8 space-y-5">
+            <button type="button" onClick={submit} disabled={busy || !hydrated} className="btn w-full bg-white text-ink shadow-hard normal-case hover:bg-paper disabled:opacity-60">
+              {busy || !hydrated ? <Loader2 className="size-5 animate-spin" /> : <GoogleMark className="size-5" />}
+              <span className="font-sans text-base font-semibold tracking-normal">Masuk dengan Google</span>
+            </button>
             {error && (
-              <p className="flex items-center gap-2 text-sm font-medium text-red-700">
-                <AlertCircle className="size-4" /> {error}
+              <p className="flex items-start gap-2 text-sm font-medium text-red-700">
+                <AlertCircle className="mt-0.5 size-4 shrink-0" /> {error}
               </p>
             )}
-            <button type="submit" className="btn-primary w-full">
-              <LogIn className="size-4" /> Masuk dashboard
-            </button>
-          </form>
+          </div>
         </div>
       </div>
     </div>

@@ -3,21 +3,40 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { AlertCircle, CreditCard, PackageSearch, ShieldCheck, Truck } from "lucide-react";
+import { AlertCircle, CreditCard, Loader2, PackageSearch, ShieldCheck, Truck } from "lucide-react";
 import { OrderTimeline } from "@/components/account/order-timeline";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/ui";
+import { apiFetch, errorMessage } from "@/lib/api";
 import { batchLabel } from "@/lib/availability";
 import { formatDateTime, paymentMethodLabel, rupiah } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import type { Order } from "@/lib/types";
 
+type TrackResult = Pick<Order, "id" | "status" | "paymentStatus" | "paymentMethod" | "total" | "createdAt" | "delivery" | "batchId" | "city"> & {
+  items: { productId: string; restaurantName: string; name: string; qty: number }[];
+};
+
+function toOrder(r: TrackResult): Order {
+  return {
+    ...r,
+    items: r.items.map((i) => ({ ...i, restaurantId: "", price: 0, jastipFee: 0 })),
+    customerName: "",
+    whatsapp: "",
+    restaurantIds: [],
+    subtotal: 0,
+    jastipTotal: 0,
+    deliveryFee: 0,
+  };
+}
+
 export function TrackPage() {
   const params = useSearchParams();
-  const { orders, batches, hydrated, customer } = useStore();
+  const { batches, customer } = useStore();
   const [orderId, setOrderId] = useState("");
   const [digits, setDigits] = useState("");
-  const [resultId, setResultId] = useState<string | null>(null);
+  const [live, setLive] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const paramOrder = params.get("order");
   const [lastParam, setLastParam] = useState<string | null>(null);
   if (paramOrder !== lastParam) {
@@ -25,23 +44,24 @@ export function TrackPage() {
     if (paramOrder) setOrderId(paramOrder);
   }
 
-  const live: Order | undefined = resultId ? orders.find((o) => o.id === resultId) : undefined;
-
-  const lookup = (e: React.FormEvent) => {
+  const lookup = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const found = orders.find((o) => o.id.toLowerCase() === orderId.trim().toLowerCase());
-    if (!found) {
-      setResultId(null);
-      setError("Order ID gak ketemu. Cek lagi formatnya, contoh SNB-14-XXXX.");
-      return;
-    }
-    if (!/^\d{4}$/.test(digits) || !found.whatsapp.endsWith(digits)) {
-      setResultId(null);
+    if (!/^\d{4}$/.test(digits)) {
+      setLive(null);
       setError("4 digit terakhir WhatsApp gak cocok sama pesanan ini.");
       return;
     }
-    setResultId(found.id);
+    setBusy(true);
+    try {
+      const result = await apiFetch<TrackResult>("/api/track", "POST", { orderId: orderId.trim(), digits }, false);
+      setLive(toOrder(result));
+    } catch (err) {
+      setLive(null);
+      setError(errorMessage(err, "Order ID gak ketemu. Cek lagi formatnya, contoh SNB-14-XXXX."));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const batch = live ? batches.find((b) => b.id === live.batchId) : undefined;
@@ -71,12 +91,11 @@ export function TrackPage() {
           <label htmlFor="digits" className="label flex items-center gap-1"><ShieldCheck className="size-3.5" /> 4 digit akhir WA</label>
           <input id="digits" className="input tracking-[0.3em]" inputMode="numeric" maxLength={4} value={digits} onChange={(e) => setDigits(e.target.value.replace(/\D/g, ""))} placeholder="••••" />
         </div>
-        <button type="submit" className="btn-primary">
-          <PackageSearch className="size-4" /> Cek
+        <button type="submit" className="btn-primary" disabled={busy}>
+          {busy ? <Loader2 className="size-4 animate-spin" /> : <PackageSearch className="size-4" />} Cek
         </button>
         <p className="text-xs text-ink/60 sm:col-span-3">
-          Di prototype ini verifikasinya cuma nyocokin 4 digit terakhir WA. Coba demo:{" "}
-          <button type="button" className="font-semibold underline" onClick={() => { setOrderId("SNB-13-S7PR"); setDigits("0099"); }}>SNB-13-S7PR · 0099</button>
+          Verifikasinya pakai 4 digit terakhir nomor WhatsApp yang kamu isi waktu checkout.
         </p>
       </form>
 
@@ -86,7 +105,7 @@ export function TrackPage() {
         </p>
       )}
 
-      {hydrated && live && (
+      {live && (
         <div className="mt-10 grid gap-6 lg:grid-cols-[1.3fr_1fr]">
           <div className="rounded-xl border-2 border-ink bg-paper p-5 sm:p-6">
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
