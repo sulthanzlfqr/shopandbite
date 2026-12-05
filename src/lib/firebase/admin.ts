@@ -30,6 +30,15 @@ export function adminAuth() {
   return getAuth(adminApp());
 }
 
+let settingsApplied = false;
+
 export function adminDb() {
-  return getFirestore(adminApp());
+  const db = getFirestore(adminApp());
+  if (!settingsApplied) {
+    try {
+      db.settings({ ignoreUndefinedProperties: true });
+    } catch {}
+    settingsApplied = true;
+  }
+  return db;
 }
