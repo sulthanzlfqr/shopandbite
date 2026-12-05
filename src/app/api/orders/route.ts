@@ -3,7 +3,8 @@ import { adminDb } from "@/lib/firebase/admin";
 import { COURIER_FEE } from "@/lib/config";
 import { jsonError, readJson, verifyRequest } from "@/lib/server/auth";
 import { orderCode, parseCreateOrder } from "@/lib/server/orders";
-import type { Address, Batch, OrderAddressSnapshot, OrderItem, Product, Restaurant } from "@/lib/types";
+import { priceOrder } from "@/lib/order-pricing";
+import type { Address, Batch, OrderAddressSnapshot, Product, Restaurant } from "@/lib/types";
 
 export async function POST(request: Request) {
   const token = await verifyRequest(request);
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
   const restaurants = new Map<string, Restaurant>();
   for (const snap of restaurantSnaps) {
     if (!snap.exists) return jsonError(409, "Ada resto yang udah gak tersedia. Cek keranjangmu ya.");
-    const r = snap.data() as Restaurant;
+    const r = { ...(snap.data() as Restaurant), id: snap.id };
     if (!r.isAvailable) return jsonError(409, `${r.name} lagi gak tersedia. Hapus menunya dari keranjang dulu ya.`);
     restaurants.set(snap.id, r);
   }
@@ -58,20 +59,9 @@ export async function POST(request: Request) {
     };
   }
 
-  const items: OrderItem[] = input.items.map((i) => {
-    const p = products.find((x) => x.id === i.productId)!;
-    return {
-      productId: p.id,
-      restaurantId: p.restaurantId,
-      restaurantName: restaurants.get(p.restaurantId)?.name ?? "-",
-      name: p.name,
-      price: p.price,
-      jastipFee: p.jastipFee,
-      qty: i.qty,
-    };
-  });
-  const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
-  const jastipTotal = items.reduce((s, i) => s + i.jastipFee * i.qty, 0);
+  const priced = priceOrder(input.items, new Map(products.map((p) => [p.id, p])), restaurants, input.boxRestaurantIds);
+  if ("error" in priced) return jsonError(400, priced.error);
+  const { items, subtotal, jastipTotal, boxRestaurantIds } = priced;
   const deliveryFee = input.delivery === "courier" ? COURIER_FEE : 0;
 
   const data = {
@@ -79,6 +69,7 @@ export async function POST(request: Request) {
     customerName: input.customerName,
     whatsapp: input.whatsapp,
     items,
+    boxRestaurantIds,
     restaurantIds,
     address,
     delivery: input.delivery,

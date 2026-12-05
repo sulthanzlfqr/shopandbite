@@ -9,6 +9,7 @@ import { errorMessage } from "@/lib/api";
 import { EmptyState, OrderStatusBadge, PaymentMethodBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
 import { formatDateTime, ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
+import { formatFee } from "@/lib/fees";
 import { useStore } from "@/lib/store";
 import type { Order, OrderProof, OrderStatus, PaymentStatus, PaymentType } from "@/lib/types";
 
@@ -281,7 +282,7 @@ function OrderDrawer({
               <li key={i.productId} className="flex justify-between gap-3 py-2">
                 <div>
                   <p className="font-semibold">{i.name} <span className="text-ink/50">×{i.qty}</span></p>
-                  <p className="text-xs text-ink/50">{i.restaurantName} · {rupiah(i.price)} + jastip {rupiah(i.jastipFee)}</p>
+                  <p className="text-xs text-ink/50">{i.restaurantName}{order.boxRestaurantIds?.includes(i.restaurantId) ? " (pakai box)" : ""} · {rupiah(i.price)} + jastip {i.feeUnit ? formatFee(i.jastipFee, i.feeUnit) : rupiah(i.jastipFee)}</p>
                 </div>
                 <p className="tabular-nums">{rupiah((i.price + i.jastipFee) * i.qty)}</p>
               </li>

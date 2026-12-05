@@ -1,3 +1,4 @@
+import { resolveFee } from "./fees";
 import type { Product, Restaurant } from "./types";
 
 const R = (r: Omit<Restaurant, "logo" | "coverImage" | "isAvailable" | "infoVerified"> & Partial<Restaurant>): Restaurant => ({
@@ -11,6 +12,9 @@ const R = (r: Omit<Restaurant, "logo" | "coverImage" | "isAvailable" | "infoVeri
 export const RESTAURANTS: Restaurant[] = [
   R({
     id: "r-roti-macan",
+    feeRule: { amount: 10000, unit: "pcs" },
+    feeOverrides: [{ match: "bundle", amount: 35000, unit: "bundling" }],
+    instagram: "rotimacan",
     slug: "roti-macan",
     name: "Roti Macan",
     description: "Roti artisan sourdough yang sering jadi incaran buat oleh-oleh, plus pastry dan salt bread. Antriannya panjang, jadi biar kami yang antri.",
@@ -27,6 +31,8 @@ export const RESTAURANTS: Restaurant[] = [
   }),
   R({
     id: "r-roti-merak",
+    feeRule: { amount: 15000, unit: "pcs", minQty: 3 },
+    instagram: "rotimerak",
     slug: "toko-roti-merak",
     name: "Toko Roti Merak",
     description: "Roti Merak dengan isian keju dan cokelat, bisa ditambah krim. Ada juga menu susu, kopi, teh susu, dan kombucha.",
@@ -42,6 +48,8 @@ export const RESTAURANTS: Restaurant[] = [
   }),
   R({
     id: "r-puln",
+    feeRule: { amount: 35000, unit: "box" },
+    instagram: "puln__",
     slug: "puln",
     name: "Puln",
     description: "Dessert kataifi dengan signature pistachio cream. Tersedia ukuran personal dan sharing.",
@@ -54,6 +62,9 @@ export const RESTAURANTS: Restaurant[] = [
   }),
   R({
     id: "r-tji-laki-9",
+    feeRule: { amount: 20000, unit: "box" },
+    feeOverrides: [{ match: "drink", amount: 5000, unit: "cup" }],
+    instagram: "tjilaki9",
     slug: "tji-laki-9",
     name: "Tji Laki 9",
     description: "Toko bolu dan kue yang dikenal dengan bolu pisangnya. Ada bolu potong, kue ngeprul, dan minuman khas Tji Laki.",
@@ -68,6 +79,8 @@ export const RESTAURANTS: Restaurant[] = [
   }),
   R({
     id: "r-sepotong-warisan",
+    feeRule: { amount: 20000, unit: "box" },
+    instagram: "sepotongwarisan",
     slug: "sepotong-warisan",
     name: "Sepotong Warisan",
     description: "Kue oleh-oleh Bandung: kue marmer resep Warisan, pastri saritem, dan aneka camilan khas.",
@@ -82,6 +95,7 @@ export const RESTAURANTS: Restaurant[] = [
   }),
   R({
     id: "r-salt",
+    feeRule: { amount: 10000, unit: "pcs" },
     slug: "salt-saltbread",
     name: "Salt Saltbread",
     description: "Spesialis saltbread dengan banyak varian isian, plus shokupan lembut.",
@@ -94,6 +108,7 @@ export const RESTAURANTS: Restaurant[] = [
   }),
   R({
     id: "r-rochi",
+    feeRule: { amount: 10000, unit: "roti" },
     slug: "rochi",
     name: "Rochi",
     description: "Roti mochi: roti lembut dengan mochi kenyal di dalamnya. Ada rasa klasik dan menu musiman.",
@@ -107,6 +122,7 @@ export const RESTAURANTS: Restaurant[] = [
   }),
   R({
     id: "r-bolu-bakar-tunggal",
+    feeRule: { amount: 20000, unit: "box" },
     slug: "bolu-bakar-tunggal",
     name: "Bolu Bakar Tunggal",
     description: "Bolu bakar rasa manis, asin, sampai mix. Varian best seller-nya roombutter, cokelat, dan keju.",
@@ -120,6 +136,8 @@ export const RESTAURANTS: Restaurant[] = [
   }),
   R({
     id: "r-tahu-priangan",
+    feeRule: { amount: 10000, unit: "pcs" },
+    instagram: "tahupriangan",
     slug: "tahu-priangan",
     name: "Tahu Priangan",
     description: "Perusahaan Tahu Priangan: tahu goreng dan kukus aneka isian, pudding tahu, kembang tahu, dan susu kedele.",
@@ -132,6 +150,8 @@ export const RESTAURANTS: Restaurant[] = [
   }),
   R({
     id: "r-batagor-kahuripan",
+    feeRule: { amount: 20000, unit: "box" },
+    instagram: "batagorkahuripan",
     slug: "batagor-kahuripan",
     name: "Batagor Kahuripan",
     description: "Batagor, siomay, dan baso tahu. Ada versi vacuum pack yang pas banget buat dibawa ke luar kota.",
@@ -143,6 +163,8 @@ export const RESTAURANTS: Restaurant[] = [
   }),
   R({
     id: "r-brownies-tjihapit",
+    feeRule: { amount: 20000, unit: "box" },
+    instagram: "brownies.tjihapitt",
     slug: "brownies-tjihapit",
     name: "Brownies Tjihapit",
     description: "Brownies fudgy yang dipanggang tiap hari. Bisa beli satu loyang utuh atau per slice.",
@@ -155,6 +177,8 @@ export const RESTAURANTS: Restaurant[] = [
   }),
   R({
     id: "r-bolen-tjihapit",
+    feeRule: { amount: 20000, unit: "box" },
+    instagram: "bolentjihapit",
     slug: "bolen-tjihapit",
     name: "Bolen Tjihapit",
     description: "Bolen manis dan asin dengan kulit pastry berlapis, plus cheese roll dan choco roll.",
@@ -166,6 +190,8 @@ export const RESTAURANTS: Restaurant[] = [
   }),
   R({
     id: "r-subur-jaya",
+    feeRule: { amount: 10000, unit: "pcs", boxMultiple: 6 },
+    instagram: "donatsuburjaya",
     slug: "subur-jaya",
     name: "Subur Jaya",
     description: "Donat aneka rasa, dari donat gula klasik, mochi, vla, sampai brioche. Ada menu musiman juga.",
@@ -177,14 +203,6 @@ export const RESTAURANTS: Restaurant[] = [
     createdAt: "2026-12-05",
   }),
 ];
-
-export function feeFor(price: number) {
-  if (price < 20000) return 3000;
-  if (price < 50000) return 5000;
-  if (price < 100000) return 8000;
-  if (price < 200000) return 10000;
-  return 15000;
-}
 
 type Item = [name: string, price: number, unit?: string, description?: string, opts?: { popular?: boolean; noBatch?: boolean; stock?: Product["stock"] }];
 
@@ -199,12 +217,17 @@ const slug = (t: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "");
 
-function menu(restaurantId: string, category: string, items: Item[], defaults: { noBatch?: boolean } = {}) {
+type MenuDefaults = { noBatch?: boolean; isDrink?: boolean; isBundle?: boolean };
+
+function menu(restaurantId: string, category: string, items: Item[], defaults: MenuDefaults = {}) {
+  const restaurant = RESTAURANTS.find((r) => r.id === restaurantId);
   for (const [name, price, unit, description, opts = {}] of items) {
     counters[restaurantId] = (counters[restaurantId] ?? 0) + 1;
     const n = counters[restaurantId];
     const noBatch = opts.noBatch ?? defaults.noBatch;
     const stock = opts.stock ?? "in-stock";
+    const flags = { isBundle: !!defaults.isBundle, isDrink: !!defaults.isDrink, feeOverride: null };
+    const fee = resolveFee(flags, restaurant);
     out.push({
       id: `${restaurantId.slice(2)}-${String(n).padStart(2, "0")}`,
       restaurantId,
@@ -213,7 +236,9 @@ function menu(restaurantId: string, category: string, items: Item[], defaults: {
       description: description ?? `${name} dari menu toko.`,
       image: "",
       price,
-      jastipFee: feeFor(price),
+      jastipFee: fee.amount,
+      feeUnit: fee.unit,
+      ...flags,
       category,
       stock,
       isAvailable: stock !== "sold-out",
@@ -224,7 +249,9 @@ function menu(restaurantId: string, category: string, items: Item[], defaults: {
   }
 }
 
-const drink = { noBatch: true };
+const drink: MenuDefaults = { isDrink: true, noBatch: true };
+const drinkJastip: MenuDefaults = { isDrink: true };
+const bundle: MenuDefaults = { isBundle: true };
 
 menu("r-roti-macan", "Roti Macan", [
   ["Parmesan Choco", 38000, "1 pcs", "Roti sourdough cokelat dengan parmesan."],
@@ -251,7 +278,7 @@ menu("r-roti-macan", "Paket", [
   ["Flaky Trio", 95000, "3 pastry", "1 Pain au Beef & Cheese, 1 Butter Croissant, 1 Pain au Chocolate."],
   ["Salt Bread Hunter (4)", 115000, "4 pcs", "2 Original, 1 Matcha Yame, 1 Black Sesame."],
   ["Salt Bread Hunter (6)", 160000, "6 pcs", "2 Original, 2 Matcha Yame, 2 Black Sesame."],
-]);
+], bundle);
 
 menu("r-roti-merak", "Roti", [
   ["Roti Merak Keju", 35000, "1 pcs"],
@@ -325,13 +352,13 @@ menu("r-tji-laki-9", "Minuman Khas", [
   ["Creamy Teh Strawberry", 25000],
   ["Teh Kayu Manis", 25000],
   ["Cincau Tji Laki", 25000],
-], drink);
+], drinkJastip);
 menu("r-tji-laki-9", "Kopi Klasik", [
   ["Espresso", 25000],
   ["Americano (Hot/Ice)", 25000],
   ["Cappuccino (Hot/Ice)", 25000],
   ["Latte (Hot/Ice)", 25000],
-], drink);
+], drinkJastip);
 
 menu("r-sepotong-warisan", "Kue Warisan", [
   ["Kue Warisan Original", 139000, "1 loaf", "Kue marmer resep Warisan dengan cokelat vanila."],

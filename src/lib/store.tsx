@@ -8,6 +8,7 @@ import { nextPosition, useCatalog } from "./data/catalog";
 import { firestoreErrorMessage } from "./data/convert";
 import { useOrders } from "./data/orders";
 import { useSession } from "./data/session";
+import { applyFees, resolveFee } from "./fees";
 import { firestore } from "./firebase/client";
 import type { Address, Batch, CartItem, Customer, DeliveryMethod, Expense, Order, PaymentMethod, Product, Restaurant } from "./types";
 
@@ -41,6 +42,8 @@ type StoreValue = {
   cartLines: CartLine[];
   cartCount: number;
   cartTotals: { subtotal: number; jastip: number };
+  boxRestaurantIds: string[];
+  setUseBox: (restaurantId: string, on: boolean) => void;
   addToCart: (productId: string, batchId: string, qty?: number) => void;
   setQty: (productId: string, qty: number) => void;
   removeFromCart: (productId: string) => void;
@@ -75,6 +78,7 @@ type StoreValue = {
 };
 
 const CART_KEY = "shopandbite-cart-v1";
+const BOX_KEY = "shopandbite-box-v1";
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 const StoreContext = createContext<StoreValue | null>(null);
@@ -133,10 +137,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [rawOrders, paymentOverlay],
   );
 
-  const stateRef = useRef({ cart, products: catalog.products, restaurants: catalog.restaurants, batches: catalog.batches, orders });
+  const products = useMemo(() => applyFees(catalog.products, catalog.restaurants), [catalog.products, catalog.restaurants]);
+  const [boxRestaurantIds, setBoxRestaurantIds] = useState<string[]>([]);
+
+  const stateRef = useRef({ cart, products, rawProducts: catalog.products, restaurants: catalog.restaurants, batches: catalog.batches, orders, boxRestaurantIds });
   useEffect(() => {
-    stateRef.current = { cart, products: catalog.products, restaurants: catalog.restaurants, batches: catalog.batches, orders };
-  }, [cart, catalog.products, catalog.restaurants, catalog.batches, orders]);
+    stateRef.current = { cart, products, rawProducts: catalog.products, restaurants: catalog.restaurants, batches: catalog.batches, orders, boxRestaurantIds };
+  }, [cart, products, catalog.products, catalog.restaurants, catalog.batches, orders, boxRestaurantIds]);
 
   useEffect(() => {
     try {
@@ -144,6 +151,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (raw) {
         const saved = JSON.parse(raw) as unknown;
         if (Array.isArray(saved)) setCart(saved.filter((c) => c && typeof c.productId === "string" && typeof c.batchId === "string" && typeof c.qty === "number"));
+      }
+      const rawBox = localStorage.getItem(BOX_KEY);
+      if (rawBox) {
+        const saved = JSON.parse(rawBox) as unknown;
+        if (Array.isArray(saved)) setBoxRestaurantIds(saved.filter((id): id is string => typeof id === "string"));
       }
     } catch {}
     setCartLoaded(true);
@@ -153,8 +165,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!cartLoaded) return;
     try {
       localStorage.setItem(CART_KEY, JSON.stringify(cart));
+      localStorage.setItem(BOX_KEY, JSON.stringify(boxRestaurantIds));
     } catch {}
-  }, [cart, cartLoaded]);
+  }, [cart, boxRestaurantIds, cartLoaded]);
 
   const fail = useCallback((fallback: string) => (err: unknown) => notify(firestoreErrorMessage(err, fallback)), [notify]);
 
@@ -180,10 +193,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setCart((list) => list.filter((c) => c.productId !== productId));
   }, []);
 
-  const clearCart = useCallback(() => setCart([]), []);
+  const clearCart = useCallback(() => {
+    setCart([]);
+    setBoxRestaurantIds([]);
+  }, []);
+
+  const setUseBox = useCallback((restaurantId: string, on: boolean) => {
+    setBoxRestaurantIds((list) => (on ? Array.from(new Set([...list, restaurantId])) : list.filter((id) => id !== restaurantId)));
+  }, []);
 
   const createOrder = useCallback(async (input: NewOrderInput) => {
-    const items = stateRef.current.cart.map((c) => ({ productId: c.productId, qty: c.qty }));
+    const { cart: current, products: catalogProducts, boxRestaurantIds: boxIds } = stateRef.current;
+    const items = current.map((c) => ({ productId: c.productId, qty: c.qty }));
+    const cartRestaurantIds = new Set(current.map((c) => catalogProducts.find((p) => p.id === c.productId)?.restaurantId));
+    const boxes = boxIds.filter((id) => cartRestaurantIds.has(id));
     const { id } = await apiFetch<{ id: string }>("/api/orders", "POST", {
       customerName: input.customerName,
       whatsapp: input.whatsapp,
@@ -193,8 +216,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       notes: input.notes,
       paymentMethod: input.paymentMethod,
       items,
+      boxRestaurantIds: boxes,
     });
     setCart([]);
+    setBoxRestaurantIds([]);
     return id;
   }, []);
 
@@ -267,7 +292,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const list = stateRef.current.restaurants;
       const exists = list.some((r) => r.id === restaurant.id);
       const data = { ...restaurant, position: exists ? restaurant.position : nextPosition(list) };
-      setDoc(doc(firestore(), "restaurants", restaurant.id), data).catch(fail("Gagal menyimpan resto"));
+      const db = firestore();
+      const stale = stateRef.current.rawProducts
+        .filter((p) => p.restaurantId === restaurant.id)
+        .map((p) => ({ p, fee: resolveFee(p, restaurant) }))
+        .filter(({ p, fee }) => p.jastipFee !== fee.amount || p.feeUnit !== fee.unit);
+      (async () => {
+        await setDoc(doc(db, "restaurants", restaurant.id), data);
+        for (let i = 0; i < stale.length; i += 400) {
+          const batch = writeBatch(db);
+          stale.slice(i, i + 400).forEach(({ p, fee }) => batch.update(doc(db, "products", p.id), { jastipFee: fee.amount, feeUnit: fee.unit }));
+          await batch.commit();
+        }
+      })().catch(fail("Gagal menyimpan resto"));
     },
     [fail],
   );
@@ -294,7 +331,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     (product: Product) => {
       const list = stateRef.current.products;
       const exists = list.some((p) => p.id === product.id);
-      const data = { ...product, position: exists ? product.position : nextPosition(list) };
+      const restaurant = stateRef.current.restaurants.find((r) => r.id === product.restaurantId);
+      const fee = resolveFee(product, restaurant);
+      const data = {
+        ...product,
+        feeOverride: product.feeOverride ?? null,
+        isBundle: !!product.isBundle,
+        isDrink: !!product.isDrink,
+        jastipFee: fee.amount,
+        feeUnit: fee.unit,
+        position: exists ? product.position : nextPosition(list),
+      };
       setDoc(doc(firestore(), "products", product.id), data).catch(fail("Gagal menyimpan menu"));
     },
     [fail],
@@ -363,13 +410,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await session.signOut();
   }, [session]);
 
-  const derived = useMemo(() => deriveCart(cart, catalog.products, catalog.batches, catalog.restaurants), [cart, catalog.products, catalog.batches, catalog.restaurants]);
+  const derived = useMemo(() => deriveCart(cart, products, catalog.batches, catalog.restaurants), [cart, products, catalog.batches, catalog.restaurants]);
 
   const actions = {
     addToCart,
     setQty,
     removeFromCart,
     clearCart,
+    setUseBox,
     createOrder,
     updateOrder,
     setOrderPayment,
@@ -401,7 +449,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const value: StoreValue = {
     restaurants: catalog.restaurants,
-    products: catalog.products,
+    products,
+    boxRestaurantIds,
     batches: catalog.batches,
     orders,
     cart,
@@ -421,6 +470,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [serverValue] = useState<StoreValue>(() => ({
     restaurants: [],
     products: [],
+    boxRestaurantIds: [],
     batches: [],
     orders: [],
     cart: [],

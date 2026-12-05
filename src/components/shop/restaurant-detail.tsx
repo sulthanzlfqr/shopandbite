@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, CalendarDays, Clock, Info, MapPin, Search, ShoppingBag } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Clock, Info, MapPin, Search, ShoppingBag, Tag } from "lucide-react";
 import { InstagramIcon } from "@/components/brand";
 import { instagramUrl } from "@/lib/config";
+import { feeRuleSummary } from "@/lib/fees";
 import { MenuItemCard, RestaurantCover, RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { EmptyState } from "@/components/ui";
 import { batchLabel, openBatches } from "@/lib/availability";
@@ -38,6 +39,7 @@ export function RestaurantDetail({ slug }: { slug: string }) {
   const allCount = cartLines.reduce((s, l) => s + l.qty, 0);
   const allTotal = cartLines.reduce((s, l) => s + (l.product.price + l.product.jastipFee) * l.qty, 0);
   const hasDemo = menu.some((p) => p.isDemo);
+  const feeSummary = feeRuleSummary(restaurant);
 
   return (
     <div className="pb-40 md:pb-0">
@@ -93,6 +95,11 @@ export function RestaurantDetail({ slug }: { slug: string }) {
               )}
             </div>
           </div>
+          {feeSummary && (
+            <p className="mt-5 flex items-start gap-2 rounded-lg border-2 border-ink bg-pink-soft px-3 py-2 text-sm font-semibold">
+              <Tag className="mt-0.5 size-4 shrink-0 text-pink-deep" /> {feeSummary}
+            </p>
+          )}
           {restaurant.notes && (
             <p className="mt-5 flex items-start gap-2 rounded-lg border-2 border-ink bg-yellow/40 px-3 py-2 text-sm">
               <Info className="mt-0.5 size-4 shrink-0" /> {restaurant.notes}

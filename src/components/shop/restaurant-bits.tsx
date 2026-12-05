@@ -5,6 +5,7 @@ import { ArrowUpRight, Clock, MapPin, Minus, Plus } from "lucide-react";
 import { FoodImage } from "@/components/food-image";
 import { AvailabilityBadge } from "@/components/ui";
 import { getAvailability, isPurchasable, nextBatchFor, openBatchesFor } from "@/lib/availability";
+import { feeLabel } from "@/lib/fees";
 import { cn, formatDay, initials, rupiah } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import type { Product, Restaurant } from "@/lib/types";
@@ -153,7 +154,7 @@ export function MenuItemCard({ product, restaurant, layout = "row" }: { product:
           <h3 className="mt-0.5 font-display text-base leading-tight font-bold">{product.name}</h3>
           <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2">
             <span className="font-display text-lg font-bold tabular-nums">{rupiah(product.price)}</span>
-            <span className="text-xs text-ink/60">+ jastip {rupiah(product.jastipFee)}</span>
+            <span className="text-xs text-ink/60">{storeOnly ? "Gak ikut jastip" : feeLabel(product)}</span>
           </p>
           <div className="mt-auto pt-3 [&>*]:w-full [&>div]:justify-between">{control}</div>
         </div>
@@ -173,7 +174,7 @@ export function MenuItemCard({ product, restaurant, layout = "row" }: { product:
         <p className="mt-1 line-clamp-2 text-sm text-ink/65">{product.description}</p>
         <p className="mt-2 flex flex-wrap items-baseline gap-x-2">
           <span className="font-display text-lg font-bold tabular-nums">{rupiah(product.price)}</span>
-          <span className="text-xs text-ink/60">+ jastip {rupiah(product.jastipFee)}{product.unit ? ` · ${product.unit}` : ""}</span>
+          <span className="text-xs text-ink/60">{storeOnly ? "Gak ikut jastip" : feeLabel(product)}{product.unit ? ` · ${product.unit}` : ""}</span>
         </p>
       </div>
       <div className="flex w-28 shrink-0 flex-col items-end gap-2 sm:w-36">

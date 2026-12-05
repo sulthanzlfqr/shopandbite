@@ -34,6 +34,7 @@ export function orderFromDoc(id: string, d: OrderDoc): Order {
     restaurantIds: d.restaurantIds ?? [],
     notes: d.notes ?? undefined,
     items: (d.items ?? []) as OrderItem[],
+    boxRestaurantIds: d.boxRestaurantIds ?? [],
     subtotal: d.subtotal,
     jastipTotal: d.jastipTotal,
     deliveryFee: d.deliveryFee,

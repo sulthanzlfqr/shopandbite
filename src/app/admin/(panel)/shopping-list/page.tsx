@@ -21,7 +21,12 @@ export default function ShoppingListPage() {
   const pendingCount = orders.filter((o) => o.batchId === batchId && o.status !== "cancelled" && o.paymentStatus !== "paid" && o.paymentStatus !== "refunded").length;
 
   const byStore = new Map<string, Map<string, Row>>();
+  const boxOrders = new Map<string, number>();
   for (const o of paidOrders) {
+    for (const rid of o.boxRestaurantIds ?? []) {
+      const name = o.items.find((i) => i.restaurantId === rid)?.restaurantName;
+      if (name) boxOrders.set(name, (boxOrders.get(name) ?? 0) + 1);
+    }
     for (const i of o.items) {
       const store = byStore.get(i.restaurantName) ?? new Map<string, Row>();
       const row = store.get(i.productId) ?? { productId: i.productId, name: i.name, price: i.price, qty: 0, orders: 0 };
@@ -110,6 +115,7 @@ export default function ShoppingListPage() {
                   <header className={cn("flex items-center justify-between gap-3 border-b-2 border-ink px-4 py-3", storeDone ? "bg-green/25" : "bg-yellow")}>
                     <p className="flex items-center gap-2 font-display text-lg font-bold">
                       <MapPin className="size-4" /> {g.store}
+                      {boxOrders.get(g.store) ? <span className="rounded-full border-2 border-ink bg-paper px-2 text-[11px]">{boxOrders.get(g.store)} order pakai box</span> : null}
                     </p>
                     <p className="font-display font-bold tabular-nums">{rupiah(g.total)}</p>
                   </header>

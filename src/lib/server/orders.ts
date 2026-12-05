@@ -41,6 +41,7 @@ export type CreateOrderInput = {
   notes?: string;
   paymentMethod: PaymentMethod;
   items: { productId: string; qty: number }[];
+  boxRestaurantIds: string[];
 };
 
 const isId = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 120 && !v.includes("/");
@@ -67,7 +68,10 @@ export function parseCreateOrder(raw: unknown): CreateOrderInput | { error: stri
     if (items.some((x) => x.productId === productId)) return { error: "Isi keranjang gak valid." };
     items.push({ productId, qty });
   }
+  const rawBox = b.boxRestaurantIds ?? [];
+  if (!Array.isArray(rawBox) || rawBox.length > 50 || !rawBox.every(isId)) return { error: "Pilihan box gak valid." };
   return {
+    boxRestaurantIds: Array.from(new Set(rawBox)),
     customerName,
     whatsapp,
     delivery: b.delivery,

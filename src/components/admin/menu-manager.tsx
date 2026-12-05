@@ -9,9 +9,10 @@ import { FoodImage } from "@/components/food-image";
 import { RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { AvailabilityBadge, EmptyState } from "@/components/ui";
 import { getAvailability } from "@/lib/availability";
+import { FEE_UNITS, formatFee, resolveFee, restaurantFee } from "@/lib/fees";
 import { cn, rupiah, slugify } from "@/lib/format";
 import { newId, useStore } from "@/lib/store";
-import type { Batch, Product, StockLevel } from "@/lib/types";
+import type { Batch, FeeUnit, Product, Restaurant, StockLevel } from "@/lib/types";
 
 const STOCK_LABEL: Record<StockLevel, string> = {
   "in-stock": "In stock",
@@ -34,21 +35,28 @@ export function MenuManager() {
     return products.filter((p) => p.restaurantId === restaurantId).filter((p) => !s || `${p.name} ${p.category}`.toLowerCase().includes(s));
   }, [products, restaurantId, q]);
 
-  const blank = (): Product => ({
-    id: "",
-    restaurantId,
-    slug: "",
-    name: "",
-    description: "",
-    image: "",
-    price: 0,
-    jastipFee: 5000,
-    category: restaurant?.menuCategories[0] ?? "Menu",
-    stock: "in-stock",
-    isAvailable: true,
-    batchIds: batches.filter((b) => b.status === "open").map((b) => b.id),
-    unit: "",
-  });
+  const blank = (): Product => {
+    const fee = resolveFee({ isBundle: false, isDrink: false, feeOverride: null }, restaurant);
+    return {
+      id: "",
+      restaurantId,
+      slug: "",
+      name: "",
+      description: "",
+      image: "",
+      price: 0,
+      jastipFee: fee.amount,
+      feeUnit: fee.unit,
+      feeOverride: null,
+      isBundle: false,
+      isDrink: false,
+      category: restaurant?.menuCategories[0] ?? "Menu",
+      stock: "in-stock",
+      isAvailable: true,
+      batchIds: batches.filter((b) => b.status === "open").map((b) => b.id),
+      unit: "",
+    };
+  };
 
   return (
     <>
@@ -120,7 +128,10 @@ export function MenuManager() {
                         </td>
                         <td className="px-4 py-3 text-xs">{p.category}</td>
                         <td className="px-4 py-3 text-right tabular-nums">{rupiah(p.price)}</td>
-                        <td className="px-4 py-3 text-right text-pink-deep tabular-nums">{rupiah(p.jastipFee)}</td>
+                        <td className="px-4 py-3 text-right tabular-nums">
+                          <span className="block text-pink-deep">{formatFee(p.jastipFee, p.feeUnit)}</span>
+                          <span className="text-[11px] text-ink/50">{feeSourceLabel(p, restaurant)}</span>
+                        </td>
                         <td className="px-4 py-3">
                           <div className="flex flex-col items-start gap-1">
                             <AvailabilityBadge value={getAvailability(p, batches, undefined, restaurant)} />
@@ -146,7 +157,7 @@ export function MenuManager() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold">{p.name}</p>
                       <p className="truncate text-xs text-ink/50">{p.category} · batch {p.batchIds.map((id) => `#${batches.find((b) => b.id === id)?.number ?? "?"}`).join(", ") || "-"}</p>
-                      <p className="mt-1 text-sm tabular-nums">{rupiah(p.price)} <span className="text-pink-deep">+{rupiah(p.jastipFee)}</span></p>
+                      <p className="mt-1 text-sm tabular-nums">{rupiah(p.price)} <span className="text-pink-deep">+{formatFee(p.jastipFee, p.feeUnit)}</span> <span className="text-[11px] text-ink/50">{feeSourceLabel(p, restaurant)}</span></p>
                       <div className="mt-2 flex items-center justify-between gap-2">
                         <AvailabilityBadge value={getAvailability(p, batches, undefined, restaurant)} />
                         <div className="flex gap-1">
@@ -166,6 +177,7 @@ export function MenuManager() {
       {editing && restaurant && (
         <MenuForm
           initial={editing}
+          restaurant={restaurant}
           categories={restaurant.menuCategories}
           batches={batches}
           onClose={() => setEditing(null)}
@@ -202,14 +214,25 @@ export function MenuManager() {
   );
 }
 
+function feeSourceLabel(p: Product, restaurant: Restaurant | undefined) {
+  const source = resolveFee(p, restaurant).source;
+  if (source === "product") return "override produk";
+  if (source === "bundle") return "fee bundling resto";
+  if (source === "drink") return "fee minuman resto";
+  if (source === "restaurant") return "ikut resto";
+  return "fee lama";
+}
+
 function MenuForm({
   initial,
+  restaurant,
   categories,
   batches,
   onClose,
   onSave,
 }: {
   initial: Product;
+  restaurant: Restaurant;
   categories: string[];
   batches: Batch[];
   onClose: () => void;
@@ -231,13 +254,15 @@ function MenuForm({
     const e: Record<string, string> = {};
     if (form.name.trim().length < 3) e.name = "Nama minimal 3 karakter";
     if (!(form.price > 0)) e.price = "Harga harus lebih dari 0";
-    if (form.jastipFee < 0) e.jastipFee = "Fee tidak boleh negatif";
+    if (form.feeOverride && !(form.feeOverride.amount >= 0)) e.jastipFee = "Fee tidak boleh negatif";
     if (form.description.trim().length < 5) e.description = "Deskripsi minimal 5 karakter";
     setErrors(e);
     if (Object.keys(e).length) return;
     onSave({ ...form, name: form.name.trim(), description: form.description.trim() });
   };
   const err = (k: string) => errors[k] && <p className="mt-1 text-xs font-medium text-red-700">{errors[k]}</p>;
+  const inherited = restaurantFee(form, restaurant);
+  const fee = resolveFee(form, restaurant);
 
   return (
     <Modal
@@ -281,11 +306,6 @@ function MenuForm({
             {err("price")}
           </div>
           <div>
-            <label className="label" htmlFor="mf-fee">Fee jastip (Rp)</label>
-            <input id="mf-fee" type="number" inputMode="numeric" min={0} step={1000} className="input" value={form.jastipFee} onChange={(e) => set("jastipFee", Number(e.target.value))} />
-            {err("jastipFee")}
-          </div>
-          <div>
             <label className="label" htmlFor="mf-stock">Availability</label>
             <select id="mf-stock" className="input" value={form.stock} onChange={(e) => set("stock", e.target.value as StockLevel)}>
               {(Object.keys(STOCK_LABEL) as StockLevel[]).map((s) => <option key={s} value={s}>{STOCK_LABEL[s]}</option>)}
@@ -300,6 +320,40 @@ function MenuForm({
             Menu favorit
           </label>
         </div>
+        <fieldset className="rounded-lg border-2 border-ink p-4 sm:col-span-2">
+          <legend className="label -ml-1 px-1">Fee jastip</legend>
+          <p className="text-sm">
+            Fee dari resto: <strong>{inherited ? formatFee(inherited.amount, inherited.unit) : "belum diatur"}</strong>
+            <span className="ml-2 text-ink/60">· dipakai: <strong className="text-pink-deep">{formatFee(fee.amount, fee.unit)}</strong></span>
+          </p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <label className="flex min-h-11 items-center gap-2 rounded-md border-2 border-ink bg-paper px-3 text-sm font-semibold">
+              <input type="checkbox" className="size-4 accent-[#F28AB8]" checked={!!form.isBundle} onChange={(e) => set("isBundle", e.target.checked)} /> Produk bundling
+            </label>
+            <label className="flex min-h-11 items-center gap-2 rounded-md border-2 border-ink bg-paper px-3 text-sm font-semibold">
+              <input type="checkbox" className="size-4 accent-[#F28AB8]" checked={!!form.isDrink} onChange={(e) => set("isDrink", e.target.checked)} /> Minuman
+            </label>
+            <label className="flex min-h-11 items-center gap-2 rounded-md border-2 border-ink bg-paper px-3 text-sm font-semibold">
+              <input type="checkbox" className="size-4 accent-[#F28AB8]" checked={!!form.feeOverride} onChange={(e) => set("feeOverride", e.target.checked ? { amount: fee.amount, unit: fee.unit } : null)} /> Override fee produk ini
+            </label>
+          </div>
+          {form.feeOverride && (
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="label" htmlFor="mf-fee">Fee override (Rp)</label>
+                <input id="mf-fee" type="number" inputMode="numeric" min={0} step={1000} className="input" value={form.feeOverride.amount} onChange={(e) => set("feeOverride", { ...form.feeOverride!, amount: Number(e.target.value) })} />
+              </div>
+              <div>
+                <label className="label" htmlFor="mf-fee-unit">Satuan</label>
+                <select id="mf-fee-unit" className="input" value={form.feeOverride.unit} onChange={(e) => set("feeOverride", { ...form.feeOverride!, unit: e.target.value as FeeUnit })}>
+                  {FEE_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                </select>
+              </div>
+            </div>
+          )}
+          {err("jastipFee")}
+          <p className="mt-2 text-xs text-ink/55">Tanpa override, fee ngikutin aturan resto dan otomatis berubah kalau fee resto diubah.</p>
+        </fieldset>
         <div className="sm:col-span-2">
           <p className="label">Batch availability</p>
           <div className="flex flex-wrap gap-2">

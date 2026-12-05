@@ -2,6 +2,28 @@ export type FoodCategory = "Roti & Bakery" | "Dessert" | "Snack" | "Minuman" | "
 
 export type StockLevel = "in-stock" | "limited" | "sold-out";
 
+export type FeeUnit = "pcs" | "box" | "bundling" | "cup" | "roti";
+
+export type FeeRule = {
+  amount: number;
+  unit: FeeUnit;
+  minQty?: number;
+  boxMultiple?: number;
+};
+
+export type FeeOverrideMatch = "bundle" | "drink";
+
+export type FeeOverride = {
+  match: FeeOverrideMatch;
+  amount: number;
+  unit: FeeUnit;
+};
+
+export type ProductFee = {
+  amount: number;
+  unit: FeeUnit;
+};
+
 export type Restaurant = {
   id: string;
   slug: string;
@@ -23,6 +45,8 @@ export type Restaurant = {
   createdAt: string;
   infoVerified?: boolean;
   position?: number;
+  feeRule: FeeRule;
+  feeOverrides?: FeeOverride[];
 };
 
 export type Product = {
@@ -34,6 +58,10 @@ export type Product = {
   image: string;
   price: number;
   jastipFee: number;
+  feeUnit: FeeUnit;
+  feeOverride?: ProductFee | null;
+  isBundle?: boolean;
+  isDrink?: boolean;
   category: string;
   stock: StockLevel;
   isAvailable: boolean;
@@ -118,6 +146,7 @@ export type OrderItem = {
   name: string;
   price: number;
   jastipFee: number;
+  feeUnit?: FeeUnit;
   qty: number;
 };
 
@@ -144,6 +173,7 @@ export type Order = {
   restaurantIds: string[];
   notes?: string;
   items: OrderItem[];
+  boxRestaurantIds?: string[];
   subtotal: number;
   jastipTotal: number;
   deliveryFee: number;

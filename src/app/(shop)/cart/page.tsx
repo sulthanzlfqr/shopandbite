@@ -7,13 +7,14 @@ import { RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { EmptyState, QtyStepper, SummaryRow } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
 import { cartIssues } from "@/lib/cart-check";
+import { boxEligible, feeLabel } from "@/lib/fees";
 import { COURIER_FEE, rupiah } from "@/lib/format";
 import { useStore } from "@/lib/store";
 
 export default function CartPage() {
-  const { cartLines, cartTotals, cartCount, setQty, removeFromCart, batches, hydrated } = useStore();
-  const { unavailable, mixed, batchIds } = cartIssues(cartLines, batches);
-  const blocked = unavailable.length > 0 || mixed;
+  const { cartLines, cartTotals, cartCount, setQty, removeFromCart, batches, hydrated, boxRestaurantIds, setUseBox } = useStore();
+  const { unavailable, mixed, batchIds, rules } = cartIssues(cartLines, batches, boxRestaurantIds);
+  const blocked = unavailable.length > 0 || mixed || rules.length > 0;
   const grand = cartTotals.subtotal + cartTotals.jastip + COURIER_FEE;
   const batch = batches.find((b) => b.id === batchIds[0]);
 
@@ -72,6 +73,18 @@ export default function CartPage() {
                   </Link>
                   <span className="shrink-0 text-xs font-semibold text-ink/70">{g.lines.reduce((s, l) => s + l.qty, 0)} item</span>
                 </header>
+                {boxEligible(g.restaurant) && (
+                  <label className="flex min-h-11 items-center gap-3 border-b-2 border-ink/15 px-4 py-2 text-sm font-semibold">
+                    <input type="checkbox" className="size-5 accent-[#F28AB8]" checked={boxRestaurantIds.includes(g.id)} onChange={(e) => setUseBox(g.id, e.target.checked)} />
+                    Pakai box
+                    <span className="text-xs font-normal text-ink/60">isi {g.restaurant?.feeRule.boxMultiple} pcs, total harus kelipatan {g.restaurant?.feeRule.boxMultiple}</span>
+                  </label>
+                )}
+                {rules.filter((r) => r.restaurantId === g.id).map((r) => (
+                  <p key={r.kind} className="flex items-center gap-2 border-b-2 border-ink/15 bg-yellow px-4 py-2 text-sm font-semibold">
+                    <AlertTriangle className="size-4 shrink-0" /> {r.message}
+                  </p>
+                ))}
                 <ul className="divide-y-2 divide-ink/15">
                   {g.lines.map((l) => {
                     const bad = unavailable.includes(l);
@@ -96,7 +109,7 @@ export default function CartPage() {
                           <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-3">
                             <QtyStepper value={l.qty} onChange={(v) => setQty(l.productId, v)} size="sm" />
                             <div className="text-right text-xs text-ink/60">
-                              <p>{rupiah(l.product.price)} + jastip {rupiah(l.product.jastipFee)}</p>
+                              <p>{rupiah(l.product.price)} + {feeLabel(l.product)}</p>
                               <p className="font-display text-base font-bold text-ink tabular-nums">{rupiah((l.product.price + l.product.jastipFee) * l.qty)}</p>
                             </div>
                           </div>

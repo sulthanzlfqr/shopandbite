@@ -9,6 +9,7 @@ import { PaymentPicker } from "@/components/payment-picker";
 import { EmptyState, SummaryRow } from "@/components/ui";
 import { batchLabel, openBatches } from "@/lib/availability";
 import { cartIssues } from "@/lib/cart-check";
+import { formatFee } from "@/lib/fees";
 import { cn, COURIER_FEE, formatDateTime, formatDay, normalizePhone, rupiah } from "@/lib/format";
 import { errorMessage } from "@/lib/api";
 import { useStore } from "@/lib/store";
@@ -18,7 +19,7 @@ type Errors = Partial<Record<"name" | "whatsapp" | "address" | "batch" | "cart",
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { cartLines, cartTotals, batches, createOrder, hydrated, customer, saveAddress, updateProfile } = useStore();
+  const { cartLines, cartTotals, batches, createOrder, hydrated, customer, saveAddress, updateProfile, boxRestaurantIds } = useStore();
   const [name, setName] = useState<string | null>(null);
   const [whatsapp, setWhatsapp] = useState<string | null>(null);
   const [delivery, setDelivery] = useState<DeliveryMethod>("courier");
@@ -66,7 +67,7 @@ export default function CheckoutPage() {
   const waValue = whatsapp ?? (customer.phone ? `0${customer.phone.slice(2)}` : selectedAddress ? `0${selectedAddress.phone.slice(2)}` : "");
 
   const open = openBatches(batches);
-  const { unavailable, batchIds, mixed } = cartIssues(cartLines, batches);
+  const { unavailable, batchIds, mixed, rules } = cartIssues(cartLines, batches, boxRestaurantIds);
   const batchId = batchChoice ?? batchIds[0] ?? open[0]?.id ?? "";
   const batch = batches.find((b) => b.id === batchId);
   const deliveryFee = delivery === "courier" ? COURIER_FEE : 0;
@@ -84,6 +85,7 @@ export default function CheckoutPage() {
     if (!batch || batch.status !== "open") e.batch = "Pilih batch yang lagi buka.";
     else if (cartLines.some((l) => !l.product.batchIds.includes(batch.id))) e.batch = "Ada menu yang gak tersedia di batch ini.";
     if (unavailable.length > 0 || mixed) e.cart = "Cek keranjang, ada menu yang gak bisa dipesan.";
+    else if (rules.length > 0) e.cart = rules.map((r) => r.message).join(". ") + ".";
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -228,13 +230,16 @@ export default function CheckoutPage() {
             <div className="mt-4 max-h-80 space-y-4 overflow-y-auto pr-1">
               {groups.map(([rid, lines]) => (
                 <div key={rid}>
-                  <p className="text-xs font-bold tracking-wider text-pink-deep uppercase">{lines[0].restaurant?.name}</p>
+                  <p className="text-xs font-bold tracking-wider text-pink-deep uppercase">{lines[0].restaurant?.name}{boxRestaurantIds.includes(rid) && lines[0].restaurant?.feeRule?.boxMultiple ? " · pakai box" : ""}</p>
+                  {rules.filter((r) => r.restaurantId === rid).map((r) => (
+                    <p key={r.kind} className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-red-700"><AlertCircle className="size-3.5 shrink-0" /> {r.message}</p>
+                  ))}
                   <ul className="mt-1.5 space-y-1.5">
                     {lines.map((l) => (
                       <li key={l.productId} className="flex justify-between gap-3 text-sm">
                         <span className="min-w-0">
                           <span className="block truncate font-semibold">{l.product.name}</span>
-                          <span className="text-xs text-ink/60">{l.qty} × ({rupiah(l.product.price)} + {rupiah(l.product.jastipFee)})</span>
+                          <span className="text-xs text-ink/60">{l.qty} × ({rupiah(l.product.price)} + fee {formatFee(l.product.jastipFee, l.product.feeUnit)})</span>
                         </span>
                         <span className="shrink-0 font-semibold tabular-nums">{rupiah((l.product.price + l.product.jastipFee) * l.qty)}</span>
                       </li>

@@ -72,7 +72,7 @@ function buildOrder(
   const items = lines.map(([productId, qty]) => {
     const p = PRODUCTS.find((x) => x.id === productId)!;
     const r = RESTAURANTS.find((x) => x.id === p.restaurantId)!;
-    return { productId, restaurantId: r.id, restaurantName: r.name, name: p.name, price: p.price, jastipFee: p.jastipFee, qty };
+    return { productId, restaurantId: r.id, restaurantName: r.name, name: p.name, price: p.price, jastipFee: p.jastipFee, feeUnit: p.feeUnit, qty };
   });
   const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
   const jastipTotal = items.reduce((s, i) => s + i.jastipFee * i.qty, 0);

@@ -8,9 +8,10 @@ import { ImageUploadButton } from "@/components/admin/image-upload";
 import { RestaurantCover, RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { EmptyState } from "@/components/ui";
 import { FOOD_CATEGORIES } from "@/lib/mock-data";
+import { DEFAULT_FEE_RULE, FEE_MATCH_LABEL, FEE_UNITS, feeRuleSummary } from "@/lib/fees";
 import { cn, slugify } from "@/lib/format";
 import { newId, useStore } from "@/lib/store";
-import type { FoodCategory, Restaurant } from "@/lib/types";
+import type { FeeOverride, FeeOverrideMatch, FeeRule, FeeUnit, FoodCategory, Restaurant } from "@/lib/types";
 
 const TONES = ["#FFE08A", "#E47AB5", "#F28AB8", "#65B77C", "#3D2E36", "#F5C7DE"];
 
@@ -28,7 +29,11 @@ const blank: Restaurant = {
   menuCategories: ["Best Seller"],
   featured: true,
   createdAt: "",
+  feeRule: { ...DEFAULT_FEE_RULE },
+  feeOverrides: [],
 };
+
+const MATCHES: FeeOverrideMatch[] = ["bundle", "drink"];
 
 export default function RestaurantsAdminPage() {
   const { restaurants, products, saveRestaurant, deleteRestaurant, notify } = useStore();
@@ -80,6 +85,7 @@ export default function RestaurantsAdminPage() {
                   </div>
                   <p className="mt-2 line-clamp-2 text-sm text-ink/70">{r.description}</p>
                   <p className="mt-2 text-xs text-ink/60">{menuCount} menu · kategori: {r.menuCategories.join(", ")}</p>
+                  <p className="mt-1 text-xs font-semibold text-pink-deep">{feeRuleSummary(r) || "Fee jastip belum diatur"}</p>
                   <div className="mt-auto flex flex-wrap gap-2 pt-4">
                     <Link href={`/admin/menu?restaurant=${r.id}`} className="btn-dark btn-sm min-h-10"><UtensilsCrossed className="size-4" /> Kelola menu</Link>
                     <button type="button" onClick={() => setEditing(r)} className="btn-ghost btn-sm min-h-10"><Pencil className="size-4" /> Edit</button>
@@ -132,7 +138,7 @@ export default function RestaurantsAdminPage() {
 
 function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onClose: () => void; onSave: (r: Restaurant) => void }) {
   const { uploadImage } = useStore();
-  const [form, setForm] = useState<Restaurant>(initial);
+  const [form, setForm] = useState<Restaurant>({ ...initial, feeRule: initial.feeRule ?? { ...DEFAULT_FEE_RULE }, feeOverrides: initial.feeOverrides ?? [] });
   const [cats, setCats] = useState(initial.menuCategories.join(", "));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = <K extends keyof Restaurant>(k: K, v: Restaurant[K]) => setForm((f) => ({ ...f, [k]: v }));
@@ -144,11 +150,24 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
     if (form.description.trim().length < 10) e.description = "Deskripsi minimal 10 karakter";
     if (form.location.trim().length < 3) e.location = "Lokasi wajib diisi";
     if (menuCategories.length === 0) e.cats = "Minimal 1 kategori menu";
+    const rule = form.feeRule;
+    if (!(rule.amount >= 0)) e.fee = "Fee tidak boleh negatif";
+    if (rule.minQty !== undefined && !(Number.isInteger(rule.minQty) && rule.minQty >= 1)) e.fee = "Minimal qty harus bilangan bulat ≥ 1";
+    if (rule.boxMultiple !== undefined && !(Number.isInteger(rule.boxMultiple) && rule.boxMultiple >= 2)) e.fee = "Isi box harus bilangan bulat ≥ 2";
+    if ((form.feeOverrides ?? []).some((o) => !(o.amount >= 0))) e.fee = "Fee khusus tidak boleh negatif";
     setErrors(e);
     if (Object.keys(e).length) return;
-    onSave({ ...form, name: form.name.trim(), description: form.description.trim(), location: form.location.trim(), menuCategories });
+    const feeRule: FeeRule = { amount: rule.amount, unit: rule.unit };
+    if (rule.minQty && rule.minQty > 1) feeRule.minQty = rule.minQty;
+    if (rule.boxMultiple && rule.boxMultiple > 1) feeRule.boxMultiple = rule.boxMultiple;
+    onSave({ ...form, name: form.name.trim(), description: form.description.trim(), location: form.location.trim(), menuCategories, feeRule, feeOverrides: form.feeOverrides ?? [] });
   };
   const err = (k: string) => errors[k] && <p className="mt-1 text-xs font-medium text-red-700">{errors[k]}</p>;
+  const setRule = (patch: Partial<FeeRule>) => setForm((f) => ({ ...f, feeRule: { ...f.feeRule, ...patch } }));
+  const optionalInt = (v: string) => (v.trim() === "" ? undefined : Number(v));
+  const overrideOf = (m: FeeOverrideMatch) => (form.feeOverrides ?? []).find((o) => o.match === m);
+  const setOverride = (m: FeeOverrideMatch, next: FeeOverride | null) =>
+    setForm((f) => ({ ...f, feeOverrides: [...(f.feeOverrides ?? []).filter((o) => o.match !== m), ...(next ? [next] : [])] }));
   const upload = (kind: "restaurant-cover" | "restaurant-logo", field: "coverImage" | "logo") => async (file: File) => {
     const id = form.id || newId("r-");
     if (!form.id) set("id", id);
@@ -200,6 +219,52 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
           <textarea id="rf-desc" rows={3} className="input py-3" value={form.description} onChange={(e) => set("description", e.target.value)} />
           {err("description")}
         </div>
+        <fieldset className="rounded-lg border-2 border-ink p-4">
+          <legend className="label -ml-1 px-1">Fee jastip</legend>
+          <div className="grid gap-4 sm:grid-cols-4">
+            <div>
+              <label className="label" htmlFor="rf-fee">Nominal (Rp)</label>
+              <input id="rf-fee" type="number" inputMode="numeric" min={0} step={1000} className="input" value={form.feeRule.amount} onChange={(e) => setRule({ amount: Number(e.target.value) })} />
+            </div>
+            <div>
+              <label className="label" htmlFor="rf-unit">Satuan</label>
+              <select id="rf-unit" className="input" value={form.feeRule.unit} onChange={(e) => setRule({ unit: e.target.value as FeeUnit })}>
+                {FEE_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="label" htmlFor="rf-min">Min. qty</label>
+              <input id="rf-min" type="number" inputMode="numeric" min={1} className="input" value={form.feeRule.minQty ?? ""} placeholder="-" onChange={(e) => setRule({ minQty: optionalInt(e.target.value) })} />
+            </div>
+            <div>
+              <label className="label" htmlFor="rf-box">Isi box</label>
+              <input id="rf-box" type="number" inputMode="numeric" min={2} className="input" value={form.feeRule.boxMultiple ?? ""} placeholder="-" onChange={(e) => setRule({ boxMultiple: optionalInt(e.target.value) })} />
+            </div>
+          </div>
+          <p className="mt-1 text-xs text-ink/55">Min. qty dihitung dari total pcs resto ini dalam satu order. Isi box memunculkan opsi &quot;Pakai box&quot; di keranjang, totalnya wajib kelipatan angka ini.</p>
+          <div className="mt-4 space-y-3">
+            {MATCHES.map((m) => {
+              const o = overrideOf(m);
+              return (
+                <div key={m} className="grid items-end gap-3 sm:grid-cols-[1fr_140px_120px]">
+                  <label className="flex min-h-11 items-center gap-2 rounded-md border-2 border-ink bg-paper px-3 text-sm font-semibold">
+                    <input type="checkbox" className="size-4 accent-[#F28AB8]" checked={!!o} onChange={(e) => setOverride(m, e.target.checked ? { match: m, amount: form.feeRule.amount, unit: m === "drink" ? "cup" : "bundling" } : null)} />
+                    Fee khusus {FEE_MATCH_LABEL[m].toLowerCase()}
+                  </label>
+                  {o && (
+                    <>
+                      <input type="number" inputMode="numeric" min={0} step={1000} aria-label={"Nominal fee " + FEE_MATCH_LABEL[m]} className="input" value={o.amount} onChange={(e) => setOverride(m, { ...o, amount: Number(e.target.value) })} />
+                      <select aria-label={"Satuan fee " + FEE_MATCH_LABEL[m]} className="input" value={o.unit} onChange={(e) => setOverride(m, { ...o, unit: e.target.value as FeeUnit })}>
+                        {FEE_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                      </select>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {err("fee")}
+        </fieldset>
         <div>
           <label className="label" htmlFor="rf-cats">Kategori menu (pisahkan koma)</label>
           <input id="rf-cats" className="input" value={cats} onChange={(e) => setCats(e.target.value)} placeholder="Best Seller, Roti, Pastry" />
