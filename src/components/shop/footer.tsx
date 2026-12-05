@@ -35,7 +35,7 @@ export function Footer() {
             <ul className="space-y-2.5 text-sm">
               <li>
                 <a className="inline-flex items-center gap-2 hover:text-pink-deep" href={waLink("Halo Shop and Bite! Mau tanya soal jastip.")} target="_blank" rel="noreferrer">
-                  <MessageCircle className="size-4" /> WhatsApp Admin · {CONTACT.whatsappDisplay}
+                  <MessageCircle className="size-4" /> WhatsApp kami
                 </a>
               </li>
               <li>
@@ -53,9 +53,7 @@ export function Footer() {
           </div>
           <div>
             <p className="kicker mb-4 text-pink-deep">Owner</p>
-            <Link href="/admin/login" className="text-sm hover:text-pink-deep">Owner Dashboard →</Link>
-            <p className="mt-6 text-xs text-ink/50">Prototype v1.1 · data simulasi, belum ada transaksi asli.</p>
-          </div>
+            <Link href="/admin/login" className="text-sm hover:text-pink-deep">Owner Dashboard →</Link>          </div>
         </div>
         <div className="mt-12 flex flex-col gap-2 text-xs text-ink/45 sm:flex-row sm:items-center sm:justify-between">
           <p>© 2026 Shop and Bite. Bandung, Indonesia.</p>

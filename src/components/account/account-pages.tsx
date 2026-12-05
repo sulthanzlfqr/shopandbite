@@ -247,9 +247,6 @@ export function AccountOrdersPage() {
           list.map((o) => <OrderCard key={o.id} order={o} />)
         )}
       </div>
-      <p className="mt-8 text-center text-sm text-ink/60">
-        Pesan tanpa akun? <Link href="/track" className="font-semibold underline underline-offset-4">Cek pakai Order ID</Link>
-      </p>
     </div>
   );
 }
