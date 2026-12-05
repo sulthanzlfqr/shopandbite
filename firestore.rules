@@ -1,8 +1,69 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if false;
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() && request.auth.token.admin == true;
+    }
+
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function customerFieldsOnly() {
+      return request.resource.data.keys().hasOnly(['name', 'email', 'photoURL', 'phone', 'createdAt', 'updatedAt', 'lastLoginAt']);
+    }
+
+    function addressFieldsOnly() {
+      return request.resource.data.keys().hasOnly(['label', 'recipientName', 'phone', 'address', 'province', 'city', 'district', 'postalCode', 'instructions', 'isDefault', 'createdAt', 'updatedAt']);
+    }
+
+    match /restaurants/{restaurantId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /products/{productId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /batches/{batchId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /settings/public {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /customers/{uid} {
+      allow read: if isSelf(uid) || isAdmin();
+      allow create, update: if (isSelf(uid) && customerFieldsOnly()) || isAdmin();
+      allow delete: if isAdmin();
+
+      match /addresses/{addressId} {
+        allow read, delete: if isSelf(uid) || isAdmin();
+        allow create, update: if (isSelf(uid) && addressFieldsOnly()) || isAdmin();
+      }
+    }
+
+    match /orders/{orderId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.customerId == request.auth.uid);
+      allow update: if isAdmin();
+      allow create, delete: if false;
+    }
+
+    match /expenses/{expenseId} {
+      allow read, write: if isAdmin();
     }
   }
 }
