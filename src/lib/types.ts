@@ -156,6 +156,34 @@ export type OrderProof = {
   contentType: string;
 };
 
+export type ProofCheckStatus = "match" | "mismatch" | "unreadable" | "duplicate" | "needs_review";
+
+export type ExtractedProof = {
+  isPaymentProof: boolean | null;
+  amount: number | null;
+  paidAt: string | null;
+  recipientName: string | null;
+  reference: string | null;
+  app: string | null;
+  confidence: number | null;
+};
+
+export type ProofCheck = {
+  status: ProofCheckStatus;
+  extracted: ExtractedProof | null;
+  reasons: string[];
+  model: string | null;
+  checkedAt: string;
+  imageHash: string;
+  reference: string | null;
+  unclear: boolean;
+};
+
+export type ProofRejection = {
+  reason: string;
+  at: string;
+};
+
 export type OrderAddressSnapshot = Omit<Address, "isDefault">;
 
 export type Order = {
@@ -184,6 +212,11 @@ export type Order = {
   proofUploaded?: boolean;
   proof?: OrderProof | null;
   courierTracking?: string;
+  proofUploads?: number;
+  proofCheck?: ProofCheck | null;
+  proofRejection?: ProofRejection | null;
+  verifiedBy?: string;
+  verifiedAt?: string;
 };
 
 export type Expense = {

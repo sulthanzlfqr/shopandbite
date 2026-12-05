@@ -57,3 +57,26 @@ State seluruh app ada di `src/lib/store.tsx` dan disimpan di localStorage key `s
 - Kontak (WA admin, Instagram) dan detail rekening/e-wallet placeholder ada di `src/lib/config.ts`.
 - Login Google masih mock di `src/lib/auth.ts` (interface `AuthProvider`), tinggal diganti implementasi Firebase Auth.
 - Menu resto masih contoh (`isDemo: true`) dan ditandai di UI. Ganti lewat `/admin/menu`.
+
+## Pra-cek bukti bayar (Google Gemini)
+
+Setelah customer upload bukti bayar, server membaca gambarnya pakai Gemini API lalu mencocokkan hasilnya dengan order (nominal, nama penerima, waktu bayar, nomor referensi, dan duplikat gambar). Hasilnya cuma pra-cek buat bantu admin. Status Lunas tetap hanya bisa diubah admin lewat tombol "Setujui, tandai lunas".
+
+Env (server only, jangan pakai prefix `NEXT_PUBLIC_`):
+
+- `GEMINI_API_KEY`: API key Gemini. Kalau kosong, pra-cek otomatis nonaktif dan semua bukti masuk status "Perlu dicek". App tetap jalan normal.
+- `GEMINI_MODEL`: opsional, default `gemini-3.1-flash-lite`.
+
+Cara dapat key:
+
+1. Buka [Google AI Studio](https://aistudio.google.com/), login pakai akun Google.
+2. Klik **Get API key** → **Create API key**, pilih atau buat project Google Cloud.
+3. Salin key ke `.env.local` (lokal) dan ke Environment Variables di Vercel.
+
+Catatan free tier: di free tier, data yang dikirim ke Gemini (gambar bukti yang sudah dikecilkan dan dihapus metadatanya) bisa dipakai Google untuk meningkatkan produknya. Free tier juga punya batas request per menit/hari. Kalau kena limit, bukti ditandai "Gak kebaca" dengan alasan "Pra-cek lagi penuh, cek manual", dan admin bisa klik "Cek ulang" nanti.
+
+Pindah ke paid tier: aktifkan billing di project Google Cloud, buat API key dari project itu, lalu cukup ganti nilai `GEMINI_API_KEY`. Gak ada perubahan kode.
+
+Daftar nama penerima (merchant GoPay/DANA Bisnis, nama rekening) diatur di `/admin/settings` dan disimpan di Firestore `settings/payment.paymentRecipientNames`.
+
+Koleksi Firestore yang dipakai server (gak bisa diakses dari client): `paymentRefs` (klaim nomor referensi), `proofHashes` (klaim hash gambar), `rateLimits`.

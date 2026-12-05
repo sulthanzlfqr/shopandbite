@@ -53,10 +53,14 @@ export function Footer() {
           </div>
           <div>
             <p className="kicker mb-4 text-pink-deep">Owner</p>
-            <Link href="/admin/login" className="text-sm hover:text-pink-deep">Owner Dashboard →</Link>          </div>
+            <Link href="/admin/login" className="text-sm hover:text-pink-deep">Owner Dashboard →</Link>
+          </div>
         </div>
         <div className="mt-12 flex flex-col gap-2 text-xs text-ink/45 sm:flex-row sm:items-center sm:justify-between">
-          <p>© 2026 Shop and Bite. Bandung, Indonesia.</p>
+          <div className="space-y-1">
+            <p>© 2026 Shop and Bite. Bandung, Indonesia.</p>
+            <p className="max-w-xl">Privasi: bukti pembayaran yang kamu upload dicek otomatis dengan bantuan AI (Google Gemini) sebelum diverifikasi admin. Gambar dikecilkan dan metadatanya (termasuk lokasi) dihapus sebelum dikirim.</p>
+          </div>
           <a href={instagramUrl(CONTACT.developerCredit)} target="_blank" rel="noreferrer" className="hover:text-ink/80">
             Developed by @{CONTACT.developerCredit}
           </a>

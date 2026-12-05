@@ -1,0 +1,66 @@
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { adminDb } from "@/lib/firebase/admin";
+import { runProofCheck } from "@/lib/proof/check";
+import { preprocessProof } from "@/lib/proof/image";
+import { MAX_PROOF_SIZE } from "@/lib/proof/rules";
+import { getObjectBuffer, privateBucket } from "@/lib/r2";
+import { jsonError, verifyRequest } from "@/lib/server/auth";
+import { normalizeOrderId } from "@/lib/server/orders";
+import { firestoreClaimStore, geminiExtractor, geminiModel, recipientNames, takeCheckSlot } from "@/lib/server/proof";
+import type { Order, PaymentStatus } from "@/lib/types";
+
+export const maxDuration = 60;
+
+const CHECKABLE: PaymentStatus[] = ["unpaid", "proof-submitted", "verification"];
+
+type OrderDoc = Pick<Order, "customerId" | "status" | "paymentStatus" | "total" | "proofCheck"> & { proof?: { key?: string } | null; createdAt?: unknown };
+
+export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]/proof/check">) {
+  const started = Date.now();
+  const token = await verifyRequest(request);
+  if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
+  const id = normalizeOrderId((await ctx.params).id);
+  if (!id) return jsonError(404, "Pesanan gak ketemu.");
+  const admin = token.admin === true;
+
+  const db = adminDb();
+  const ref = db.collection("orders").doc(id);
+  const snap = await ref.get();
+  const order = snap.data() as OrderDoc | undefined;
+  if (!order || (!admin && order.customerId !== token.uid)) return jsonError(404, "Pesanan gak ketemu.");
+  if (order.status === "cancelled") return jsonError(409, "Pesanan ini udah dibatalkan.");
+  if (!CHECKABLE.includes(order.paymentStatus)) return jsonError(409, "Pembayaran pesanan ini udah diproses.");
+  const key = order.proof?.key;
+  if (!key) return jsonError(400, "Belum ada bukti bayar yang diupload.");
+
+  if (!admin) {
+    const slot = await takeCheckSlot(db, token.uid);
+    if (!slot.allowed) return jsonError(429, "Terlalu sering. Coba lagi beberapa menit lagi ya.");
+  }
+
+  const image = await getObjectBuffer(privateBucket(), key, MAX_PROOF_SIZE).catch(() => null);
+  if (!image) return jsonError(400, "File bukti gak bisa dibaca. Coba upload ulang ya.");
+
+  const createdAtMs = order.createdAt instanceof Timestamp ? order.createdAt.toMillis() : Date.now();
+  const extract = geminiExtractor();
+  const result = await runProofCheck(
+    { ...firestoreClaimStore(db), extract, preprocess: preprocessProof, model: extract ? geminiModel() : null, now: Date.now },
+    { orderId: id, total: order.total, createdAtMs, recipientNames: await recipientNames(db), image, previousReference: order.proofCheck?.reference ?? null },
+  );
+
+  try {
+    await db.runTransaction(async (tx) => {
+      const fresh = (await tx.get(ref)).data() as OrderDoc | undefined;
+      if (!fresh || fresh.proof?.key !== key) throw new Error("stale");
+      const patch: Record<string, unknown> = { proofCheck: { ...result, checkedAt: FieldValue.serverTimestamp() }, updatedAt: FieldValue.serverTimestamp() };
+      if (CHECKABLE.includes(fresh.paymentStatus)) patch.paymentStatus = "verification";
+      tx.update(ref, patch);
+    });
+  } catch {
+    if (result.reference) await firestoreClaimStore(db).releaseReference(result.reference, id).catch(() => {});
+    return jsonError(409, "Bukti udah diganti, cek ulang dibatalkan.");
+  }
+
+  console.info(JSON.stringify({ event: "proof-check", orderId: id, status: result.status, ms: Date.now() - started }));
+  return Response.json(admin ? { ok: true, status: result.status } : { ok: true, reupload: result.status === "unreadable" && result.unclear });
+}

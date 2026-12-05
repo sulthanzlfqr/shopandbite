@@ -53,3 +53,11 @@ export async function headObject(bucket: string, key: string) {
     return null;
   }
 }
+
+export async function getObjectBuffer(bucket: string, key: string, maxBytes: number) {
+  const res = await r2().send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+  if ((res.ContentLength ?? 0) > maxBytes || !res.Body) return null;
+  const bytes = await res.Body.transformToByteArray();
+  if (bytes.byteLength > maxBytes) return null;
+  return Buffer.from(bytes);
+}

@@ -2,10 +2,12 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { headObject, IMAGE_TYPES, presignPut, privateBucket } from "@/lib/r2";
 import { jsonError, readJson, verifyRequest } from "@/lib/server/auth";
-import { EDITABLE_PAYMENT, normalizeOrderId } from "@/lib/server/orders";
+import { normalizeOrderId } from "@/lib/server/orders";
+import { proofStageOpen, UPLOAD_LIMIT_MESSAGE, uploadLimitReached, MAX_PROOF_SIZE } from "@/lib/proof/rules";
+import { releaseReferenceTx } from "@/lib/server/proof";
 import type { Order } from "@/lib/types";
 
-const MAX_SIZE = 5 * 1024 * 1024;
+const MAX_SIZE = MAX_PROOF_SIZE;
 
 class HttpError extends Error {
   status: number;
@@ -18,7 +20,8 @@ class HttpError extends Error {
 function checkOrder(order: Order | undefined, uid: string) {
   if (!order || order.customerId !== uid) throw new HttpError(404, "Pesanan gak ketemu.");
   if (order.status === "cancelled") throw new HttpError(409, "Pesanan ini udah dibatalkan.");
-  if (!EDITABLE_PAYMENT.includes(order.paymentStatus)) throw new HttpError(409, "Pembayaran pesanan ini udah diproses, bukti gak bisa diganti lagi.");
+  if (!proofStageOpen(order)) throw new HttpError(409, "Bukti bayar pesanan ini lagi dicek admin, belum bisa diganti.");
+  if (uploadLimitReached(order)) throw new HttpError(429, UPLOAD_LIMIT_MESSAGE);
 }
 
 export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]/proof">) {
@@ -64,11 +67,18 @@ export async function PUT(request: Request, ctx: RouteContext<"/api/orders/[id]/
   try {
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
-      checkOrder(snap.data() as Order | undefined, token.uid);
+      const order = snap.data() as Order | undefined;
+      checkOrder(order, token.uid);
+      const oldRef = order?.proofCheck?.reference;
+      const release = oldRef ? await releaseReferenceTx(db, tx, oldRef, id) : null;
+      release?.();
       tx.update(ref, {
         proof: { key, uploadedAt: FieldValue.serverTimestamp(), contentType },
         paymentStatus: "proof-submitted",
         proofUploaded: true,
+        proofUploads: FieldValue.increment(1),
+        proofCheck: null,
+        proofRejection: null,
         updatedAt: FieldValue.serverTimestamp(),
       });
     });

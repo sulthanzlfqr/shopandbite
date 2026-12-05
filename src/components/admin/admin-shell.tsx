@@ -12,6 +12,7 @@ import {
   Menu,
   Package,
   ReceiptText,
+  Settings,
   Store,
   Wallet,
   X,
@@ -28,6 +29,7 @@ const nav = [
   { href: "/admin/batches", label: "Batches", icon: CalendarRange },
   { href: "/admin/shopping-list", label: "Shopping List", icon: ClipboardList },
   { href: "/admin/finance", label: "Finance", icon: Wallet },
+  { href: "/admin/settings", label: "Settings", icon: Settings },
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {

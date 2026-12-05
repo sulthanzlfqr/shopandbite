@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Check, Copy, ImagePlus, Info, Loader2, MessageCircle, PackageSearch, PartyPopper, Upload } from "lucide-react";
+import { AlertTriangle, Check, Copy, ImagePlus, Info, Loader2, MessageCircle, PackageSearch, PartyPopper, Upload } from "lucide-react";
 import { FoodImage } from "@/components/food-image";
 import { QrPlaceholder } from "@/components/qr-placeholder";
 import { PaymentPicker, ProviderTile } from "@/components/payment-picker";
@@ -13,9 +13,8 @@ import { BANKS, CONTACT, EWALLETS } from "@/lib/config";
 import { cn, formatDateTime, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
 import { errorMessage } from "@/lib/api";
 import { useStore } from "@/lib/store";
+import { AWAITING_VERIFICATION, canUploadProof, MAX_PROOF_SIZE, MAX_PROOF_UPLOADS, PROOF_TYPES, proofNeedsReupload, proofStageOpen, uploadLimitReached, uploadsUsed } from "@/lib/proof/rules";
 import type { Order, PaymentMethod } from "@/lib/types";
-
-const PROOF_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 function ProofUpload({ order }: { order: Order }) {
   const { uploadProof, notify } = useStore();
@@ -23,7 +22,11 @@ function ProofUpload({ order }: { order: Order }) {
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const editable = (order.paymentStatus === "unpaid" || order.paymentStatus === "rejected") && order.status !== "cancelled";
+  const editable = canUploadProof(order);
+  const limitReached = proofStageOpen(order) && uploadLimitReached(order);
+  const unclear = proofNeedsReupload(order);
+  const checking = !!order.proof && AWAITING_VERIFICATION.includes(order.paymentStatus) && !unclear;
+  const rejected = order.paymentStatus === "rejected";
 
   useEffect(() => {
     return () => {
@@ -31,12 +34,12 @@ function ProofUpload({ order }: { order: Order }) {
     };
   }, [preview]);
 
-  if (!editable && !order.proof) return null;
+  if (!editable && !order.proof && !limitReached) return null;
 
   const choose = (f: File) => {
     setError(null);
     if (!PROOF_TYPES.includes(f.type)) return setError("Format file harus JPG, PNG, atau WEBP.");
-    if (f.size > 5 * 1024 * 1024) return setError("Ukuran file maksimal 5 MB.");
+    if (f.size > MAX_PROOF_SIZE) return setError("Ukuran file maksimal 5 MB.");
     setFile(f);
     setPreview(URL.createObjectURL(f));
   };
@@ -49,7 +52,7 @@ function ProofUpload({ order }: { order: Order }) {
       await uploadProof(order.id, file);
       setFile(null);
       setPreview(null);
-      notify("Bukti bayar terupload, tunggu dicek admin ya");
+      notify("Bukti bayar terupload");
     } catch (err) {
       setError(errorMessage(err, "Upload gagal. Coba lagi ya."));
     } finally {
@@ -63,9 +66,27 @@ function ProofUpload({ order }: { order: Order }) {
       <p className="mt-1 text-xs text-ink/60">
         Selain lewat WhatsApp, kamu bisa upload screenshot bukti bayar di sini. Admin tetap ngecek manual, jadi status baru jadi Lunas setelah diverifikasi.
       </p>
+      <p className="mt-1 text-xs text-ink/60">Bukti pembayaran akan dicek otomatis dengan bantuan AI (Google Gemini) sebelum diverifikasi admin.</p>
       {order.proof && (
         <p className="mt-3 flex items-center gap-2 text-sm font-semibold">
           <Check className="size-4 text-green-deep" /> Bukti terupload {formatDateTime(order.proof.uploadedAt)}
+        </p>
+      )}
+      {checking && <p className="mt-2 rounded-md bg-yellow/50 px-3 py-2 text-sm font-semibold">Bukti lagi dicek admin, biasanya gak lama kok.</p>}
+      {unclear && (
+        <p className="mt-2 flex items-start gap-2 rounded-md bg-yellow px-3 py-2 text-sm font-semibold">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" /> Buktinya kurang jelas nih, coba upload ulang screenshot yang lebih jelas ya.
+        </p>
+      )}
+      {rejected && order.proofRejection && (
+        <p className="mt-2 flex items-start gap-2 rounded-md bg-red-100 px-3 py-2 text-sm font-semibold">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" /> Bukti ditolak admin: {order.proofRejection.reason}
+        </p>
+      )}
+      {limitReached && (
+        <p className="mt-3 text-sm font-semibold">
+          Kamu udah upload bukti {MAX_PROOF_UPLOADS} kali.{" "}
+          <a href={waLink(`Halo admin, aku mau konfirmasi bukti bayar pesanan ${order.id}.`)} target="_blank" rel="noreferrer" className="underline underline-offset-4">Hubungi admin via WhatsApp</a>
         </p>
       )}
       {editable && (
@@ -92,7 +113,7 @@ function ProofUpload({ order }: { order: Order }) {
               </button>
             )}
           </div>
-          <p className="text-xs text-ink/50">JPG, PNG, atau WEBP · maks 5 MB</p>
+          <p className="text-xs text-ink/50">JPG, PNG, atau WEBP · maks 5 MB · sisa {MAX_PROOF_UPLOADS - uploadsUsed(order)} kali upload</p>
           {error && <p className="text-sm font-medium text-red-700">{error}</p>}
         </div>
       )}

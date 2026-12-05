@@ -54,6 +54,10 @@ type StoreValue = {
   markProofSent: (id: string) => Promise<void>;
   uploadProof: (id: string, file: File) => Promise<void>;
   getProofUrl: (id: string) => Promise<string>;
+  recheckProof: (id: string) => Promise<string>;
+  reviewProof: (id: string, action: "approve" | "reject", reason?: string) => Promise<void>;
+  paymentRecipientNames: string[];
+  savePaymentRecipients: (names: string[]) => void;
   uploadImage: (kind: ImageKind, id: string, file: File) => Promise<string>;
   customer: Customer | null;
   refreshClaims: () => Promise<boolean>;
@@ -272,7 +276,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const { uploadUrl, key } = await apiFetch<{ uploadUrl: string; key: string }>(path, "POST", { contentType: file.type, size: file.size });
     await uploadToSignedUrl(uploadUrl, file);
     await apiFetch(path, "PUT", { key });
+    await apiFetch(`${path}/check`, "POST", {}).catch(() => null);
   }, []);
+
+  const recheckProof = useCallback(async (id: string) => {
+    const { status } = await apiFetch<{ status: string }>(`/api/orders/${encodeURIComponent(id)}/proof/check`, "POST", {});
+    return status;
+  }, []);
+
+  const reviewProof = useCallback(async (id: string, action: "approve" | "reject", reason?: string) => {
+    await apiFetch(`/api/orders/${encodeURIComponent(id)}/proof/review`, "POST", { action, reason });
+  }, []);
+
+  const savePaymentRecipients = useCallback(
+    (names: string[]) => {
+      setDoc(doc(firestore(), "settings", "payment"), { paymentRecipientNames: names, updatedAt: serverTimestamp() }, { merge: true }).catch(fail("Gagal menyimpan nama penerima"));
+    },
+    [fail],
+  );
 
   const getProofUrl = useCallback(async (id: string) => {
     const { url } = await apiFetch<{ url: string }>(`/api/orders/${encodeURIComponent(id)}/proof-url`, "GET");
@@ -424,6 +445,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     markProofSent,
     uploadProof,
     getProofUrl,
+    recheckProof,
+    reviewProof,
+    savePaymentRecipients,
     uploadImage,
     refreshClaims: session.refreshClaims,
     signOut: session.signOut,
@@ -456,6 +480,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     cart,
     expenses: adminData.expenses,
     checklist: adminData.checklist,
+    paymentRecipientNames: adminData.paymentRecipientNames,
     admin: session.admin,
     customer: session.customer,
     hydrated,
@@ -476,6 +501,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     cart: [],
     expenses: [],
     checklist: {},
+    paymentRecipientNames: [],
     admin: false,
     customer: null,
     hydrated: false,

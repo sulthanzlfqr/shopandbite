@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, ExternalLink, ImageIcon, Loader2, MessageCircle, Search, Store, Truck } from "lucide-react";
+import { Check, ChevronRight, ExternalLink, ImageIcon, Loader2, MessageCircle, RefreshCw, Search, Store, Truck, X } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { FoodImage } from "@/components/food-image";
 import { errorMessage } from "@/lib/api";
@@ -11,7 +11,26 @@ import { batchLabel } from "@/lib/availability";
 import { formatDateTime, ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
 import { formatFee } from "@/lib/fees";
 import { useStore } from "@/lib/store";
-import type { Order, OrderProof, OrderStatus, PaymentStatus, PaymentType } from "@/lib/types";
+import { AWAITING_VERIFICATION } from "@/lib/proof/rules";
+import type { Order, OrderProof, OrderStatus, PaymentStatus, PaymentType, ProofCheck, ProofCheckStatus } from "@/lib/types";
+
+const CHECK_BADGE: Record<ProofCheckStatus, { label: string; className: string }> = {
+  match: { label: "✅ Cocok", className: "bg-green/40" },
+  mismatch: { label: "⚠️ Perlu dicek", className: "bg-yellow" },
+  needs_review: { label: "⚠️ Perlu dicek", className: "bg-yellow" },
+  unreadable: { label: "❌ Gak kebaca", className: "bg-red-100" },
+  duplicate: { label: "🔁 Duplikat", className: "bg-pink-soft" },
+};
+
+const CHECK_RANK: Record<ProofCheckStatus, number> = { match: 0, mismatch: 1, needs_review: 2, duplicate: 3, unreadable: 4 };
+
+function ProofCheckBadge({ check }: { check?: ProofCheck | null }) {
+  if (!check) return null;
+  const b = CHECK_BADGE[check.status];
+  return <span className={`inline-flex rounded-full border-2 border-ink px-2 py-0.5 text-[11px] font-bold whitespace-nowrap ${b.className}`}>{b.label}</span>;
+}
+
+const isAwaiting = (o: Order) => AWAITING_VERIFICATION.includes(o.paymentStatus) && o.status !== "cancelled";
 
 function ProofImage({ orderId, proof }: { orderId: string; proof: OrderProof }) {
   const { getProofUrl } = useStore();
@@ -58,7 +77,7 @@ export function OrdersManager() {
   const { orders, batches, updateOrder, notify } = useStore();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<OrderStatus | "all">("all");
-  const [payment, setPayment] = useState<PaymentStatus | "all">("all");
+  const [payment, setPayment] = useState<PaymentStatus | "all" | "awaiting">("all");
   const [batchId, setBatchId] = useState("all");
   const [method, setMethod] = useState<PaymentType | "all">("all");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -72,17 +91,18 @@ export function OrdersManager() {
 
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
+    const rank = (o: Order) => (o.proofCheck ? CHECK_RANK[o.proofCheck.status] : 5);
     return [...orders]
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .sort((a, b) => (payment === "awaiting" ? rank(a) - rank(b) : 0) || b.createdAt.localeCompare(a.createdAt))
       .filter((o) => status === "all" || o.status === status)
-      .filter((o) => payment === "all" || o.paymentStatus === payment)
+      .filter((o) => payment === "all" || (payment === "awaiting" ? isAwaiting(o) : o.paymentStatus === payment))
       .filter((o) => batchId === "all" || o.batchId === batchId)
       .filter((o) => method === "all" || o.paymentMethod?.type === method)
       .filter((o) => !s || `${o.id} ${o.customerName} ${o.whatsapp} ${o.city ?? ""}`.toLowerCase().includes(s));
   }, [orders, q, status, payment, batchId, method]);
 
   const selected = orders.find((o) => o.id === openId) ?? null;
-  const needsAction = orders.filter((o) => ["proof-submitted", "verification"].includes(o.paymentStatus) && o.status !== "cancelled").length;
+  const needsAction = orders.filter(isAwaiting).length;
 
   return (
     <>
@@ -91,7 +111,7 @@ export function OrdersManager() {
       {needsAction > 0 && (
         <button
           type="button"
-          onClick={() => { setPayment("proof-submitted"); setStatus("all"); }}
+          onClick={() => { setPayment("awaiting"); setStatus("all"); }}
           className="mb-5 flex w-full items-center justify-between gap-3 rounded-lg border-2 border-ink bg-yellow px-4 py-3 text-left text-sm font-semibold"
         >
           <span>{needsAction} pesanan menunggu verifikasi bukti bayar</span>
@@ -108,8 +128,9 @@ export function OrdersManager() {
           <option value="all">Semua status order</option>
           {ORDER_STATUSES.map((s) => <option key={s} value={s}>{ORDER_STATUS_LABEL[s]}</option>)}
         </select>
-        <select className="input" value={payment} onChange={(e) => setPayment(e.target.value as PaymentStatus | "all")} aria-label="Filter status pembayaran">
+        <select className="input" value={payment} onChange={(e) => setPayment(e.target.value as PaymentStatus | "all" | "awaiting")} aria-label="Filter status pembayaran">
           <option value="all">Semua status bayar</option>
+          <option value="awaiting">Menunggu verifikasi</option>
           {PAYMENT_STATUSES.map((s) => <option key={s} value={s}>{PAYMENT_STATUS_LABEL[s]}</option>)}
         </select>
         <select className="input" value={batchId} onChange={(e) => setBatchId(e.target.value)} aria-label="Filter batch">
@@ -161,6 +182,7 @@ export function OrdersManager() {
                     <td className="px-4 py-3">
                       <div className="flex flex-col items-start gap-1">
                         <PaymentStatusBadge value={o.paymentStatus} />
+                        <ProofCheckBadge check={o.proofCheck} />
                         <span className="text-[11px] text-ink/55">{paymentMethodLabel(o.paymentMethod)}</span>
                       </div>
                     </td>
@@ -185,6 +207,7 @@ export function OrdersManager() {
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     <OrderStatusBadge value={o.status} />
                     <PaymentStatusBadge value={o.paymentStatus} />
+                    <ProofCheckBadge check={o.proofCheck} />
                     <PaymentMethodBadge value={o.paymentMethod} />
                   </div>
                 </button>
@@ -250,17 +273,7 @@ function OrderDrawer({
           </div>
         </div>
 
-        {["proof-submitted", "verification"].includes(order.paymentStatus) && (
-          <div className="flex flex-wrap gap-2 rounded-lg border-2 border-ink bg-yellow/40 p-3">
-            <p className="w-full text-sm font-semibold">Quick action pembayaran</p>
-            <button type="button" className="btn-primary btn-sm min-h-10 !bg-green-deep" onClick={() => onUpdate({ paymentStatus: "paid", status: order.status === "awaiting-payment" || order.status === "pending-confirmation" ? "processing" : order.status })}>
-              Verifikasi · Paid
-            </button>
-            <button type="button" className="btn-ghost btn-sm min-h-10" onClick={() => onUpdate({ paymentStatus: "rejected" })}>
-              Tolak bukti
-            </button>
-          </div>
-        )}
+        <ProofReview order={order} />
 
         <section className="rounded-lg border-2 border-ink bg-paper p-4">
           <p className="kicker text-[10px] text-pink-deep">Customer</p>
@@ -299,7 +312,7 @@ function OrderDrawer({
         <section className="rounded-lg border-2 border-ink bg-paper p-4">
           <p className="kicker text-[10px] text-pink-deep">Payment proof · {paymentMethodLabel(order.paymentMethod)}</p>
           {order.proof ? (
-            <ProofImage key={order.proof.key} orderId={order.id} proof={order.proof} />
+            <p className="mt-2 text-sm text-ink/60">Bukti terupload, lihat panel verifikasi di atas. Upload ke-{order.proofUploads ?? 1} dari 3.</p>
           ) : order.proofUploaded ? (
             <div className="mt-2 grid aspect-[4/3] place-items-center rounded-md border-2 border-dashed border-ink bg-cream stripe-bg text-center text-sm">
               <div>
@@ -332,5 +345,112 @@ function OrderDrawer({
         </section>
       </div>
     </Modal>
+  );
+}
+
+const FIELD_LABELS: [keyof NonNullable<ProofCheck["extracted"]>, string][] = [
+  ["amount", "Nominal"],
+  ["recipientName", "Penerima"],
+  ["paidAt", "Waktu bayar"],
+  ["reference", "Referensi"],
+  ["app", "Aplikasi"],
+  ["confidence", "Keyakinan"],
+];
+
+function fieldValue(key: string, value: unknown) {
+  if (value === null || value === undefined || value === "") return "-";
+  if (key === "amount" && typeof value === "number") return rupiah(value);
+  if (key === "confidence" && typeof value === "number") return `${Math.round(value * 100)}%`;
+  return String(value);
+}
+
+function ProofReview({ order }: { order: Order }) {
+  const { recheckProof, reviewProof, notify } = useStore();
+  const [busy, setBusy] = useState<"approve" | "reject" | "recheck" | null>(null);
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const check = order.proofCheck;
+  const awaiting = isAwaiting(order);
+  if (!order.proof && !awaiting) return null;
+
+  const run = async (kind: "approve" | "reject" | "recheck") => {
+    setBusy(kind);
+    try {
+      if (kind === "recheck") notify(`Pra-cek: ${await recheckProof(order.id)}`);
+      else {
+        await reviewProof(order.id, kind, kind === "reject" ? reason.trim() : undefined);
+        notify(kind === "approve" ? `${order.id} ditandai lunas` : `Bukti ${order.id} ditolak`);
+        setRejecting(false);
+        setReason("");
+      }
+    } catch (err) {
+      notify(errorMessage(err, "Gagal, coba lagi ya"));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <section className="rounded-lg border-2 border-ink bg-yellow/30 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="kicker text-[10px] text-pink-deep">Verifikasi bukti bayar</p>
+        {check ? <ProofCheckBadge check={check} /> : order.proof ? <span className="text-xs font-semibold text-ink/60">Belum dipra-cek</span> : null}
+      </div>
+      <div className="mt-2 grid gap-4 sm:grid-cols-2">
+        <div>{order.proof ? <ProofImage key={order.proof.key} orderId={order.id} proof={order.proof} /> : <p className="text-sm text-ink/60">Belum ada file bukti. Cek WhatsApp customer.</p>}</div>
+        <div className="text-sm">
+          {check?.extracted ? (
+            <dl className="divide-y divide-ink/10">
+              {FIELD_LABELS.map(([k, label]) => (
+                <div key={k} className="flex justify-between gap-3 py-1.5">
+                  <dt className="text-ink/60">{label}</dt>
+                  <dd className="text-right font-semibold break-all">{fieldValue(k, check.extracted?.[k])}</dd>
+                </div>
+              ))}
+              <div className="flex justify-between gap-3 py-1.5">
+                <dt className="text-ink/60">Total order</dt>
+                <dd className="text-right font-semibold">{rupiah(order.total)}</dd>
+              </div>
+            </dl>
+          ) : (
+            <p className="text-ink/60">{check ? "Gak ada data yang kebaca." : "Pra-cek belum jalan."}</p>
+          )}
+          {check && check.reasons.length > 0 && (
+            <ul className="mt-3 space-y-1">
+              {check.reasons.map((r) => (
+                <li key={r} className="rounded-md bg-paper px-2 py-1 text-xs font-medium">{r}</li>
+              ))}
+            </ul>
+          )}
+          {check && <p className="mt-2 text-[11px] text-ink/50">Dicek {formatDateTime(check.checkedAt)}{check.model ? ` · ${check.model}` : ""}</p>}
+          {order.proofRejection && <p className="mt-2 text-xs font-semibold text-red-700">Ditolak: {order.proofRejection.reason}</p>}
+          {order.verifiedBy && <p className="mt-1 text-[11px] text-ink/50">Terakhir diverifikasi {order.verifiedBy}{order.verifiedAt ? ` · ${formatDateTime(order.verifiedAt)}` : ""}</p>}
+        </div>
+      </div>
+      {awaiting && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" disabled={!!busy} className="btn-primary btn-sm min-h-10 !bg-green-deep" onClick={() => run("approve")}>
+            {busy === "approve" ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Setujui, tandai lunas
+          </button>
+          <button type="button" disabled={!!busy} className="btn-ghost btn-sm min-h-10" onClick={() => setRejecting((v) => !v)}>
+            <X className="size-4" /> Tolak bukti
+          </button>
+          {order.proof && (
+            <button type="button" disabled={!!busy} className="btn-ghost btn-sm min-h-10" onClick={() => run("recheck")}>
+              {busy === "recheck" ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Cek ulang
+            </button>
+          )}
+        </div>
+      )}
+      {awaiting && rejecting && (
+        <div className="mt-3 space-y-2">
+          <label htmlFor="reject-reason" className="label">Alasan penolakan (dilihat customer)</label>
+          <textarea id="reject-reason" rows={2} maxLength={200} className="input py-2" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Nominal kurang Rp5.000, mohon transfer kekurangannya" />
+          <button type="button" disabled={!!busy || reason.trim().length < 3} className="btn-dark btn-sm min-h-10" onClick={() => run("reject")}>
+            {busy === "reject" && <Loader2 className="size-4 animate-spin" />} Kirim penolakan
+          </button>
+        </div>
+      )}
+    </section>
   );
 }

@@ -56,10 +56,26 @@ service cloud.firestore {
       }
     }
 
+    function serverOnlyOrderFieldsUntouched() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['proofCheck', 'proofUploads', 'proofRejection', 'verifiedBy', 'verifiedAt', 'proof']);
+    }
+
     match /orders/{orderId} {
       allow read: if isAdmin() || (signedIn() && resource.data.customerId == request.auth.uid);
-      allow update: if isAdmin();
+      allow update: if isAdmin() && serverOnlyOrderFieldsUntouched();
       allow create, delete: if false;
+    }
+
+    match /paymentRefs/{refId} {
+      allow read, write: if false;
+    }
+
+    match /proofHashes/{hash} {
+      allow read, write: if false;
+    }
+
+    match /rateLimits/{limitId} {
+      allow read, write: if false;
     }
 
     match /expenses/{expenseId} {
