@@ -48,7 +48,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   }
 
   if (!hydrated || !admin) {
-    return <div className="grid min-h-dvh place-items-center bg-cream"><p className="display animate-pulse text-2xl">Loading…</p></div>;
+    return (
+      <>
+        <div className="grid min-h-dvh place-items-center bg-cream"><p className="display animate-pulse text-2xl">Loading…</p></div>
+        <div hidden>{children}</div>
+      </>
+    );
   }
 
   const links = (
