@@ -3,13 +3,12 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { ArrowLeft, Loader2, MapPin, ReceiptText, ShieldCheck, UserPlus } from "lucide-react";
+import { AlertCircle, ArrowLeft, Loader2, MapPin, ReceiptText, ShieldCheck } from "lucide-react";
 import { StampBadge, Wordmark } from "@/components/brand";
-import { Modal } from "@/components/modal";
-import { authProvider, DEMO_GOOGLE_ACCOUNT } from "@/lib/auth";
+import { authErrorMessage, authProvider } from "@/lib/auth";
 import { useStore } from "@/lib/store";
 
-function GoogleMark({ className }: { className?: string }) {
+export function GoogleMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 48 48" className={className} aria-hidden>
       <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
@@ -24,26 +23,20 @@ export function LoginPage() {
   const router = useRouter();
   const params = useSearchParams();
   const next = params.get("next") || "/account";
-  const { signIn, customer } = useStore();
-  const [chooser, setChooser] = useState(false);
-  const [other, setOther] = useState(false);
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const { customer, hydrated } = useStore();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const go = async (account?: { name: string; email: string }) => {
-    if (account) {
-      if (account.name.trim().length < 2) return setError("Nama minimal 2 karakter");
-      if (!/^\S+@\S+\.\S+$/.test(account.email)) return setError("Format email belum bener");
-    }
+  const go = async () => {
     setError(null);
     setBusy(true);
-    const user = await authProvider.signInWithGoogle(account);
-    signIn(user);
-    setBusy(false);
-    setChooser(false);
-    router.push(next.startsWith("/") ? next : "/account");
+    try {
+      await authProvider.signInWithGoogle();
+      router.push(next.startsWith("/") && !next.startsWith("//") ? next : "/account");
+    } catch (err) {
+      setError(authErrorMessage(err));
+      setBusy(false);
+    }
   };
 
   return (
@@ -79,67 +72,27 @@ export function LoginPage() {
           <h1 className="display mt-6 text-4xl sm:text-5xl">Masuk atau daftar</h1>
           <p className="mt-2 text-ink/70">Satu akun buat simpan alamat, pantau pesanan, dan checkout lebih cepat.</p>
 
-          {customer ? (
+          {!hydrated ? (
+            <div className="mt-8 grid min-h-12 place-items-center">
+              <Loader2 className="size-5 animate-spin text-ink/60" />
+            </div>
+          ) : customer ? (
             <div className="mt-8 rounded-lg border-2 border-ink bg-paper p-4 text-sm">
               Kamu udah masuk sebagai <strong>{customer.name}</strong>.
               <Link href="/account" className="btn-primary mt-3 w-full">Ke akun saya</Link>
             </div>
           ) : (
-            <button type="button" onClick={() => setChooser(true)} className="btn mt-8 w-full bg-white text-ink shadow-hard normal-case hover:bg-paper">
-              <GoogleMark className="size-5" /> <span className="font-sans text-base font-semibold tracking-normal">Lanjut dengan Google</span>
+            <button type="button" onClick={go} disabled={busy} className="btn mt-8 w-full bg-white text-ink shadow-hard normal-case hover:bg-paper disabled:opacity-60">
+              {busy ? <Loader2 className="size-5 animate-spin" /> : <GoogleMark className="size-5" />} <span className="font-sans text-base font-semibold tracking-normal">Lanjut dengan Google</span>
             </button>
           )}
-          <p className="mt-4 text-xs text-ink/55">
-            Prototype: login Google masih simulasi, belum terhubung ke Google beneran dan gak nyimpen password atau data akun Google kamu.
-          </p>
+          {error && (
+            <p className="mt-4 flex items-start gap-2 text-sm font-medium text-red-700">
+              <AlertCircle className="mt-0.5 size-4 shrink-0" /> {error}
+            </p>
+          )}
         </div>
       </div>
-
-      <Modal open={chooser} onClose={() => !busy && setChooser(false)} title="Pilih akun">
-        <div className="mx-auto max-w-sm">
-          <div className="flex items-center gap-2 text-sm text-ink/70">
-            <GoogleMark className="size-5" /> Lanjut ke <strong className="text-ink">Shop and Bite</strong>
-          </div>
-          {!other ? (
-            <>
-              <button type="button" disabled={busy} onClick={() => go()} className="mt-5 flex w-full items-center gap-3 rounded-lg border-2 border-ink bg-paper p-3 text-left hover:bg-pink-soft disabled:opacity-60">
-                <span className="grid size-10 place-items-center rounded-full border-2 border-ink bg-yellow font-display font-bold">NP</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-semibold">{DEMO_GOOGLE_ACCOUNT.name}</span>
-                  <span className="block truncate text-xs text-ink/60">{DEMO_GOOGLE_ACCOUNT.email} · akun demo</span>
-                </span>
-                {busy && <Loader2 className="size-5 animate-spin" />}
-              </button>
-              <button type="button" disabled={busy} onClick={() => setOther(true)} className="mt-2 flex min-h-12 w-full items-center gap-3 rounded-lg border-2 border-dashed border-ink px-3 text-left text-sm font-semibold hover:bg-paper">
-                <UserPlus className="size-5" /> Pakai akun lain
-              </button>
-            </>
-          ) : (
-            <form
-              className="mt-5 space-y-3"
-              onSubmit={(e) => {
-                e.preventDefault();
-                go({ name, email });
-              }}
-            >
-              <div>
-                <label className="label" htmlFor="g-name">Nama</label>
-                <input id="g-name" className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
-              </div>
-              <div>
-                <label className="label" htmlFor="g-email">Email</label>
-                <input id="g-email" type="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="kamu@gmail.com" />
-              </div>
-              {error && <p className="text-sm font-medium text-red-700">{error}</p>}
-              <div className="flex gap-2">
-                <button type="button" className="btn-ghost btn-sm min-h-11" onClick={() => setOther(false)}>Kembali</button>
-                <button type="submit" disabled={busy} className="btn-primary btn-sm min-h-11 flex-1">{busy ? <Loader2 className="size-4 animate-spin" /> : "Lanjut"}</button>
-              </div>
-            </form>
-          )}
-          <p className="mt-5 text-xs text-ink/55">Simulasi pemilih akun Google. Di versi production, bagian ini diganti popup Google asli lewat Firebase Authentication.</p>
-        </div>
-      </Modal>
     </div>
   );
 }

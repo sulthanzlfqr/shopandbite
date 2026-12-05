@@ -1,8 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { BATCHES, DEMO_CUSTOMER, EXPENSES, ORDERS, PRODUCTS, RESTAURANTS } from "./mock-data";
-import type { AuthUser } from "./auth";
+import { BATCHES, EXPENSES, ORDERS, PRODUCTS, RESTAURANTS } from "./mock-data";
+import { useSession } from "./data/session";
 import { COURIER_FEE } from "./format";
 import type { Address, Batch, CartItem, Customer, DeliveryMethod, Expense, Order, PaymentMethod, Product, Restaurant } from "./types";
 
@@ -15,8 +15,6 @@ type Persisted = {
   expenses: Expense[];
   checklist: Record<string, string[]>;
   admin: boolean;
-  accounts: Record<string, Customer>;
-  sessionId: string | null;
 };
 
 export type CartLine = CartItem & { product: Product; batch?: Batch; restaurant?: Restaurant };
@@ -44,8 +42,9 @@ type StoreValue = Persisted & {
   updateOrder: (id: string, patch: Partial<Order>) => void;
   setOrderPayment: (id: string, method: PaymentMethod) => void;
   customer: Customer | null;
-  signIn: (user: AuthUser) => void;
-  signOut: () => void;
+  authReady: boolean;
+  refreshClaims: () => Promise<boolean>;
+  signOut: () => Promise<void>;
   updateProfile: (patch: Partial<Pick<Customer, "name" | "phone">>) => void;
   saveAddress: (address: Address) => Address;
   deleteAddress: (id: string) => void;
@@ -78,8 +77,6 @@ const initialState: Persisted = {
   expenses: EXPENSES,
   checklist: {},
   admin: false,
-  accounts: { [DEMO_CUSTOMER.id]: DEMO_CUSTOMER },
-  sessionId: null,
 };
 
 const StoreContext = createContext<StoreValue | null>(null);
@@ -104,7 +101,6 @@ function derive(state: Persisted) {
       jastip: cartLines.reduce((s, l) => s + l.product.jastipFee * l.qty, 0),
     },
     cartCount: cartLines.reduce((s, l) => s + l.qty, 0),
-    customer: state.sessionId ? state.accounts[state.sessionId] ?? null : null,
   };
 }
 
@@ -127,6 +123,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stateRef = useRef(state);
+  const notifyRef = useRef<(message: string) => void>(() => {});
+  const stableNotify = useCallback((message: string) => notifyRef.current(message), []);
+  const session = useSession(stableNotify);
+  const uidRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    uidRef.current = session.user?.uid ?? null;
+  }, [session.user]);
 
   useEffect(() => {
     stateRef.current = state;
@@ -136,7 +140,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        const saved = JSON.parse(raw) as Partial<Persisted>;
+        const { restaurants, products, batches, orders, cart, expenses, checklist, admin } = JSON.parse(raw) as Partial<Persisted>;
+        const saved = Object.fromEntries(Object.entries({ restaurants, products, batches, orders, cart, expenses, checklist, admin }).filter(([, v]) => v !== undefined));
         setState((s) => ({ ...s, ...saved }));
       }
     } catch {}
@@ -155,6 +160,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 2400);
   }, []);
+
+  useEffect(() => {
+    notifyRef.current = notify;
+  }, [notify]);
 
   const addToCart = useCallback(
     (productId: string, batchId: string, qty = 1) => {
@@ -204,7 +213,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const order: Order = {
       id: `SNB-${batch?.number ?? "00"}-${randomCode()}`,
       createdAt: nowIso(),
-      customerId: s.sessionId ?? undefined,
+      customerId: uidRef.current ?? undefined,
       customerName: input.customerName,
       whatsapp: input.whatsapp,
       delivery: input.delivery,
@@ -235,61 +244,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const setOrderPayment = useCallback((id: string, method: PaymentMethod) => {
     setState((s) => ({ ...s, orders: s.orders.map((o) => (o.id === id ? { ...o, paymentMethod: method } : o)) }));
   }, []);
-
-  const signIn = useCallback((user: AuthUser) => {
-    setState((s) => {
-      const existing = s.accounts[user.uid];
-      const account: Customer = existing
-        ? { ...existing, email: user.email }
-        : { id: user.uid, name: user.displayName, email: user.email, photoURL: user.photoURL, addresses: [], createdAt: nowIso() };
-      return { ...s, accounts: { ...s.accounts, [user.uid]: account }, sessionId: user.uid };
-    });
-  }, []);
-
-  const signOut = useCallback(() => setState((s) => ({ ...s, sessionId: null })), []);
-
-  const patchCustomer = useCallback((fn: (c: Customer) => Customer) => {
-    setState((s) => {
-      if (!s.sessionId || !s.accounts[s.sessionId]) return s;
-      return { ...s, accounts: { ...s.accounts, [s.sessionId]: fn(s.accounts[s.sessionId]) } };
-    });
-  }, []);
-
-  const updateProfile = useCallback(
-    (patch: Partial<Pick<Customer, "name" | "phone">>) => patchCustomer((c) => ({ ...c, ...patch })),
-    [patchCustomer],
-  );
-
-  const saveAddress = useCallback(
-    (address: Address) => {
-      const final = { ...address, id: address.id || newId("addr-") };
-      patchCustomer((c) => {
-        const exists = c.addresses.some((a) => a.id === final.id);
-        let list = exists ? c.addresses.map((a) => (a.id === final.id ? final : a)) : [...c.addresses, final];
-        if (list.length === 1) list = list.map((a) => ({ ...a, isDefault: true }));
-        else if (final.isDefault) list = list.map((a) => ({ ...a, isDefault: a.id === final.id }));
-        if (!list.some((a) => a.isDefault)) list = list.map((a, i) => ({ ...a, isDefault: i === 0 }));
-        return { ...c, addresses: list };
-      });
-      return final;
-    },
-    [patchCustomer],
-  );
-
-  const deleteAddress = useCallback(
-    (id: string) =>
-      patchCustomer((c) => {
-        const list = c.addresses.filter((a) => a.id !== id);
-        if (list.length && !list.some((a) => a.isDefault)) list[0] = { ...list[0], isDefault: true };
-        return { ...c, addresses: list };
-      }),
-    [patchCustomer],
-  );
-
-  const setDefaultAddress = useCallback(
-    (id: string) => patchCustomer((c) => ({ ...c, addresses: c.addresses.map((a) => ({ ...a, isDefault: a.id === id })) })),
-    [patchCustomer],
-  );
 
   const saveRestaurant = useCallback((restaurant: Restaurant) => {
     setState((s) => {
@@ -372,7 +326,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const login = useCallback(() => setState((s) => ({ ...s, admin: true })), []);
   const logout = useCallback(() => setState((s) => ({ ...s, admin: false })), []);
   const resetDemo = useCallback(() => {
-    setState({ ...initialState, admin: stateRef.current.admin, sessionId: stateRef.current.sessionId, accounts: { ...initialState.accounts, ...stateRef.current.accounts } });
+    setState({ ...initialState, admin: stateRef.current.admin });
     notify("Data demo dikembalikan ke awal");
   }, [notify]);
 
@@ -384,12 +338,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     createOrder,
     updateOrder,
     setOrderPayment,
-    signIn,
-    signOut,
-    updateProfile,
-    saveAddress,
-    deleteAddress,
-    setDefaultAddress,
+    refreshClaims: session.refreshClaims,
+    signOut: session.signOut,
+    updateProfile: session.updateProfile,
+    saveAddress: session.saveAddress,
+    deleteAddress: session.deleteAddress,
+    setDefaultAddress: session.setDefaultAddress,
     saveRestaurant,
     deleteRestaurant,
     saveProduct,
@@ -406,8 +360,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     notify,
   };
 
-  const value: StoreValue = { ...state, ...derived, hydrated, toast, ...actions };
-  const [serverValue] = useState<StoreValue>(() => ({ ...initialState, ...derive(initialState), hydrated: false, toast: null, ...actions }));
+  const ready = hydrated && session.authReady && session.customerReady;
+  const value: StoreValue = { ...state, ...derived, customer: session.customer, authReady: session.authReady, hydrated: ready, toast, ...actions };
+  const [serverValue] = useState<StoreValue>(() => ({ ...initialState, ...derive(initialState), customer: null, authReady: false, hydrated: false, toast: null, ...actions }));
 
   return <StoreContext.Provider value={value}><ServerContext.Provider value={serverValue}>{children}</ServerContext.Provider></StoreContext.Provider>;
 }

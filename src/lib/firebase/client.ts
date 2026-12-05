@@ -1,6 +1,6 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import { getAuth, type Auth } from "firebase/auth";
-import { getFirestore, type Firestore } from "firebase/firestore";
+import { getFirestore, initializeFirestore, type Firestore } from "firebase/firestore";
 
 const config = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -25,6 +25,12 @@ export function firebaseAuth() {
 }
 
 export function firestore() {
-  if (!db) db = getFirestore(firebaseApp());
+  if (!db) {
+    try {
+      db = initializeFirestore(firebaseApp(), { ignoreUndefinedProperties: true });
+    } catch {
+      db = getFirestore(firebaseApp());
+    }
+  }
   return db;
 }

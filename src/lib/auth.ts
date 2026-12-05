@@ -1,3 +1,6 @@
+import { GoogleAuthProvider, signInWithPopup, signOut as firebaseSignOut, type User } from "firebase/auth";
+import { firebaseAuth } from "@/lib/firebase/client";
+
 export type AuthUser = {
   uid: string;
   displayName: string;
@@ -6,31 +9,38 @@ export type AuthUser = {
 };
 
 export interface AuthProvider {
-  signInWithGoogle(account?: { name: string; email: string }): Promise<AuthUser>;
+  signInWithGoogle(): Promise<AuthUser>;
   signOut(): Promise<void>;
 }
 
-function uidFromEmail(email: string) {
-  let h = 0;
-  for (let i = 0; i < email.length; i++) h = (Math.imul(31, h) + email.charCodeAt(i)) | 0;
-  return `cust-${Math.abs(h).toString(36)}`;
+export function toAuthUser(user: User): AuthUser {
+  return {
+    uid: user.uid,
+    displayName: user.displayName?.trim() || user.email?.split("@")[0] || "Pelanggan",
+    email: (user.email ?? "").toLowerCase(),
+    photoURL: user.photoURL ?? "",
+  };
 }
 
-export const DEMO_GOOGLE_ACCOUNT = { name: "Nadia Putri", email: "nadia.demo@example.com", uid: "cust-demo" };
-
-export const mockGoogleAuth: AuthProvider = {
-  async signInWithGoogle(account) {
-    await new Promise((r) => setTimeout(r, 450));
-    const picked = account ?? DEMO_GOOGLE_ACCOUNT;
-    const email = picked.email.trim().toLowerCase();
-    return {
-      uid: email === DEMO_GOOGLE_ACCOUNT.email ? DEMO_GOOGLE_ACCOUNT.uid : uidFromEmail(email),
-      displayName: picked.name.trim(),
-      email,
-      photoURL: "",
-    };
+export const firebaseGoogleAuth: AuthProvider = {
+  async signInWithGoogle() {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    const result = await signInWithPopup(firebaseAuth(), provider);
+    return toAuthUser(result.user);
   },
-  async signOut() {},
+  async signOut() {
+    await firebaseSignOut(firebaseAuth());
+  },
 };
 
-export const authProvider: AuthProvider = mockGoogleAuth;
+export const authProvider: AuthProvider = firebaseGoogleAuth;
+
+export function authErrorMessage(err: unknown): string | null {
+  const code = typeof err === "object" && err && "code" in err ? String((err as { code: unknown }).code) : "";
+  if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request" || code === "auth/user-cancelled") return null;
+  if (code === "auth/popup-blocked") return "Popup Google diblokir browser. Izinkan popup buat situs ini, terus coba lagi.";
+  if (code === "auth/network-request-failed") return "Koneksi internet bermasalah. Cek koneksimu, terus coba lagi.";
+  if (code === "auth/unauthorized-domain") return "Domain ini belum diizinkan buat login Google. Hubungi admin ya.";
+  return "Gagal masuk pakai Google. Coba lagi ya.";
+}

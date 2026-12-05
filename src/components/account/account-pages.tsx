@@ -10,7 +10,6 @@ import { Modal } from "@/components/modal";
 import { Avatar } from "@/components/shop/navbar";
 import { EmptyState, OrderStatusBadge, PaymentMethodBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
-import { authProvider } from "@/lib/auth";
 import { cn, formatDate, formatDateTime, normalizePhone, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import type { Address, Order } from "@/lib/types";
@@ -90,8 +89,7 @@ export function AccountPage() {
   };
 
   const logout = async () => {
-    await authProvider.signOut();
-    signOut();
+    await signOut();
     router.push("/");
   };
 
