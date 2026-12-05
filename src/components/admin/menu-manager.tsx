@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
+import { ImageUploadButton } from "@/components/admin/image-upload";
 import { FoodImage } from "@/components/food-image";
 import { RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { AvailabilityBadge, EmptyState } from "@/components/ui";
@@ -169,7 +170,7 @@ export function MenuManager() {
           batches={batches}
           onClose={() => setEditing(null)}
           onSave={(p) => {
-            const isNew = !p.id;
+            const isNew = !products.some((x) => x.id === p.id);
             const base = slugify(p.name);
             saveProduct({
               ...p,
@@ -214,10 +215,17 @@ function MenuForm({
   onClose: () => void;
   onSave: (p: Product) => void;
 }) {
+  const { uploadImage } = useStore();
   const [form, setForm] = useState<Product>(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = <K extends keyof Product>(k: K, v: Product[K]) => setForm((f) => ({ ...f, [k]: v }));
   const cats = Array.from(new Set([...categories, form.category].filter(Boolean)));
+  const upload = async (file: File) => {
+    const id = form.id || newId("m");
+    if (!form.id) set("id", id);
+    const url = await uploadImage("product", id, file);
+    set("image", url);
+  };
 
   const submit = () => {
     const e: Record<string, string> = {};
@@ -257,6 +265,7 @@ function MenuForm({
           <div>
             <label className="label" htmlFor="mf-img">URL foto</label>
             <input id="mf-img" className="input" value={form.image} onChange={(e) => set("image", e.target.value)} placeholder="https://..." />
+            <ImageUploadButton className="mt-2" onUpload={upload} />
           </div>
         </div>
         <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">

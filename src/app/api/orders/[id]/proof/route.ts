@@ -1,0 +1,80 @@
+import { FieldValue } from "firebase-admin/firestore";
+import { adminDb } from "@/lib/firebase/admin";
+import { headObject, IMAGE_TYPES, presignPut, privateBucket } from "@/lib/r2";
+import { jsonError, readJson, verifyRequest } from "@/lib/server/auth";
+import { EDITABLE_PAYMENT, normalizeOrderId } from "@/lib/server/orders";
+import type { Order } from "@/lib/types";
+
+const MAX_SIZE = 5 * 1024 * 1024;
+
+class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function checkOrder(order: Order | undefined, uid: string) {
+  if (!order || order.customerId !== uid) throw new HttpError(404, "Pesanan gak ketemu.");
+  if (order.status === "cancelled") throw new HttpError(409, "Pesanan ini udah dibatalkan.");
+  if (!EDITABLE_PAYMENT.includes(order.paymentStatus)) throw new HttpError(409, "Pembayaran pesanan ini udah diproses, bukti gak bisa diganti lagi.");
+}
+
+export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]/proof">) {
+  const token = await verifyRequest(request);
+  if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
+  const id = normalizeOrderId((await ctx.params).id);
+  if (!id) return jsonError(404, "Pesanan gak ketemu.");
+  const body = (await readJson<{ contentType?: unknown; size?: unknown }>(request)) ?? {};
+  const ext = typeof body.contentType === "string" ? IMAGE_TYPES[body.contentType] : undefined;
+  if (!ext) return jsonError(400, "Format file harus JPG, PNG, atau WEBP.");
+  if (typeof body.size !== "number" || !Number.isInteger(body.size) || body.size <= 0) return jsonError(400, "Ukuran file gak valid.");
+  if (body.size > MAX_SIZE) return jsonError(400, "Ukuran file maksimal 5 MB.");
+
+  try {
+    const snap = await adminDb().collection("orders").doc(id).get();
+    checkOrder(snap.data() as Order | undefined, token.uid);
+  } catch (err) {
+    if (err instanceof HttpError) return jsonError(err.status, err.message);
+    return jsonError(500, "Gagal menyiapkan upload. Coba lagi ya.");
+  }
+
+  const key = `proofs/${id}/${Date.now()}.${ext}`;
+  const uploadUrl = await presignPut(privateBucket(), key, body.contentType as string, body.size, 300);
+  return Response.json({ uploadUrl, key });
+}
+
+export async function PUT(request: Request, ctx: RouteContext<"/api/orders/[id]/proof">) {
+  const token = await verifyRequest(request);
+  if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
+  const id = normalizeOrderId((await ctx.params).id);
+  if (!id) return jsonError(404, "Pesanan gak ketemu.");
+  const body = (await readJson<{ key?: unknown }>(request)) ?? {};
+  const key = typeof body.key === "string" ? body.key : "";
+  if (!new RegExp(`^proofs/${id}/\\d{13}\\.(jpg|png|webp)$`).test(key)) return jsonError(400, "File bukti gak valid.");
+
+  const head = await headObject(privateBucket(), key);
+  if (!head) return jsonError(400, "File bukti belum keupload. Coba upload ulang ya.");
+  const contentType = head.ContentType ?? "";
+  if (!IMAGE_TYPES[contentType] || (head.ContentLength ?? 0) > MAX_SIZE) return jsonError(400, "File bukti gak valid.");
+
+  const db = adminDb();
+  const ref = db.collection("orders").doc(id);
+  try {
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      checkOrder(snap.data() as Order | undefined, token.uid);
+      tx.update(ref, {
+        proof: { key, uploadedAt: FieldValue.serverTimestamp(), contentType },
+        paymentStatus: "proof-submitted",
+        proofUploaded: true,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    });
+  } catch (err) {
+    if (err instanceof HttpError) return jsonError(err.status, err.message);
+    return jsonError(500, "Gagal menyimpan bukti bayar. Coba lagi ya.");
+  }
+  return Response.json({ ok: true });
+}

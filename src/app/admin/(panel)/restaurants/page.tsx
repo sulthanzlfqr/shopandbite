@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ExternalLink, Pencil, Plus, Search, Trash2, UtensilsCrossed } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
+import { ImageUploadButton } from "@/components/admin/image-upload";
 import { RestaurantCover, RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { EmptyState } from "@/components/ui";
 import { FOOD_CATEGORIES } from "@/lib/mock-data";
@@ -97,7 +98,7 @@ export default function RestaurantsAdminPage() {
           initial={editing}
           onClose={() => setEditing(null)}
           onSave={(r) => {
-            const isNew = !r.id;
+            const isNew = !restaurants.some((x) => x.id === r.id);
             const base = slugify(r.name);
             const taken = restaurants.some((x) => x.slug === base && x.id !== r.id);
             saveRestaurant({
@@ -130,6 +131,7 @@ export default function RestaurantsAdminPage() {
 }
 
 function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onClose: () => void; onSave: (r: Restaurant) => void }) {
+  const { uploadImage } = useStore();
   const [form, setForm] = useState<Restaurant>(initial);
   const [cats, setCats] = useState(initial.menuCategories.join(", "));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -147,6 +149,12 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
     onSave({ ...form, name: form.name.trim(), description: form.description.trim(), location: form.location.trim(), menuCategories });
   };
   const err = (k: string) => errors[k] && <p className="mt-1 text-xs font-medium text-red-700">{errors[k]}</p>;
+  const upload = (kind: "restaurant-cover" | "restaurant-logo", field: "coverImage" | "logo") => async (file: File) => {
+    const id = form.id || newId("r-");
+    if (!form.id) set("id", id);
+    const url = await uploadImage(kind, id, file);
+    set(field, url);
+  };
 
   return (
     <Modal
@@ -161,7 +169,7 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
       }
     >
       <div className="space-y-4">
-        <RestaurantCover restaurant={{ ...form, name: form.name || "Nama resto" }} className="aspect-[16/7] w-full rounded-lg border-2 border-ink" />
+        <RestaurantCover key={form.coverImage} restaurant={{ ...form, name: form.name || "Nama resto" }} className="aspect-[16/7] w-full rounded-lg border-2 border-ink" />
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="rf-name">Nama resto</label>
@@ -201,10 +209,15 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
           <div>
             <label className="label" htmlFor="rf-cover">URL foto cover</label>
             <input id="rf-cover" className="input" value={form.coverImage} onChange={(e) => set("coverImage", e.target.value)} placeholder="https://..." />
+            <ImageUploadButton className="mt-2" label="Upload cover" onUpload={upload("restaurant-cover", "coverImage")} />
           </div>
           <div>
             <label className="label" htmlFor="rf-logo">URL logo</label>
             <input id="rf-logo" className="input" value={form.logo} onChange={(e) => set("logo", e.target.value)} placeholder="https://..." />
+            <div className="mt-2 flex items-start gap-3">
+              <RestaurantLogo key={form.logo} restaurant={{ ...form, name: form.name || "Nama resto" }} className="size-10 shrink-0 text-xs" />
+              <ImageUploadButton label="Upload logo" onUpload={upload("restaurant-logo", "logo")} />
+            </div>
           </div>
         </div>
         <div>

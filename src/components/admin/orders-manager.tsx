@@ -1,14 +1,53 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
-import { ChevronRight, ImageIcon, MessageCircle, Search, Store, Truck } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ChevronRight, ExternalLink, ImageIcon, Loader2, MessageCircle, Search, Store, Truck } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
+import { FoodImage } from "@/components/food-image";
+import { errorMessage } from "@/lib/api";
 import { EmptyState, OrderStatusBadge, PaymentMethodBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
 import { formatDateTime, ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
 import { useStore } from "@/lib/store";
-import type { Order, OrderStatus, PaymentStatus, PaymentType } from "@/lib/types";
+import type { Order, OrderProof, OrderStatus, PaymentStatus, PaymentType } from "@/lib/types";
+
+function ProofImage({ orderId, proof }: { orderId: string; proof: OrderProof }) {
+  const { getProofUrl } = useStore();
+  const [state, setState] = useState<{ url?: string; error?: string }>({});
+
+  useEffect(() => {
+    let alive = true;
+    getProofUrl(orderId)
+      .then((url) => alive && setState({ url }))
+      .catch((err) => alive && setState({ error: errorMessage(err, "Gagal memuat bukti bayar") }));
+    return () => {
+      alive = false;
+    };
+  }, [orderId, getProofUrl]);
+
+  if (!state.url) {
+    return (
+      <div className="mt-2 grid aspect-[4/3] place-items-center rounded-md border-2 border-dashed border-ink bg-cream stripe-bg text-center text-sm">
+        {state.error ? <p className="px-4 font-semibold text-red-700">{state.error}</p> : <Loader2 className="size-6 animate-spin" />}
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-2">
+      <a href={state.url} target="_blank" rel="noreferrer" className="block">
+        <FoodImage src={state.url} alt={`Bukti bayar ${orderId}`} label="" className="aspect-[4/3] w-full rounded-md border-2 border-ink bg-cream" />
+      </a>
+      <p className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-ink/60">
+        Diupload {formatDateTime(proof.uploadedAt)}
+        <a href={state.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold underline underline-offset-4">
+          <ExternalLink className="size-3" /> Buka ukuran penuh
+        </a>
+      </p>
+    </div>
+  );
+}
 
 const ORDER_STATUSES = Object.keys(ORDER_STATUS_LABEL) as OrderStatus[];
 const PAYMENT_STATUSES = Object.keys(PAYMENT_STATUS_LABEL) as PaymentStatus[];
@@ -258,12 +297,14 @@ function OrderDrawer({
 
         <section className="rounded-lg border-2 border-ink bg-paper p-4">
           <p className="kicker text-[10px] text-pink-deep">Payment proof · {paymentMethodLabel(order.paymentMethod)}</p>
-          {order.proofUploaded ? (
+          {order.proof ? (
+            <ProofImage key={order.proof.key} orderId={order.id} proof={order.proof} />
+          ) : order.proofUploaded ? (
             <div className="mt-2 grid aspect-[4/3] place-items-center rounded-md border-2 border-dashed border-ink bg-cream stripe-bg text-center text-sm">
               <div>
                 <ImageIcon className="mx-auto size-8" />
-                <p className="mt-2 font-semibold">bukti_qris_{order.id}.jpg</p>
-                <p className="text-xs text-ink/60">Placeholder. Bukti asli diterima via WhatsApp.</p>
+                <p className="mt-2 font-semibold">Bukti dikirim via WhatsApp</p>
+                <p className="text-xs text-ink/60">Belum ada file yang diupload. Cek chat WhatsApp customer.</p>
               </div>
             </div>
           ) : (

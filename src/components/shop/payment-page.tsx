@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
-import { Check, Copy, Info, Loader2, MessageCircle, PackageSearch, PartyPopper } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, Copy, ImagePlus, Info, Loader2, MessageCircle, PackageSearch, PartyPopper, Upload } from "lucide-react";
+import { FoodImage } from "@/components/food-image";
 import { QrPlaceholder } from "@/components/qr-placeholder";
 import { PaymentPicker, ProviderTile } from "@/components/payment-picker";
 import { EmptyState, OrderStatusBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
@@ -12,7 +13,92 @@ import { BANKS, CONTACT, EWALLETS } from "@/lib/config";
 import { cn, formatDateTime, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
 import { errorMessage } from "@/lib/api";
 import { useStore } from "@/lib/store";
-import type { PaymentMethod } from "@/lib/types";
+import type { Order, PaymentMethod } from "@/lib/types";
+
+const PROOF_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+function ProofUpload({ order }: { order: Order }) {
+  const { uploadProof, notify } = useStore();
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const editable = (order.paymentStatus === "unpaid" || order.paymentStatus === "rejected") && order.status !== "cancelled";
+
+  useEffect(() => {
+    return () => {
+      if (preview) URL.revokeObjectURL(preview);
+    };
+  }, [preview]);
+
+  if (!editable && !order.proof) return null;
+
+  const choose = (f: File) => {
+    setError(null);
+    if (!PROOF_TYPES.includes(f.type)) return setError("Format file harus JPG, PNG, atau WEBP.");
+    if (f.size > 5 * 1024 * 1024) return setError("Ukuran file maksimal 5 MB.");
+    setFile(f);
+    setPreview(URL.createObjectURL(f));
+  };
+
+  const submit = async () => {
+    if (!file) return;
+    setError(null);
+    setBusy(true);
+    try {
+      await uploadProof(order.id, file);
+      setFile(null);
+      setPreview(null);
+      notify("Bukti bayar terupload, tunggu dicek admin ya");
+    } catch (err) {
+      setError(errorMessage(err, "Upload gagal. Coba lagi ya."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-6 rounded-xl border-2 border-dashed border-ink p-4">
+      <p className="flex items-center gap-2 font-display font-bold"><ImagePlus className="size-4 text-pink-deep" /> Upload bukti bayar (opsional)</p>
+      <p className="mt-1 text-xs text-ink/60">
+        Selain lewat WhatsApp, kamu bisa upload screenshot bukti bayar di sini. Admin tetap ngecek manual, jadi status baru jadi Lunas setelah diverifikasi.
+      </p>
+      {order.proof && (
+        <p className="mt-3 flex items-center gap-2 text-sm font-semibold">
+          <Check className="size-4 text-green-deep" /> Bukti terupload {formatDateTime(order.proof.uploadedAt)}
+        </p>
+      )}
+      {editable && (
+        <div className="mt-3 space-y-3">
+          {preview && <FoodImage key={preview} src={preview} alt="Preview bukti bayar" label="" className="aspect-[4/3] w-full max-w-xs rounded-lg border-2 border-ink" />}
+          <div className="flex flex-wrap gap-2">
+            <label className={cn("btn-ghost btn-sm min-h-11 cursor-pointer", busy && "pointer-events-none opacity-60")}>
+              <ImagePlus className="size-4" /> {file ? "Ganti file" : order.proof ? "Upload ulang" : "Pilih file"}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                disabled={busy}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f) choose(f);
+                }}
+              />
+            </label>
+            {file && (
+              <button type="button" onClick={submit} disabled={busy} className="btn-dark btn-sm min-h-11">
+                {busy ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />} {busy ? "Mengupload..." : "Upload bukti"}
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-ink/50">JPG, PNG, atau WEBP · maks 5 MB</p>
+          {error && <p className="text-sm font-medium text-red-700">{error}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function steps(m: PaymentMethod, provider?: string) {
   if (m.type === "qris") {
@@ -227,6 +313,7 @@ export function PaymentPage() {
                 {marking && <Loader2 className="size-4 animate-spin" />} Aku udah kirim bukti bayar via WhatsApp
               </button>
             )}
+            <ProofUpload order={order} />
           </div>
         </div>
 
