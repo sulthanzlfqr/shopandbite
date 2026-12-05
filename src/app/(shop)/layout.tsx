@@ -1,0 +1,32 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { Navbar, MobileTabBar } from "@/components/shop/navbar";
+import { Footer } from "@/components/shop/footer";
+import { Wordmark } from "@/components/brand";
+
+function NavFallback() {
+  return (
+    <header className="sticky top-0 z-40 border-t-[34px] border-b-2 border-t-ink border-b-ink bg-cream">
+      <div className="mx-auto flex h-16 max-w-7xl items-center px-4 sm:px-6 lg:h-20 lg:px-8">
+        <Link href="/">
+          <Wordmark className="text-2xl lg:text-[1.7rem]" />
+        </Link>
+      </div>
+    </header>
+  );
+}
+
+export default function ShopLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <>
+      <Suspense fallback={<NavFallback />}>
+        <Navbar />
+      </Suspense>
+      <main className="min-h-[60vh]">{children}</main>
+      <Footer />
+      <Suspense fallback={null}>
+        <MobileTabBar />
+      </Suspense>
+    </>
+  );
+}

@@ -1,0 +1,143 @@
+@import "tailwindcss";
+
+@theme {
+  --color-pink: #f7a8c9;
+  --color-pink-strong: #f28ab8;
+  --color-pink-soft: #fde3ee;
+  --color-pink-deep: #c24f86;
+  --color-pink-dark: #a63e72;
+  --color-yellow: #ffe08a;
+  --color-yellow-soft: #fff3c4;
+  --color-yellow-strong: #f9cf5a;
+  --color-green: #bde8cb;
+  --color-green-deep: #3e8a58;
+  --color-ink: #3d2e36;
+  --color-cream: #fff8ee;
+  --color-cream-dark: #f7e6cc;
+  --color-paper: #fffdf8;
+
+  --font-display: "Space Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --shadow-hard: 4px 4px 0 0 #3d2e36;
+  --shadow-hard-sm: 2px 2px 0 0 #3d2e36;
+  --shadow-hard-pink: 4px 4px 0 0 #f28ab8;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-cream);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-pink-deep);
+  color: #fff;
+}
+
+@utility btn {
+  @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-md border-2 border-ink px-5 font-display text-sm font-bold tracking-wide uppercase transition-all duration-150 select-none active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:cursor-not-allowed disabled:opacity-40 disabled:active:translate-x-0 disabled:active:translate-y-0;
+}
+@utility btn-primary {
+  @apply btn bg-pink-strong text-ink shadow-hard hover:bg-pink;
+}
+@utility btn-dark {
+  @apply btn bg-yellow text-ink shadow-hard hover:bg-yellow-strong;
+}
+@utility btn-ghost {
+  @apply btn bg-paper text-ink shadow-hard hover:bg-white;
+}
+@utility btn-sm {
+  @apply min-h-10 px-3 text-xs;
+}
+@utility input {
+  @apply min-h-12 w-full rounded-md border-2 border-ink bg-paper px-4 text-base text-ink outline-none transition placeholder:text-ink/40 focus:border-pink-deep focus:ring-4 focus:ring-pink/30;
+}
+@utility label {
+  @apply mb-1.5 block font-display text-xs font-bold tracking-wider uppercase;
+}
+@utility kicker {
+  @apply font-display text-xs font-bold tracking-[0.2em] uppercase;
+}
+@utility display {
+  @apply font-display leading-[0.92] font-bold tracking-tight uppercase;
+}
+@utility panel {
+  @apply rounded-lg border-2 border-ink bg-paper;
+}
+
+.stripe-bg {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 10px,
+    rgba(242, 138, 184, 0.16) 10px 12px
+  );
+}
+
+.dot-bg {
+  background-image: radial-gradient(rgba(194, 79, 134, 0.18) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+
+.marquee {
+  animation: marquee 28s linear infinite;
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.grid-pink {
+  background-color: var(--color-pink-soft);
+  background-image:
+    linear-gradient(rgba(242, 138, 184, 0.32) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(242, 138, 184, 0.32) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.outline-ink {
+  -webkit-text-stroke: 2px var(--color-ink);
+  paint-order: stroke fill;
+  text-shadow: 3px 3px 0 var(--color-ink);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee {
+    animation: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+@media print {
+  body {
+    background: #fff;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-plain {
+    box-shadow: none !important;
+    border-color: #999 !important;
+  }
+}

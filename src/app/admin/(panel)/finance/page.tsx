@@ -1,0 +1,148 @@
+"use client";
+
+import { useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import { PageHeader, StatCard } from "@/components/admin/admin-shell";
+import { batchLabel } from "@/lib/availability";
+import { cn, rupiah } from "@/lib/format";
+import { newId, useStore } from "@/lib/store";
+
+export default function FinancePage() {
+  const { orders, batches, expenses, addExpense, removeExpense, notify } = useStore();
+  const [batchId, setBatchId] = useState("all");
+  const [label, setLabel] = useState("");
+  const [amount, setAmount] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const inScope = <T extends { batchId?: string }>(x: T) => batchId === "all" || x.batchId === batchId;
+  const paid = orders.filter((o) => o.paymentStatus === "paid" && o.status !== "cancelled" && inScope(o));
+  const scopedExpenses = expenses.filter(inScope);
+
+  const productCost = paid.reduce((s, o) => s + o.subtotal, 0);
+  const jastip = paid.reduce((s, o) => s + o.jastipTotal, 0);
+  const delivery = paid.reduce((s, o) => s + o.deliveryFee, 0);
+  const opex = scopedExpenses.reduce((s, e) => s + e.amount, 0);
+  const cashIn = productCost + jastip + delivery;
+  const profit = jastip + delivery - opex;
+  const margin = jastip + delivery > 0 ? Math.round((profit / (jastip + delivery)) * 100) : 0;
+
+  const perBatch = batches
+    .map((b) => {
+      const os = orders.filter((o) => o.batchId === b.id && o.paymentStatus === "paid" && o.status !== "cancelled");
+      const j = os.reduce((s, o) => s + o.jastipTotal, 0);
+      const d = os.reduce((s, o) => s + o.deliveryFee, 0);
+      const e = expenses.filter((x) => x.batchId === b.id).reduce((s, x) => s + x.amount, 0);
+      return { b, orders: os.length, cost: os.reduce((s, o) => s + o.subtotal, 0), j, d, e, profit: j + d - e };
+    })
+    .sort((a, b) => b.b.number - a.b.number);
+
+  const add = (ev: React.FormEvent) => {
+    ev.preventDefault();
+    const n = Number(amount);
+    if (label.trim().length < 3) return setError("Keterangan minimal 3 karakter");
+    if (!(n > 0)) return setError("Nominal harus lebih dari 0");
+    setError(null);
+    addExpense({ id: newId("e"), label: label.trim(), amount: n, batchId: batchId === "all" ? undefined : batchId });
+    setLabel("");
+    setAmount("");
+    notify("Pengeluaran ditambahkan");
+  };
+
+  const share = (v: number) => (cashIn > 0 ? `${(v / cashIn) * 100}%` : "0%");
+
+  return (
+    <>
+      <PageHeader
+        kicker="Finance"
+        title="Finance"
+        actions={
+          <select className="input min-h-11 w-auto" value={batchId} onChange={(e) => setBatchId(e.target.value)} aria-label="Pilih batch">
+            <option value="all">Semua batch</option>
+            {batches.map((b) => <option key={b.id} value={b.id}>{batchLabel(b)}</option>)}
+          </select>
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5 [&>*:last-child]:col-span-2 xl:[&>*:last-child]:col-span-1">
+        <StatCard label="Total product cost" value={rupiah(productCost)} hint="uang titipan, dibelanjakan" />
+        <StatCard label="Jastip revenue" value={rupiah(jastip)} hint="pendapatan inti" tone="pink" />
+        <StatCard label="Delivery revenue" value={rupiah(delivery)} hint="ongkir dari customer" />
+        <StatCard label="Operational expenses" value={rupiah(opex)} hint={`${scopedExpenses.length} catatan`} tone="yellow" />
+        <StatCard label="Estimated profit" value={rupiah(profit)} hint={`margin ${margin}% dari fee`} tone="ink" />
+      </div>
+
+      <section className="panel mt-6 p-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-display text-lg font-bold uppercase">Komposisi uang masuk</h2>
+          <p className="text-sm text-ink/60">Total diterima {rupiah(cashIn)} dari {paid.length} order paid</p>
+        </div>
+        <div className="mt-5 flex h-10 overflow-hidden rounded-md border-2 border-ink text-[11px] font-bold">
+          <div className="flex items-center overflow-hidden bg-cream-dark px-2 whitespace-nowrap" style={{ width: share(productCost) }}>Product cost</div>
+          <div className="flex items-center overflow-hidden border-l-2 border-ink bg-pink-strong px-2 whitespace-nowrap text-ink" style={{ width: share(jastip) }}>Jastip</div>
+          <div className="flex items-center overflow-hidden border-l-2 border-ink bg-ink px-2 whitespace-nowrap text-cream" style={{ width: share(delivery) }}>Ongkir</div>
+        </div>
+        <p className="mt-3 text-sm text-ink/70">
+          Product cost adalah uang customer yang dipakai belanja di toko, <strong>bukan pendapatan</strong>. Profit dihitung dari fee jastip + ongkir dikurangi biaya operasional.
+        </p>
+      </section>
+
+      <div className="mt-6 grid gap-6 xl:grid-cols-[1.4fr_1fr] [&>*]:min-w-0">
+        <section className="panel overflow-hidden">
+          <h2 className="border-b-2 border-ink px-5 py-4 font-display text-lg font-bold uppercase">Per batch</h2>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead className="bg-cream text-[11px] tracking-wider uppercase">
+                <tr className="text-right">
+                  <th className="px-4 py-3 text-left">Batch</th>
+                  <th className="px-4 py-3">Order</th>
+                  <th className="px-4 py-3">Product cost</th>
+                  <th className="px-4 py-3">Jastip</th>
+                  <th className="px-4 py-3">Ongkir</th>
+                  <th className="px-4 py-3">Opex</th>
+                  <th className="px-4 py-3">Profit</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink/15 text-right tabular-nums">
+                {perBatch.map((r) => (
+                  <tr key={r.b.id} className={cn(batchId === r.b.id && "bg-yellow/30")}>
+                    <td className="px-4 py-3 text-left font-semibold">#{r.b.number} {r.b.name}</td>
+                    <td className="px-4 py-3">{r.orders}</td>
+                    <td className="px-4 py-3 text-ink/60">{rupiah(r.cost)}</td>
+                    <td className="px-4 py-3 text-pink-deep">{rupiah(r.j)}</td>
+                    <td className="px-4 py-3">{rupiah(r.d)}</td>
+                    <td className="px-4 py-3">-{rupiah(r.e)}</td>
+                    <td className={cn("px-4 py-3 font-display font-bold", r.profit < 0 && "text-red-700")}>{rupiah(r.profit)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="panel p-5">
+          <h2 className="font-display text-lg font-bold uppercase">Operational expenses</h2>
+          <form onSubmit={add} className="mt-4 grid gap-2 sm:grid-cols-[1fr_140px_auto]">
+            <input className="input" placeholder="Bensin, packaging, parkir..." value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Keterangan pengeluaran" />
+            <input className="input" type="number" inputMode="numeric" min={0} step={1000} placeholder="Rp" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Nominal" />
+            <button type="submit" className="btn-dark min-h-12 px-4" aria-label="Tambah pengeluaran"><Plus className="size-4" /></button>
+          </form>
+          {error && <p className="mt-2 text-xs font-medium text-red-700">{error}</p>}
+          <p className="mt-2 text-xs text-ink/50">{batchId === "all" ? "Pilih batch di atas untuk mengaitkan pengeluaran ke batch tertentu." : "Pengeluaran baru dikaitkan ke batch terpilih."}</p>
+          <ul className="mt-4 divide-y divide-ink/15">
+            {scopedExpenses.map((e) => (
+              <li key={e.id} className="flex items-center gap-3 py-2.5 text-sm">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold">{e.label}</p>
+                  <p className="text-xs text-ink/50">{e.batchId ? `Batch #${batches.find((b) => b.id === e.batchId)?.number ?? "?"}` : "Umum"}</p>
+                </div>
+                <span className="tabular-nums">{rupiah(e.amount)}</span>
+                <button type="button" onClick={() => removeExpense(e.id)} aria-label={`Hapus ${e.label}`} className="grid size-9 place-items-center rounded-md text-ink/50 hover:bg-cream hover:text-ink"><Trash2 className="size-4" /></button>
+              </li>
+            ))}
+            {scopedExpenses.length === 0 && <li className="py-4 text-sm text-ink/50">Belum ada pengeluaran.</li>}
+          </ul>
+        </section>
+      </div>
+    </>
+  );
+}

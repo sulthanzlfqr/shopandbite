@@ -1,0 +1,328 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Modal, PageHeader } from "@/components/admin/admin-shell";
+import { FoodImage } from "@/components/food-image";
+import { RestaurantLogo } from "@/components/shop/restaurant-bits";
+import { AvailabilityBadge, EmptyState } from "@/components/ui";
+import { getAvailability } from "@/lib/availability";
+import { cn, rupiah, slugify } from "@/lib/format";
+import { newId, useStore } from "@/lib/store";
+import type { Batch, Product, StockLevel } from "@/lib/types";
+
+const STOCK_LABEL: Record<StockLevel, string> = {
+  "in-stock": "In stock",
+  limited: "Limited stock",
+  "sold-out": "Sold out",
+};
+
+export function MenuManager() {
+  const params = useSearchParams();
+  const { restaurants, products, batches, saveProduct, deleteProduct, notify } = useStore();
+  const [choice, setChoice] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const [editing, setEditing] = useState<Product | null>(null);
+  const [confirm, setConfirm] = useState<Product | null>(null);
+  const restaurantId = choice ?? params.get("restaurant") ?? restaurants[0]?.id ?? "";
+  const restaurant = restaurants.find((r) => r.id === restaurantId);
+
+  const list = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return products.filter((p) => p.restaurantId === restaurantId).filter((p) => !s || `${p.name} ${p.category}`.toLowerCase().includes(s));
+  }, [products, restaurantId, q]);
+
+  const blank = (): Product => ({
+    id: "",
+    restaurantId,
+    slug: "",
+    name: "",
+    description: "",
+    image: "",
+    price: 0,
+    jastipFee: 5000,
+    category: restaurant?.menuCategories[0] ?? "Menu",
+    stock: "in-stock",
+    isAvailable: true,
+    batchIds: batches.filter((b) => b.status === "open").map((b) => b.id),
+    unit: "",
+  });
+
+  return (
+    <>
+      <PageHeader
+        kicker="Menu management"
+        title="Menu"
+        actions={
+          <button type="button" className="btn-primary btn-sm min-h-11" disabled={!restaurant} onClick={() => setEditing(blank())}>
+            <Plus className="size-4" /> Add menu item
+          </button>
+        }
+      />
+
+      {restaurants.length === 0 ? (
+        <EmptyState title="Belum ada resto" body="Tambah resto dulu di halaman Restaurants." />
+      ) : (
+        <>
+          <div className="no-scrollbar mb-4 flex gap-2 overflow-x-auto pb-1">
+            {restaurants.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => setChoice(r.id)}
+                aria-pressed={r.id === restaurantId}
+                className={cn("flex min-h-12 shrink-0 items-center gap-2 rounded-full border-2 border-ink py-1 pr-4 pl-1 text-sm font-bold", r.id === restaurantId ? "bg-pink text-ink" : "bg-paper hover:bg-pink-soft")}
+              >
+                <RestaurantLogo restaurant={r} className="size-9 text-[11px]" />
+                {r.name}
+                <span className="opacity-60">{products.filter((p) => p.restaurantId === r.id).length}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="panel mb-5 p-4">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink/50" />
+              <input className="input pl-10" placeholder={`Cari menu ${restaurant?.name ?? ""}`} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Cari menu" />
+            </div>
+          </div>
+
+          {list.length === 0 ? (
+            <EmptyState title="Belum ada menu" body="Tambahkan menu pertama untuk resto ini." />
+          ) : (
+            <>
+              <div className="panel hidden overflow-hidden md:block">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b-2 border-ink bg-cream text-[11px] tracking-wider uppercase">
+                    <tr>
+                      <th className="px-4 py-3">Menu</th>
+                      <th className="px-4 py-3">Kategori</th>
+                      <th className="px-4 py-3 text-right">Harga</th>
+                      <th className="px-4 py-3 text-right">Jastip</th>
+                      <th className="px-4 py-3">Availability</th>
+                      <th className="hidden px-4 py-3 lg:table-cell">Batch</th>
+                      <th className="px-4 py-3 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-ink/15">
+                    {list.map((p) => (
+                      <tr key={p.id} className="hover:bg-cream">
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <FoodImage src={p.image} alt={p.name} label="" tone={restaurant?.tone} className="size-12 shrink-0 rounded-md border-2 border-ink" />
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold">{p.name}</p>
+                              <p className="text-xs text-ink/50">{p.unit}{p.isDemo ? " · demo" : ""}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-xs">{p.category}</td>
+                        <td className="px-4 py-3 text-right tabular-nums">{rupiah(p.price)}</td>
+                        <td className="px-4 py-3 text-right text-pink-deep tabular-nums">{rupiah(p.jastipFee)}</td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-col items-start gap-1">
+                            <AvailabilityBadge value={getAvailability(p, batches, undefined, restaurant)} />
+                            <span className="text-[11px] text-ink/50">{STOCK_LABEL[p.stock]}</span>
+                          </div>
+                        </td>
+                        <td className="hidden px-4 py-3 text-xs lg:table-cell">{p.batchIds.map((id) => `#${batches.find((b) => b.id === id)?.number ?? "?"}`).join(", ") || "-"}</td>
+                        <td className="px-4 py-3">
+                          <div className="flex justify-end gap-1">
+                            <button type="button" onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`} className="grid size-10 place-items-center rounded-md border-2 border-ink bg-paper hover:bg-yellow"><Pencil className="size-4" /></button>
+                            <button type="button" onClick={() => setConfirm(p)} aria-label={`Hapus ${p.name}`} className="grid size-10 place-items-center rounded-md border-2 border-ink bg-paper hover:bg-red-100"><Trash2 className="size-4" /></button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <ul className="grid gap-3 sm:grid-cols-2 md:hidden">
+                {list.map((p) => (
+                  <li key={p.id} className="panel flex gap-3 p-3">
+                    <FoodImage src={p.image} alt={p.name} label="" tone={restaurant?.tone} className="size-20 shrink-0 rounded-md border-2 border-ink" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold">{p.name}</p>
+                      <p className="truncate text-xs text-ink/50">{p.category} · batch {p.batchIds.map((id) => `#${batches.find((b) => b.id === id)?.number ?? "?"}`).join(", ") || "-"}</p>
+                      <p className="mt-1 text-sm tabular-nums">{rupiah(p.price)} <span className="text-pink-deep">+{rupiah(p.jastipFee)}</span></p>
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        <AvailabilityBadge value={getAvailability(p, batches, undefined, restaurant)} />
+                        <div className="flex gap-1">
+                          <button type="button" onClick={() => setEditing(p)} aria-label="Edit" className="grid size-10 place-items-center rounded-md border-2 border-ink"><Pencil className="size-4" /></button>
+                          <button type="button" onClick={() => setConfirm(p)} aria-label="Hapus" className="grid size-10 place-items-center rounded-md border-2 border-ink"><Trash2 className="size-4" /></button>
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </>
+      )}
+
+      {editing && restaurant && (
+        <MenuForm
+          initial={editing}
+          categories={restaurant.menuCategories}
+          batches={batches}
+          onClose={() => setEditing(null)}
+          onSave={(p) => {
+            const isNew = !p.id;
+            const base = slugify(p.name);
+            saveProduct({
+              ...p,
+              id: p.id || newId("m"),
+              slug: !isNew && p.slug ? p.slug : `${base}-${Date.now().toString(36).slice(-4)}`,
+              isAvailable: p.stock !== "sold-out",
+              isDemo: isNew ? false : p.isDemo,
+            });
+            notify(isNew ? "Menu ditambahkan" : "Menu diperbarui");
+            setEditing(null);
+          }}
+        />
+      )}
+
+      <Modal
+        open={!!confirm}
+        onClose={() => setConfirm(null)}
+        title="Hapus menu?"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn-ghost btn-sm min-h-11" onClick={() => setConfirm(null)}>Batal</button>
+            <button type="button" className="btn-primary btn-sm min-h-11 !bg-red-600" onClick={() => { if (confirm) { deleteProduct(confirm.id); notify("Menu dihapus"); } setConfirm(null); }}>Ya, hapus</button>
+          </div>
+        }
+      >
+        <p className="text-sm"><strong>{confirm?.name}</strong> akan dihapus dari menu dan keranjang customer. Order lama tetap tersimpan.</p>
+      </Modal>
+    </>
+  );
+}
+
+function MenuForm({
+  initial,
+  categories,
+  batches,
+  onClose,
+  onSave,
+}: {
+  initial: Product;
+  categories: string[];
+  batches: Batch[];
+  onClose: () => void;
+  onSave: (p: Product) => void;
+}) {
+  const [form, setForm] = useState<Product>(initial);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const set = <K extends keyof Product>(k: K, v: Product[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const cats = Array.from(new Set([...categories, form.category].filter(Boolean)));
+
+  const submit = () => {
+    const e: Record<string, string> = {};
+    if (form.name.trim().length < 3) e.name = "Nama minimal 3 karakter";
+    if (!(form.price > 0)) e.price = "Harga harus lebih dari 0";
+    if (form.jastipFee < 0) e.jastipFee = "Fee tidak boleh negatif";
+    if (form.description.trim().length < 5) e.description = "Deskripsi minimal 5 karakter";
+    setErrors(e);
+    if (Object.keys(e).length) return;
+    onSave({ ...form, name: form.name.trim(), description: form.description.trim() });
+  };
+  const err = (k: string) => errors[k] && <p className="mt-1 text-xs font-medium text-red-700">{errors[k]}</p>;
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={initial.id ? "Edit menu item" : "Add menu item"}
+      footer={
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-ghost btn-sm min-h-11" onClick={onClose}>Batal</button>
+          <button type="button" className="btn-primary btn-sm min-h-11" onClick={submit}>Simpan menu</button>
+        </div>
+      }
+    >
+      <div className="grid gap-4 sm:grid-cols-[150px_1fr]">
+        <div>
+          <p className="label">Foto</p>
+          <FoodImage key={form.image} src={form.image} alt={form.name || "Foto menu"} label="Belum ada foto" className="aspect-square w-full rounded-lg border-2 border-ink" />
+        </div>
+        <div className="space-y-4">
+          <div>
+            <label className="label" htmlFor="mf-name">Nama menu</label>
+            <input id="mf-name" className="input" value={form.name} onChange={(e) => set("name", e.target.value)} />
+            {err("name")}
+          </div>
+          <div>
+            <label className="label" htmlFor="mf-img">URL foto</label>
+            <input id="mf-img" className="input" value={form.image} onChange={(e) => set("image", e.target.value)} placeholder="https://..." />
+          </div>
+        </div>
+        <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">
+          <div>
+            <label className="label" htmlFor="mf-cat">Kategori</label>
+            <select id="mf-cat" className="input" value={form.category} onChange={(e) => set("category", e.target.value)}>
+              {cats.map((c) => <option key={c}>{c}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="mf-price">Harga (Rp)</label>
+            <input id="mf-price" type="number" inputMode="numeric" min={0} step={1000} className="input" value={form.price || ""} onChange={(e) => set("price", Number(e.target.value))} />
+            {err("price")}
+          </div>
+          <div>
+            <label className="label" htmlFor="mf-fee">Fee jastip (Rp)</label>
+            <input id="mf-fee" type="number" inputMode="numeric" min={0} step={1000} className="input" value={form.jastipFee} onChange={(e) => set("jastipFee", Number(e.target.value))} />
+            {err("jastipFee")}
+          </div>
+          <div>
+            <label className="label" htmlFor="mf-stock">Availability</label>
+            <select id="mf-stock" className="input" value={form.stock} onChange={(e) => set("stock", e.target.value as StockLevel)}>
+              {(Object.keys(STOCK_LABEL) as StockLevel[]).map((s) => <option key={s} value={s}>{STOCK_LABEL[s]}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="mf-unit">Satuan</label>
+            <input id="mf-unit" className="input" value={form.unit ?? ""} onChange={(e) => set("unit", e.target.value)} placeholder="1 loaf / isi 6" />
+          </div>
+          <label className="flex min-h-12 items-center gap-3 self-end rounded-md border-2 border-ink bg-paper px-4 text-sm font-semibold">
+            <input type="checkbox" className="size-5 accent-[#F28AB8]" checked={!!form.popular} onChange={(e) => set("popular", e.target.checked)} />
+            Menu favorit
+          </label>
+        </div>
+        <div className="sm:col-span-2">
+          <p className="label">Batch availability</p>
+          <div className="flex flex-wrap gap-2">
+            {batches.map((b) => {
+              const on = form.batchIds.includes(b.id);
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => set("batchIds", on ? form.batchIds.filter((x) => x !== b.id) : [...form.batchIds, b.id])}
+                  className={cn("min-h-11 rounded-full border-2 border-ink px-4 text-sm font-semibold", on ? "bg-pink-strong text-ink" : "bg-paper")}
+                >
+                  #{b.number} {b.name} <span className="opacity-70">({b.status})</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1 text-xs text-ink/55">Customer hanya bisa pesan menu ini kalau salah satu batch terpilih statusnya Open.</p>
+        </div>
+        <div className="sm:col-span-2">
+          <label className="label" htmlFor="mf-desc">Deskripsi</label>
+          <textarea id="mf-desc" rows={3} className="input py-3" value={form.description} onChange={(e) => set("description", e.target.value)} />
+          {err("description")}
+        </div>
+        {form.isDemo && (
+          <label className="flex min-h-11 items-center gap-3 rounded-md border-2 border-dashed border-ink bg-yellow/40 px-4 text-sm font-semibold sm:col-span-2">
+            <input type="checkbox" className="size-5" checked={!form.isDemo} onChange={() => set("isDemo", false)} />
+            Tandai sudah sesuai menu asli (hapus label demo)
+          </label>
+        )}
+      </div>
+    </Modal>
+  );
+}

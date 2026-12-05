@@ -1,0 +1,162 @@
+"use client";
+
+import Link from "next/link";
+import { AlertTriangle, ArrowRight, Info, Trash2 } from "lucide-react";
+import { FoodImage } from "@/components/food-image";
+import { RestaurantLogo } from "@/components/shop/restaurant-bits";
+import { EmptyState, QtyStepper, SummaryRow } from "@/components/ui";
+import { batchLabel } from "@/lib/availability";
+import { cartIssues } from "@/lib/cart-check";
+import { COURIER_FEE, rupiah } from "@/lib/format";
+import { useStore } from "@/lib/store";
+
+export default function CartPage() {
+  const { cartLines, cartTotals, cartCount, setQty, removeFromCart, batches, hydrated } = useStore();
+  const { unavailable, mixed, batchIds } = cartIssues(cartLines, batches);
+  const blocked = unavailable.length > 0 || mixed;
+  const grand = cartTotals.subtotal + cartTotals.jastip + COURIER_FEE;
+  const batch = batches.find((b) => b.id === batchIds[0]);
+
+  const groups = Array.from(
+    cartLines.reduce((map, l) => {
+      const key = l.product.restaurantId;
+      map.set(key, [...(map.get(key) ?? []), l]);
+      return map;
+    }, new Map<string, typeof cartLines>()),
+  ).map(([id, lines]) => ({
+    id,
+    restaurant: lines[0].restaurant,
+    lines,
+    subtotal: lines.reduce((s, l) => s + (l.product.price + l.product.jastipFee) * l.qty, 0),
+  }));
+
+  if (!hydrated) return <div className="h-[70vh]" />;
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 pt-10 pb-44 sm:px-6 md:pb-20 lg:px-8">
+      <p className="kicker text-pink-deep">Keranjang</p>
+      <h1 className="display mt-3 text-6xl sm:text-7xl">
+        Keranjang <span className="text-pink-deep">({cartCount})</span>
+      </h1>
+
+      {cartLines.length === 0 ? (
+        <div className="mt-10">
+          <EmptyState
+            title="Masih kosong nih"
+            body="Belum ada jajanan di keranjang. Yuk cari tempat favoritmu dulu."
+            action={<Link href="/restaurants" className="btn-primary mt-2">Jelajahi resto</Link>}
+          />
+        </div>
+      ) : (
+        <div className="mt-10 grid gap-8 lg:grid-cols-[1fr_380px]">
+          <div className="space-y-5">
+            <div className="flex gap-3 rounded-lg border-2 border-ink bg-paper p-4 text-sm">
+              <Info className="size-5 shrink-0 text-pink-deep" />
+              <p>
+                Satu pesanan bisa berisi menu dari beberapa resto, asal masih di batch yang sama
+                {batch && <> (<strong>{batchLabel(batch)}</strong>)</>}. Kami belanja semuanya di satu trip hunting.
+              </p>
+            </div>
+            {mixed && (
+              <div className="flex gap-3 rounded-lg border-2 border-ink bg-yellow p-4 text-sm">
+                <AlertTriangle className="size-5 shrink-0" />
+                <p>Ada menu dari batch yang beda. Satu pesanan cuma bisa untuk satu batch, hapus salah satunya dulu ya.</p>
+              </div>
+            )}
+            {groups.map((g) => (
+              <section key={g.id} className="overflow-hidden rounded-xl border-2 border-ink bg-paper">
+                <header className="flex items-center justify-between gap-3 border-b-2 border-ink bg-pink-soft px-4 py-3">
+                  <Link href={g.restaurant ? `/restaurants/${g.restaurant.slug}` : "/restaurants"} className="flex min-w-0 items-center gap-3">
+                    {g.restaurant && <RestaurantLogo restaurant={g.restaurant} className="size-9 text-xs" />}
+                    <span className="truncate font-display text-lg font-bold uppercase">{g.restaurant?.name ?? "Resto"}</span>
+                  </Link>
+                  <span className="shrink-0 text-xs font-semibold text-ink/70">{g.lines.reduce((s, l) => s + l.qty, 0)} item</span>
+                </header>
+                <ul className="divide-y-2 divide-ink/15">
+                  {g.lines.map((l) => {
+                    const bad = unavailable.includes(l);
+                    return (
+                      <li key={l.productId} className="flex gap-4 p-4">
+                        <FoodImage src={l.product.image} alt={l.product.name} label="" tone={g.restaurant?.tone} className="size-20 shrink-0 rounded-lg border-2 border-ink sm:size-24" />
+                        <div className="flex min-w-0 flex-1 flex-col">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="font-display text-base leading-tight font-bold sm:text-lg">{l.product.name}</p>
+                              {l.batch && <p className="mt-0.5 text-xs text-ink/60">{batchLabel(l.batch)}</p>}
+                            </div>
+                            <button type="button" onClick={() => removeFromCart(l.productId)} aria-label={`Hapus ${l.product.name}`} className="grid size-10 shrink-0 place-items-center rounded-md border-2 border-transparent text-ink/60 transition hover:border-ink hover:bg-cream hover:text-ink">
+                              <Trash2 className="size-4" />
+                            </button>
+                          </div>
+                          {bad && (
+                            <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-red-700">
+                              <AlertTriangle className="size-3.5" /> Udah gak tersedia di batch ini
+                            </p>
+                          )}
+                          <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-3">
+                            <QtyStepper value={l.qty} onChange={(v) => setQty(l.productId, v)} size="sm" />
+                            <div className="text-right text-xs text-ink/60">
+                              <p>{rupiah(l.product.price)} + jastip {rupiah(l.product.jastipFee)}</p>
+                              <p className="font-display text-base font-bold text-ink tabular-nums">{rupiah((l.product.price + l.product.jastipFee) * l.qty)}</p>
+                            </div>
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <div className="flex items-center justify-between border-t-2 border-dashed border-ink px-4 py-3 text-sm">
+                  <span>Subtotal {g.restaurant?.name}</span>
+                  <strong className="font-display text-base tabular-nums">{rupiah(g.subtotal)}</strong>
+                </div>
+              </section>
+            ))}
+            <Link href="/restaurants" className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">
+              + Tambah dari resto lain
+            </Link>
+          </div>
+
+          <aside className="lg:sticky lg:top-28 lg:self-start">
+            <div className="rounded-xl border-2 border-ink bg-paper p-5 shadow-hard">
+              <p className="font-display text-xl font-bold uppercase">Ringkasan</p>
+              <ul className="mt-3 space-y-1.5 text-sm">
+                {groups.map((g) => (
+                  <li key={g.id} className="flex justify-between gap-3"><span className="truncate">{g.restaurant?.name}</span><span className="tabular-nums">{rupiah(g.subtotal)}</span></li>
+                ))}
+              </ul>
+              <div className="my-4 border-t-2 border-dashed border-ink" />
+              <div className="space-y-2.5">
+                <SummaryRow label="Subtotal produk" value={rupiah(cartTotals.subtotal)} />
+                <SummaryRow label="Total fee jastip" value={rupiah(cartTotals.jastip)} />
+                <SummaryRow label="Estimasi ongkir (courier)" value={rupiah(COURIER_FEE)} muted />
+              </div>
+              <div className="my-4 border-t-2 border-dashed border-ink" />
+              <SummaryRow label="Total" value={rupiah(grand)} strong />
+              <p className="mt-2 text-xs text-ink/60">Ongkir Rp0 kalau ambil sendiri di Bandung. Totalnya final di checkout.</p>
+              <Link
+                href={blocked ? "#" : "/checkout"}
+                aria-disabled={blocked}
+                onClick={(e) => blocked && e.preventDefault()}
+                className={`btn-primary mt-5 hidden w-full md:flex ${blocked ? "pointer-events-none opacity-40" : ""}`}
+              >
+                Lanjut checkout <ArrowRight className="size-4" />
+              </Link>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {cartLines.length > 0 && (
+        <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 flex items-center gap-3 border-t-2 border-ink bg-cream px-4 py-3 md:hidden">
+          <div className="flex-1">
+            <p className="text-[11px] font-bold text-ink/60 uppercase">Estimasi total</p>
+            <p className="font-display text-lg leading-tight font-bold tabular-nums">{rupiah(grand)}</p>
+          </div>
+          <Link href={blocked ? "#" : "/checkout"} onClick={(e) => blocked && e.preventDefault()} className={`btn-primary min-h-12 ${blocked ? "pointer-events-none opacity-40" : ""}`}>
+            Checkout <ArrowRight className="size-4" />
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}

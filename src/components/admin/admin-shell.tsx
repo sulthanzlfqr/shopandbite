@@ -1,0 +1,204 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import {
+  CalendarRange,
+  ClipboardList,
+  ExternalLink,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Package,
+  ReceiptText,
+  RotateCcw,
+  Store,
+  Wallet,
+  X,
+} from "lucide-react";
+import { Wordmark } from "@/components/brand";
+import { useStore } from "@/lib/store";
+import { cn } from "@/lib/format";
+
+const nav = [
+  { href: "/admin/dashboard", label: "Overview", icon: LayoutDashboard },
+  { href: "/admin/orders", label: "Orders", icon: ReceiptText },
+  { href: "/admin/restaurants", label: "Restaurants", icon: Store },
+  { href: "/admin/menu", label: "Menu", icon: Package },
+  { href: "/admin/batches", label: "Batches", icon: CalendarRange },
+  { href: "/admin/shopping-list", label: "Shopping List", icon: ClipboardList },
+  { href: "/admin/finance", label: "Finance", icon: Wallet },
+];
+
+export function AdminShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { admin, hydrated, logout, resetDemo, orders } = useStore();
+  const [open, setOpen] = useState(false);
+  const pending = orders.filter((o) => ["proof-submitted", "verification"].includes(o.paymentStatus) && o.status !== "cancelled").length;
+
+  useEffect(() => {
+    if (hydrated && !admin) router.replace("/admin/login");
+  }, [hydrated, admin, router]);
+
+  const [lastPath, setLastPath] = useState(pathname);
+  if (lastPath !== pathname) {
+    setLastPath(pathname);
+    setOpen(false);
+  }
+
+  if (!hydrated || !admin) {
+    return <div className="grid min-h-dvh place-items-center bg-cream"><p className="display animate-pulse text-2xl">Loading…</p></div>;
+  }
+
+  const links = (
+    <ul className="space-y-1">
+      {nav.map(({ href, label, icon: Icon }) => {
+        const active = pathname.startsWith(href);
+        return (
+          <li key={href}>
+            <Link
+              href={href}
+              className={cn(
+                "flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-semibold transition",
+                active ? "bg-pink-strong text-ink" : "text-cream/75 hover:bg-cream/10 hover:text-cream",
+              )}
+            >
+              <Icon className="size-[18px]" />
+              <span className="flex-1">{label}</span>
+              {href === "/admin/orders" && pending > 0 && (
+                <span className={cn("rounded-full px-2 text-[11px] font-bold", active ? "bg-pink text-ink" : "bg-yellow text-ink")}>{pending}</span>
+              )}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  const footer = (
+    <div className="space-y-1 border-t border-cream/15 pt-4">
+      <Link href="/" target="_blank" className="flex min-h-10 items-center gap-3 rounded-md px-3 text-sm text-cream/60 hover:text-cream">
+        <ExternalLink className="size-4" /> Lihat website
+      </Link>
+      <button type="button" onClick={resetDemo} className="flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-sm text-cream/60 hover:text-cream">
+        <RotateCcw className="size-4" /> Reset data demo
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          logout();
+          router.replace("/admin/login");
+        }}
+        className="flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-sm text-cream/60 hover:text-cream"
+      >
+        <LogOut className="size-4" /> Logout
+      </button>
+      <div className="mt-3 flex items-center gap-3 rounded-md bg-cream/10 p-3">
+        <span className="grid size-9 place-items-center rounded-full bg-yellow font-display font-bold text-ink">SB</span>
+        <div className="text-xs">
+          <p className="font-semibold text-cream">Owner</p>
+          <p className="text-cream/50">owner@shopandbite.id</p>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-dvh bg-cream lg:grid lg:grid-cols-[248px_1fr]">
+      <aside className="sticky top-0 hidden h-dvh flex-col bg-ink p-4 lg:flex no-print">
+        <Link href="/admin/dashboard" className="mb-1 block px-3 py-3">
+          <Wordmark light className="text-xl" />
+        </Link>
+        <p className="kicker mb-6 px-3 text-[10px] text-yellow">Owner dashboard</p>
+        <nav className="flex-1">{links}</nav>
+        {footer}
+      </aside>
+
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b-2 border-ink bg-ink px-4 text-cream lg:hidden no-print">
+        <Wordmark light className="text-lg" />
+        <button type="button" onClick={() => setOpen(true)} aria-label="Buka menu admin" className="grid size-10 place-items-center rounded-md bg-cream/10">
+          <Menu className="size-5" />
+        </button>
+      </header>
+
+      <div className={cn("fixed inset-0 z-50 lg:hidden", open ? "visible" : "invisible")}>
+        <div className={cn("absolute inset-0 bg-ink/60 transition-opacity", open ? "opacity-100" : "opacity-0")} onClick={() => setOpen(false)} />
+        <div className={cn("absolute inset-y-0 right-0 flex w-[82%] max-w-xs flex-col bg-ink p-4 transition-transform", open ? "translate-x-0" : "translate-x-full")}>
+          <div className="mb-6 flex items-center justify-between">
+            <p className="kicker text-yellow">Menu</p>
+            <button type="button" onClick={() => setOpen(false)} aria-label="Tutup" className="grid size-10 place-items-center rounded-md bg-cream/10 text-cream">
+              <X className="size-5" />
+            </button>
+          </div>
+          <nav className="flex-1">{links}</nav>
+          {footer}
+        </div>
+      </div>
+
+      <main className="min-w-0 px-4 py-6 pb-24 sm:px-6 lg:px-10 lg:py-10">{children}</main>
+
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-ink bg-paper pb-[env(safe-area-inset-bottom)] lg:hidden no-print">
+        <ul className="grid h-16 grid-cols-5">
+          {nav.slice(0, 5).map(({ href, label, icon: Icon }) => {
+            const active = pathname.startsWith(href);
+            return (
+              <li key={href}>
+                <Link href={href} className={cn("flex h-full flex-col items-center justify-center gap-0.5 text-[10px] font-bold uppercase", active ? "text-pink-deep" : "text-ink/60")}>
+                  <Icon className="size-5" strokeWidth={active ? 2.6 : 2} />
+                  {label.split(" ")[0]}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </div>
+  );
+}
+
+export function PageHeader({ title, kicker, actions }: { title: string; kicker?: string; actions?: React.ReactNode }) {
+  return (
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+      <div>
+        {kicker && <p className="kicker mb-2 text-pink-deep">{kicker}</p>}
+        <h1 className="display text-4xl sm:text-5xl">{title}</h1>
+      </div>
+      {actions && <div className="flex flex-wrap gap-2 no-print">{actions}</div>}
+    </div>
+  );
+}
+
+export { Modal } from "@/components/modal";
+
+export function StatCard({
+  label,
+  value,
+  hint,
+  tone = "paper",
+  icon: Icon,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  tone?: "paper" | "pink" | "ink" | "yellow";
+  icon?: React.ComponentType<{ className?: string }>;
+}) {
+  const tones = {
+    paper: "bg-paper text-ink",
+    pink: "bg-pink text-ink",
+    ink: "bg-pink text-ink",
+    yellow: "bg-yellow text-ink",
+  };
+  return (
+    <div className={cn("rounded-xl border-2 border-ink p-4 sm:p-5", tones[tone])}>
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-[11px] font-bold tracking-wider uppercase opacity-75">{label}</p>
+        {Icon && <Icon className="size-4 opacity-70" />}
+      </div>
+      <p className="mt-2 font-display text-xl font-bold break-words tabular-nums sm:text-2xl 2xl:text-3xl">{value}</p>
+      {hint && <p className="mt-1 text-xs opacity-70">{hint}</p>}
+    </div>
+  );
+}

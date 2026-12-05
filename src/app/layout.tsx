@@ -1,0 +1,34 @@
+import type { Metadata, Viewport } from "next";
+import "@fontsource-variable/space-grotesk";
+import "@fontsource-variable/plus-jakarta-sans";
+import "./globals.css";
+import { StoreProvider } from "@/lib/store";
+import { Toast } from "@/components/toast";
+
+export const metadata: Metadata = {
+  title: {
+    default: "Shop and Bite · Your Cravings. Our Mission.",
+    template: "%s · Shop and Bite",
+  },
+  description:
+    "Jastip makanan viral, hidden gems, dan jajanan favorit Bandung. We shop, you bite.",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#F7A8C9",
+  width: "device-width",
+  initialScale: 1,
+};
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="id">
+      <body className="min-h-dvh">
+        <StoreProvider>
+          {children}
+          <Toast />
+        </StoreProvider>
+      </body>
+    </html>
+  );
+}

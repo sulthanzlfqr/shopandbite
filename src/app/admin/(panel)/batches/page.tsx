@@ -1,0 +1,201 @@
+"use client";
+
+import { useState } from "react";
+import { CalendarDays, Clock, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { Modal, PageHeader } from "@/components/admin/admin-shell";
+import { BatchStatusBadge, EmptyState } from "@/components/ui";
+import { batchLabel } from "@/lib/availability";
+import { cn, formatDateTime, formatDay } from "@/lib/format";
+import { newId, useStore } from "@/lib/store";
+import type { Batch, BatchStatus } from "@/lib/types";
+
+const STATUSES: BatchStatus[] = ["open", "closed", "completed"];
+
+export default function BatchesPage() {
+  const { batches, orders, products, saveBatch, deleteBatch, notify } = useStore();
+  const [editing, setEditing] = useState<Batch | null>(null);
+  const [confirm, setConfirm] = useState<Batch | null>(null);
+  const [filter, setFilter] = useState<BatchStatus | "all">("all");
+
+  const sorted = [...batches]
+    .filter((b) => filter === "all" || b.status === filter)
+    .sort((a, b) => b.number - a.number);
+
+  const startNew = () => {
+    const nextNo = Math.max(0, ...batches.map((b) => b.number)) + 1;
+    setEditing({ id: "", number: nextNo, name: "", shoppingDate: "", deadline: "", status: "closed", capacity: 50 });
+  };
+
+  return (
+    <>
+      <PageHeader
+        kicker="Jastip batch management"
+        title="Batches"
+        actions={
+          <button type="button" className="btn-primary btn-sm min-h-11" onClick={startNew}>
+            <Plus className="size-4" /> Create batch
+          </button>
+        }
+      />
+
+      <div className="no-scrollbar mb-5 flex gap-2 overflow-x-auto">
+        {(["all", ...STATUSES] as const).map((s) => (
+          <button
+            key={s}
+            type="button"
+            onClick={() => setFilter(s)}
+            className={cn("min-h-10 shrink-0 rounded-full border-2 border-ink px-4 text-xs font-bold uppercase", filter === s ? "bg-pink text-ink" : "bg-paper")}
+          >
+            {s === "all" ? "Semua" : s}
+          </button>
+        ))}
+      </div>
+
+      {sorted.length === 0 ? (
+        <EmptyState title="Belum ada batch" body="Buat batch baru untuk mulai menerima order." />
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+          {sorted.map((b) => {
+            const count = orders.filter((o) => o.batchId === b.id && o.status !== "cancelled").length;
+            const paid = orders.filter((o) => o.batchId === b.id && o.paymentStatus === "paid").length;
+            const pct = Math.min(100, Math.round((count / Math.max(1, b.capacity)) * 100));
+            return (
+              <article key={b.id} className={cn("flex flex-col rounded-xl border-2 border-ink p-5", b.status === "open" ? "bg-paper shadow-hard-pink" : "bg-paper")}>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="kicker text-[10px] text-pink-deep">Batch #{b.number}</p>
+                    <p className="font-display text-2xl font-bold">{b.name}</p>
+                  </div>
+                  <BatchStatusBadge value={b.status} />
+                </div>
+                <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+                  <div className="flex gap-2"><Clock className="mt-0.5 size-4 shrink-0 text-ink/50" /><div><dt className="text-[11px] text-ink/50 uppercase">Deadline</dt><dd className="font-semibold">{b.deadline ? formatDateTime(b.deadline) : "-"}</dd></div></div>
+                  <div className="flex gap-2"><CalendarDays className="mt-0.5 size-4 shrink-0 text-ink/50" /><div><dt className="text-[11px] text-ink/50 uppercase">Shopping</dt><dd className="font-semibold">{b.shoppingDate ? formatDay(b.shoppingDate) : "-"}</dd></div></div>
+                </dl>
+                <div className="mt-4">
+                  <div className="flex justify-between text-xs">
+                    <span className="flex items-center gap-1"><Users className="size-3.5" /> {count} order / {b.capacity} kapasitas</span>
+                    <span className="font-semibold">{paid} paid</span>
+                  </div>
+                  <div className="mt-1.5 h-2.5 overflow-hidden rounded-full border border-ink bg-cream">
+                    <div className={cn("h-full", pct >= 90 ? "bg-pink-deep" : "bg-ink")} style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+                <p className="mt-3 text-xs text-ink/60">{products.filter((p) => p.batchIds.includes(b.id)).length} menu tersedia · atur di menu Menu</p>
+                <div className="mt-auto flex flex-wrap gap-2 pt-5">
+                  <select
+                    aria-label={`Status ${batchLabel(b)}`}
+                    className="input min-h-10 flex-1 py-0 text-sm"
+                    value={b.status}
+                    onChange={(e) => {
+                      saveBatch({ ...b, status: e.target.value as BatchStatus });
+                      notify(`Batch #${b.number} → ${e.target.value}`);
+                    }}
+                  >
+                    {STATUSES.map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
+                  </select>
+                  <button type="button" onClick={() => setEditing(b)} className="btn-ghost btn-sm min-h-10"><Pencil className="size-4" /> Edit</button>
+                  <button type="button" onClick={() => setConfirm(b)} aria-label="Hapus batch" className="grid size-10 place-items-center rounded-md border-2 border-ink bg-paper hover:bg-red-100"><Trash2 className="size-4" /></button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {editing && (
+        <BatchForm
+          initial={editing}
+          onClose={() => setEditing(null)}
+          onSave={(b) => {
+            saveBatch({ ...b, id: b.id || newId("b") });
+            notify(b.id ? "Batch diperbarui" : "Batch dibuat");
+            setEditing(null);
+          }}
+        />
+      )}
+
+      <Modal
+        open={!!confirm}
+        onClose={() => setConfirm(null)}
+        title="Hapus batch?"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn-ghost btn-sm min-h-11" onClick={() => setConfirm(null)}>Batal</button>
+            <button type="button" className="btn-primary btn-sm min-h-11 !bg-red-600" onClick={() => { if (confirm) { deleteBatch(confirm.id); notify("Batch dihapus"); } setConfirm(null); }}>Ya, hapus</button>
+          </div>
+        }
+      >
+        <p className="text-sm"><strong>{confirm && batchLabel(confirm)}</strong> akan dihapus. Order yang sudah masuk tetap tersimpan di menu Orders.</p>
+      </Modal>
+    </>
+  );
+}
+
+function BatchForm({ initial, onClose, onSave }: { initial: Batch; onClose: () => void; onSave: (b: Batch) => void }) {
+  const [form, setForm] = useState<Batch>(initial);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const set = <K extends keyof Batch>(k: K, v: Batch[K]) => setForm((f) => ({ ...f, [k]: v }));
+
+  const submit = () => {
+    const e: Record<string, string> = {};
+    if (form.name.trim().length < 3) e.name = "Nama batch minimal 3 karakter";
+    if (!form.shoppingDate) e.shoppingDate = "Tanggal belanja wajib";
+    if (!form.deadline) e.deadline = "Deadline wajib";
+    if (form.deadline && form.shoppingDate && form.deadline.slice(0, 10) > form.shoppingDate) e.deadline = "Deadline harus sebelum hari belanja";
+    if (!(form.capacity > 0)) e.capacity = "Kapasitas minimal 1";
+    setErrors(e);
+    if (Object.keys(e).length) return;
+    onSave({ ...form, name: form.name.trim() });
+  };
+
+  const err = (k: string) => errors[k] && <p className="mt-1 text-xs font-medium text-red-700">{errors[k]}</p>;
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={initial.id ? `Edit batch #${initial.number}` : "Create batch"}
+      footer={
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-ghost btn-sm min-h-11" onClick={onClose}>Batal</button>
+          <button type="button" className="btn-primary btn-sm min-h-11" onClick={submit}>Simpan batch</button>
+        </div>
+      }
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="label" htmlFor="bf-num">Nomor batch</label>
+          <input id="bf-num" type="number" className="input" value={form.number} onChange={(e) => set("number", Number(e.target.value))} />
+        </div>
+        <div>
+          <label className="label" htmlFor="bf-name">Nama batch</label>
+          <input id="bf-name" className="input" value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="Weekend Hunt" />
+          {err("name")}
+        </div>
+        <div>
+          <label className="label" htmlFor="bf-deadline">Order deadline</label>
+          <input id="bf-deadline" type="datetime-local" className="input" value={form.deadline} onChange={(e) => set("deadline", e.target.value)} />
+          {err("deadline")}
+        </div>
+        <div>
+          <label className="label" htmlFor="bf-date">Shopping date</label>
+          <input id="bf-date" type="date" className="input" value={form.shoppingDate} onChange={(e) => set("shoppingDate", e.target.value)} />
+          {err("shoppingDate")}
+        </div>
+        <div>
+          <label className="label" htmlFor="bf-status">Status</label>
+          <select id="bf-status" className="input" value={form.status} onChange={(e) => set("status", e.target.value as BatchStatus)}>
+            {STATUSES.map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor="bf-cap">Capacity (order)</label>
+          <input id="bf-cap" type="number" min={1} className="input" value={form.capacity} onChange={(e) => set("capacity", Number(e.target.value))} />
+          {err("capacity")}
+        </div>
+        <p className="text-xs text-ink/60 sm:col-span-2">Menu yang bisa dipesan di batch ini diatur dari halaman Menu (kolom Batch availability tiap menu).</p>
+      </div>
+    </Modal>
+  );
+}

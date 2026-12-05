@@ -1,0 +1,203 @@
+import { Minus, Plus } from "lucide-react";
+import { AVAILABILITY_LABEL } from "@/lib/availability";
+import { cn, ORDER_STATUS_ID, ORDER_STATUS_LABEL, PAYMENT_STATUS_ID, PAYMENT_STATUS_LABEL, paymentMethodLabel } from "@/lib/format";
+import type { Availability, BatchStatus, OrderStatus, PaymentMethod, PaymentStatus } from "@/lib/types";
+
+const availabilityTone: Record<Availability, string> = {
+  available: "bg-pink text-ink",
+  limited: "bg-yellow text-ink",
+  next: "bg-paper text-ink border-dashed",
+  "sold-out": "bg-ink/10 text-ink/50 line-through decoration-2",
+};
+
+export function AvailabilityBadge({ value, className }: { value: Availability; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-sm border-2 border-ink px-2 py-0.5 font-display text-[10px] font-bold tracking-wider whitespace-nowrap uppercase",
+        availabilityTone[value],
+        className,
+      )}
+    >
+      {value === "available" && <span className="size-1.5 rounded-full bg-pink-deep" />}
+      {AVAILABILITY_LABEL[value]}
+    </span>
+  );
+}
+
+const orderTone: Record<OrderStatus, string> = {
+  "pending-confirmation": "bg-paper text-ink",
+  "awaiting-payment": "bg-yellow/40 text-ink",
+  processing: "bg-pink-deep/15 text-pink-dark",
+  shopping: "bg-pink-strong text-ink",
+  "ready-to-ship": "bg-yellow text-ink",
+  shipping: "bg-pink text-ink",
+  completed: "bg-green text-ink",
+  cancelled: "bg-ink/10 text-ink/50",
+};
+
+const paymentTone: Record<PaymentStatus, string> = {
+  unpaid: "bg-paper text-ink",
+  "proof-submitted": "bg-yellow/40 text-ink",
+  verification: "bg-yellow text-ink",
+  paid: "bg-green text-ink",
+  rejected: "bg-red-600 text-white",
+  refunded: "bg-ink/10 text-ink/60",
+};
+
+const pill =
+  "inline-flex items-center rounded-full border-[1.5px] border-ink/80 px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap";
+
+export function OrderStatusBadge({ value, id }: { value: OrderStatus; id?: boolean }) {
+  return <span className={cn(pill, orderTone[value])}>{id ? ORDER_STATUS_ID[value] : ORDER_STATUS_LABEL[value]}</span>;
+}
+
+export function PaymentStatusBadge({ value, id }: { value: PaymentStatus; id?: boolean }) {
+  return <span className={cn(pill, paymentTone[value])}>{id ? PAYMENT_STATUS_ID[value] : PAYMENT_STATUS_LABEL[value]}</span>;
+}
+
+export function PaymentMethodBadge({ value }: { value?: PaymentMethod }) {
+  return <span className={cn(pill, "border-dashed bg-paper text-ink")}>{paymentMethodLabel(value)}</span>;
+}
+
+const batchTone: Record<BatchStatus, string> = {
+  open: "bg-pink-strong text-ink",
+  closed: "bg-paper text-ink",
+  completed: "bg-pink text-ink",
+};
+
+export function BatchStatusBadge({ value }: { value: BatchStatus }) {
+  return <span className={cn(pill, "uppercase tracking-wider", batchTone[value])}>{value}</span>;
+}
+
+export function Sticker({
+  children,
+  className,
+  tone = "yellow",
+}: {
+  children: React.ReactNode;
+  className?: string;
+  tone?: "yellow" | "pink" | "ink" | "cream";
+}) {
+  const tones = {
+    yellow: "bg-yellow text-ink",
+    pink: "bg-pink text-ink",
+    ink: "bg-pink text-ink",
+    cream: "bg-paper text-ink",
+  };
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-sm border-2 border-ink px-3 py-1.5 font-display text-xs font-bold tracking-wider uppercase shadow-hard-sm",
+        tones[tone],
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function SectionHeading({
+  kicker,
+  title,
+  action,
+  className,
+}: {
+  kicker?: string;
+  title: React.ReactNode;
+  action?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex flex-wrap items-end justify-between gap-4", className)}>
+      <div>
+        {kicker && <p className="kicker mb-3 text-pink-deep">{kicker}</p>}
+        <h2 className="display text-4xl sm:text-5xl lg:text-6xl">{title}</h2>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+export function QtyStepper({
+  value,
+  onChange,
+  max = 20,
+  size = "md",
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  max?: number;
+  size?: "sm" | "md";
+}) {
+  const box = size === "sm" ? "size-9" : "size-12";
+  return (
+    <div className="inline-flex items-stretch overflow-hidden rounded-md border-2 border-ink bg-paper">
+      <button
+        type="button"
+        aria-label="Kurangi jumlah"
+        onClick={() => onChange(Math.max(1, value - 1))}
+        disabled={value <= 1}
+        className={cn(box, "grid place-items-center transition hover:bg-cream disabled:opacity-30")}
+      >
+        <Minus className="size-4" />
+      </button>
+      <span
+        aria-live="polite"
+        className={cn(
+          "grid min-w-10 place-items-center border-x-2 border-ink font-display font-bold",
+          size === "sm" ? "text-sm" : "text-lg",
+        )}
+      >
+        {value}
+      </span>
+      <button
+        type="button"
+        aria-label="Tambah jumlah"
+        onClick={() => onChange(Math.min(max, value + 1))}
+        disabled={value >= max}
+        className={cn(box, "grid place-items-center transition hover:bg-cream disabled:opacity-30")}
+      >
+        <Plus className="size-4" />
+      </button>
+    </div>
+  );
+}
+
+export function EmptyState({
+  title,
+  body,
+  action,
+}: {
+  title: string;
+  body?: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="panel grid-pink flex flex-col items-center gap-3 px-6 py-14 text-center">
+      <p className="display text-3xl">{title}</p>
+      {body && <p className="max-w-sm text-sm text-ink/70">{body}</p>}
+      {action}
+    </div>
+  );
+}
+
+export function SummaryRow({
+  label,
+  value,
+  strong,
+  muted,
+}: {
+  label: React.ReactNode;
+  value: React.ReactNode;
+  strong?: boolean;
+  muted?: boolean;
+}) {
+  return (
+    <div className={cn("flex items-baseline justify-between gap-4", strong ? "text-lg" : "text-sm", muted && "text-ink/60")}>
+      <span className={strong ? "font-display font-bold uppercase" : ""}>{label}</span>
+      <span className={cn("tabular-nums", strong ? "font-display text-2xl font-bold" : "font-semibold")}>{value}</span>
+    </div>
+  );
+}
