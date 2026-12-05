@@ -1,0 +1,55 @@
+import "server-only";
+
+import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+
+let client: S3Client | undefined;
+
+function required(name: string) {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing environment variable ${name}`);
+  return value;
+}
+
+export function r2() {
+  if (!client) {
+    client = new S3Client({
+      region: "auto",
+      endpoint: `https://${required("R2_ACCOUNT_ID")}.r2.cloudflarestorage.com`,
+      credentials: {
+        accessKeyId: required("R2_ACCESS_KEY_ID"),
+        secretAccessKey: required("R2_SECRET_ACCESS_KEY"),
+      },
+    });
+  }
+  return client;
+}
+
+export const publicBucket = () => required("R2_PUBLIC_BUCKET");
+export const privateBucket = () => required("R2_PRIVATE_BUCKET");
+export const publicUrlFor = (key: string) => `${required("NEXT_PUBLIC_R2_PUBLIC_URL")}/${key}`;
+
+export const IMAGE_TYPES: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+
+export function presignPut(bucket: string, key: string, contentType: string, size: number, expiresIn: number) {
+  return getSignedUrl(r2(), new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: contentType, ContentLength: size }), {
+    expiresIn,
+    signableHeaders: new Set(["content-type", "content-length"]),
+  });
+}
+
+export function presignGet(bucket: string, key: string, expiresIn: number) {
+  return getSignedUrl(r2(), new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn });
+}
+
+export async function headObject(bucket: string, key: string) {
+  try {
+    return await r2().send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+  } catch {
+    return null;
+  }
+}

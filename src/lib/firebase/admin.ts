@@ -1,0 +1,35 @@
+import "server-only";
+
+import { cert, getApp, getApps, initializeApp, type App } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { getFirestore } from "firebase-admin/firestore";
+
+const APP_NAME = "shopandbite-admin";
+
+function required(name: string) {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing environment variable ${name}`);
+  return value;
+}
+
+function adminApp(): App {
+  if (getApps().some((a) => a.name === APP_NAME)) return getApp(APP_NAME);
+  return initializeApp(
+    {
+      credential: cert({
+        projectId: required("FIREBASE_ADMIN_PROJECT_ID"),
+        clientEmail: required("FIREBASE_ADMIN_CLIENT_EMAIL"),
+        privateKey: required("FIREBASE_ADMIN_PRIVATE_KEY").replace(/\\n/g, "\n"),
+      }),
+    },
+    APP_NAME,
+  );
+}
+
+export function adminAuth() {
+  return getAuth(adminApp());
+}
+
+export function adminDb() {
+  return getFirestore(adminApp());
+}

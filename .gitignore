@@ -32,6 +32,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -46,3 +47,12 @@ desktop.ini
 .vscode/
 .idea/
 *.swp
+
+*firebase-adminsdk*.json
+service-account*.json
+serviceAccount*.json
+*-service-account.json
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+.firebase/
