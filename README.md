@@ -55,6 +55,7 @@ State seluruh app ada di `src/lib/store.tsx` dan disimpan di localStorage key `s
 - Foto produk dari Unsplash. Kalau gagal load (offline), otomatis diganti placeholder bergaris dengan nama produk.
 - Pembayaran cuma transfer bank atau QRIS. Rekening dan gambar QRIS diatur di `/admin/payments` (Firestore `settings/public.bankAccounts` dan `qrisImageUrl`, gambar QRIS di R2 bucket publik). Rekening default untuk seed ada di `src/lib/config.ts`.
 - Bukti bayar wajib di-upload di website (R2 private). WhatsApp cuma buat konfirmasi pesanan dan cadangan kalau upload gagal.
+- Logo, cover resto, dan foto menu di-crop di browser sebelum upload (logo 512×512 bulat, cover 1600×900, menu 1000×1000, WebP 0.85). File original disimpan di `images/<jenis>/original/` beserta data crop (`logoCrop`, `coverCrop`, `imageCrop`) supaya bisa diatur ulang. Upload dan hapus lewat `/api/admin/images` (khusus admin); file lama baru dihapus kalau gak dipakai dokumen lain.
 - Ongkir gak masuk total, dibayar customer langsung ke kurir.
 - Teks ketentuan jastip ada di `src/lib/terms.ts` (`TERMS_VERSION`). Order baru wajib setuju ketentuan versi terbaru.
 - Login Google masih mock di `src/lib/auth.ts` (interface `AuthProvider`), tinggal diganti implementasi Firebase Auth.

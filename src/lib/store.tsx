@@ -9,11 +9,13 @@ import { firestoreErrorMessage } from "./data/convert";
 import { useOrders } from "./data/orders";
 import { useSession } from "./data/session";
 import { applyFees, resolveFee } from "./fees";
+import { putWithProgress } from "./image-canvas";
+import { productImageUrls, restaurantImageUrls } from "./image-crop";
 import { cartTotals as sumCart } from "./cart-check";
 import { usePaymentSettings } from "./data/payment-settings";
 import { TERMS_VERSION } from "./terms";
 import { firestore } from "./firebase/client";
-import type { Address, BankAccount, Batch, CartItem, Customer, DeliveryMethod, Expense, Order, PaymentMethod, PaymentSettings, Product, Restaurant } from "./types";
+import type { Address, BankAccount, Batch, CartItem, Customer, DeliveryMethod, Expense, ImageKind, Order, PaymentMethod, PaymentSettings, Product, Restaurant } from "./types";
 
 export type CartLine = CartItem & { product: Product; batch?: Batch; restaurant?: Restaurant };
 
@@ -35,8 +37,6 @@ export type AdminOrderAction =
   | { action: "replace-item"; productId: string; replacementId: string }
   | { action: "refund-item"; productId: string }
   | { action: "mark-item-refunded"; productId: string; note?: string; refundedAt?: string };
-
-export type ImageKind = "restaurant-cover" | "restaurant-logo" | "product";
 
 type StoreValue = {
   restaurants: Restaurant[];
@@ -77,7 +77,8 @@ type StoreValue = {
   reviewProof: (id: string, action: "approve" | "reject", reason?: string) => Promise<void>;
   paymentRecipientNames: string[];
   savePaymentRecipients: (names: string[]) => void;
-  uploadImage: (kind: ImageKind, id: string, file: File) => Promise<string>;
+  uploadPublicImage: (kind: ImageKind, variant: "crop" | "original", blob: Blob, onProgress?: (loaded: number) => void) => Promise<string>;
+  discardImages: (urls: string[]) => void;
   customer: Customer | null;
   refreshClaims: () => Promise<boolean>;
   signOut: () => Promise<void>;
@@ -85,9 +86,9 @@ type StoreValue = {
   saveAddress: (address: Address) => Address;
   deleteAddress: (id: string) => void;
   setDefaultAddress: (id: string) => void;
-  saveRestaurant: (restaurant: Restaurant) => void;
+  saveRestaurant: (restaurant: Restaurant, discard?: string[]) => void;
   deleteRestaurant: (id: string) => void;
-  saveProduct: (product: Product) => void;
+  saveProduct: (product: Product, discard?: string[]) => void;
   deleteProduct: (id: string) => void;
   saveBatch: (batch: Batch) => void;
   deleteBatch: (id: string) => void;
@@ -343,16 +344,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return url;
   }, []);
 
-  const uploadImage = useCallback(async (kind: ImageKind, id: string, file: File) => {
-    if (!IMAGE_TYPES.includes(file.type)) throw new Error("Format foto harus JPG, PNG, atau WEBP.");
-    if (file.size > 3 * 1024 * 1024) throw new Error("Ukuran foto maksimal 3 MB.");
-    const { uploadUrl, publicUrl } = await apiFetch<{ uploadUrl: string; publicUrl: string }>("/api/upload/image", "POST", { kind, id, contentType: file.type, size: file.size });
-    await uploadToSignedUrl(uploadUrl, file);
+  const uploadPublicImage = useCallback(async (kind: ImageKind, variant: "crop" | "original", blob: Blob, onProgress?: (loaded: number) => void) => {
+    const { uploadUrl, publicUrl } = await apiFetch<{ uploadUrl: string; publicUrl: string }>("/api/admin/images", "POST", { kind, variant, contentType: blob.type, size: blob.size });
+    await putWithProgress(uploadUrl, blob, onProgress ?? (() => {}));
     return publicUrl;
   }, []);
 
+  const discardImages = useCallback((urls: string[]) => {
+    const list = Array.from(new Set(urls.filter(Boolean)));
+    for (let i = 0; i < list.length; i += 12) {
+      apiFetch("/api/admin/images", "DELETE", { urls: list.slice(i, i + 12) }).catch(() => null);
+    }
+  }, []);
+
   const saveRestaurant = useCallback(
-    (restaurant: Restaurant) => {
+    (restaurant: Restaurant, discard: string[] = []) => {
       const list = stateRef.current.restaurants;
       const exists = list.some((r) => r.id === restaurant.id);
       const data = { ...restaurant, position: exists ? restaurant.position : nextPosition(list) };
@@ -368,15 +374,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           stale.slice(i, i + 400).forEach(({ p, fee }) => batch.update(doc(db, "products", p.id), { jastipFee: fee.amount, feeUnit: fee.unit }));
           await batch.commit();
         }
+        if (discard.length) discardImages(discard);
       })().catch(fail("Gagal menyimpan resto"));
     },
-    [fail],
+    [fail, discardImages],
   );
 
   const deleteRestaurant = useCallback(
     (id: string) => {
       const db = firestore();
-      const productIds = stateRef.current.products.filter((p) => p.restaurantId === id).map((p) => p.id);
+      const owned = stateRef.current.products.filter((p) => p.restaurantId === id);
+      const productIds = owned.map((p) => p.id);
+      const restaurant = stateRef.current.restaurants.find((r) => r.id === id);
+      const images = [...(restaurant ? restaurantImageUrls(restaurant) : []), ...owned.flatMap(productImageUrls)];
       setCart((list) => list.filter((c) => !productIds.includes(c.productId)));
       (async () => {
         const snap = await getDocs(query(collection(db, "products"), where("restaurantId", "==", id)));
@@ -386,13 +396,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           refs.slice(i, i + 400).forEach((ref) => batch.delete(ref));
           await batch.commit();
         }
+        if (images.length) discardImages(images);
       })().catch(fail("Gagal menghapus resto"));
     },
-    [fail],
+    [fail, discardImages],
   );
 
   const saveProduct = useCallback(
-    (product: Product) => {
+    (product: Product, discard: string[] = []) => {
       const list = stateRef.current.products;
       const exists = list.some((p) => p.id === product.id);
       const restaurant = stateRef.current.restaurants.find((r) => r.id === product.restaurantId);
@@ -406,17 +417,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         feeUnit: fee.unit,
         position: exists ? product.position : nextPosition(list),
       };
-      setDoc(doc(firestore(), "products", product.id), data).catch(fail("Gagal menyimpan menu"));
+      setDoc(doc(firestore(), "products", product.id), data)
+        .then(() => {
+          if (discard.length) discardImages(discard);
+        })
+        .catch(fail("Gagal menyimpan menu"));
     },
-    [fail],
+    [fail, discardImages],
   );
 
   const deleteProduct = useCallback(
     (id: string) => {
+      const product = stateRef.current.products.find((p) => p.id === id);
       setCart((list) => list.filter((c) => c.productId !== id));
-      deleteDoc(doc(firestore(), "products", id)).catch(fail("Gagal menghapus menu"));
+      deleteDoc(doc(firestore(), "products", id))
+        .then(() => {
+          if (product) discardImages(productImageUrls(product));
+        })
+        .catch(fail("Gagal menghapus menu"));
     },
-    [fail],
+    [fail, discardImages],
   );
 
   const saveBatch = useCallback(
@@ -496,7 +516,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     recheckProof,
     reviewProof,
     savePaymentRecipients,
-    uploadImage,
+    uploadPublicImage,
+    discardImages,
     refreshClaims: session.refreshClaims,
     signOut: session.signOut,
     updateProfile: session.updateProfile,

@@ -4,13 +4,14 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
-import { ImageUploadButton } from "@/components/admin/image-upload";
+import { ImageCropUpload, useImageSession } from "@/components/admin/image-crop-upload";
 import { FoodImage } from "@/components/food-image";
 import { RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { AvailabilityBadge, EmptyState } from "@/components/ui";
 import { getAvailability } from "@/lib/availability";
 import { FEE_UNITS, formatFee, resolveFee, restaurantFee } from "@/lib/fees";
 import { cn, rupiah, slugify } from "@/lib/format";
+import { productImageUrls } from "@/lib/image-crop";
 import { newId, useStore } from "@/lib/store";
 import type { Batch, FeeUnit, Product, Restaurant, StockLevel } from "@/lib/types";
 
@@ -44,6 +45,7 @@ export function MenuManager() {
       name: "",
       description: "",
       image: "",
+      imageCrop: null,
       price: 0,
       jastipFee: fee.amount,
       feeUnit: fee.unit,
@@ -181,7 +183,7 @@ export function MenuManager() {
           categories={restaurant.menuCategories}
           batches={batches}
           onClose={() => setEditing(null)}
-          onSave={(p) => {
+          onSave={(p, discard) => {
             const isNew = !products.some((x) => x.id === p.id);
             const base = slugify(p.name);
             saveProduct({
@@ -190,7 +192,7 @@ export function MenuManager() {
               slug: !isNew && p.slug ? p.slug : `${base}-${Date.now().toString(36).slice(-4)}`,
               isAvailable: p.stock !== "sold-out",
               isDemo: isNew ? false : p.isDemo,
-            });
+            }, discard);
             notify(isNew ? "Menu ditambahkan" : "Menu diperbarui");
             setEditing(null);
           }}
@@ -236,18 +238,21 @@ function MenuForm({
   categories: string[];
   batches: Batch[];
   onClose: () => void;
-  onSave: (p: Product) => void;
+  onSave: (p: Product, discard: string[]) => void;
 }) {
-  const { uploadImage } = useStore();
-  const [form, setForm] = useState<Product>(initial);
+  const { discardImages } = useStore();
+  const images = useImageSession(productImageUrls(initial));
+  const [form, setForm] = useState<Product>({ ...initial, imageCrop: initial.imageCrop ?? null });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = <K extends keyof Product>(k: K, v: Product[K]) => setForm((f) => ({ ...f, [k]: v }));
   const cats = Array.from(new Set([...categories, form.category].filter(Boolean)));
-  const upload = async (file: File) => {
-    const id = form.id || newId("m");
-    if (!form.id) set("id", id);
-    const url = await uploadImage("product", id, file);
-    set("image", url);
+  const setImage = (url: string, crop: Product["imageCrop"]) => {
+    images.track(url, crop?.originalUrl);
+    setForm((f) => ({ ...f, image: url, imageCrop: crop }));
+  };
+  const cancel = () => {
+    discardImages(images.orphans());
+    onClose();
   };
 
   const submit = () => {
@@ -258,7 +263,8 @@ function MenuForm({
     if (form.description.trim().length < 5) e.description = "Deskripsi minimal 5 karakter";
     setErrors(e);
     if (Object.keys(e).length) return;
-    onSave({ ...form, name: form.name.trim(), description: form.description.trim() });
+    const next = { ...form, name: form.name.trim(), description: form.description.trim() };
+    onSave(next, images.staleAfter(productImageUrls(next)));
   };
   const err = (k: string) => errors[k] && <p className="mt-1 text-xs font-medium text-red-700">{errors[k]}</p>;
   const inherited = restaurantFee(form, restaurant);
@@ -267,30 +273,25 @@ function MenuForm({
   return (
     <Modal
       open
-      onClose={onClose}
+      onClose={cancel}
       title={initial.id ? "Edit menu item" : "Add menu item"}
       footer={
         <div className="flex justify-end gap-2">
-          <button type="button" className="btn-ghost btn-sm min-h-11" onClick={onClose}>Batal</button>
+          <button type="button" className="btn-ghost btn-sm min-h-11" onClick={cancel}>Batal</button>
           <button type="button" className="btn-primary btn-sm min-h-11" onClick={submit}>Simpan menu</button>
         </div>
       }
     >
-      <div className="grid gap-4 sm:grid-cols-[150px_1fr]">
+      <div className="grid gap-4 sm:grid-cols-[176px_1fr]">
         <div>
-          <p className="label">Foto</p>
-          <FoodImage key={form.image} src={form.image} alt={form.name || "Foto menu"} label="Belum ada foto" className="aspect-square w-full rounded-lg border-2 border-ink" />
+          <p className="label">Foto (1:1)</p>
+          <ImageCropUpload kind="menu" value={form.image} crop={form.imageCrop} alt={form.name || "Foto menu"} onChange={setImage} />
         </div>
         <div className="space-y-4">
           <div>
             <label className="label" htmlFor="mf-name">Nama menu</label>
             <input id="mf-name" className="input" value={form.name} onChange={(e) => set("name", e.target.value)} />
             {err("name")}
-          </div>
-          <div>
-            <label className="label" htmlFor="mf-img">URL foto</label>
-            <input id="mf-img" className="input" value={form.image} onChange={(e) => set("image", e.target.value)} placeholder="https://..." />
-            <ImageUploadButton className="mt-2" onUpload={upload} />
           </div>
         </div>
         <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">

@@ -16,6 +16,17 @@ export type ProductFee = {
   unit: FeeUnit;
 };
 
+export type ImageKind = "logo" | "cover" | "menu";
+
+export type CropArea = { x: number; y: number; width: number; height: number };
+
+export type ImageCrop = {
+  originalUrl: string;
+  area: CropArea;
+  zoom: number;
+  rotation: number;
+};
+
 export type Restaurant = {
   id: string;
   slug: string;
@@ -23,6 +34,8 @@ export type Restaurant = {
   description: string;
   coverImage: string;
   logo: string;
+  coverCrop?: ImageCrop | null;
+  logoCrop?: ImageCrop | null;
   tone: string;
   category: FoodCategory;
   location: string;
@@ -48,6 +61,7 @@ export type Product = {
   name: string;
   description: string;
   image: string;
+  imageCrop?: ImageCrop | null;
   price: number;
   jastipFee: number;
   feeUnit: FeeUnit;

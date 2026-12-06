@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useState } from "react";
 import { ExternalLink, Pencil, Plus, Search, Trash2, UtensilsCrossed } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
-import { ImageUploadButton } from "@/components/admin/image-upload";
+import { ImageCropUpload, useImageSession } from "@/components/admin/image-crop-upload";
 import { RestaurantCover, RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { EmptyState } from "@/components/ui";
 import { FOOD_CATEGORIES } from "@/lib/mock-data";
 import { DEFAULT_FEE_RULE, DRINK_FEE, FEE_UNITS, feeRuleSummary, formatFee } from "@/lib/fees";
 import { cn, slugify } from "@/lib/format";
+import { restaurantImageUrls } from "@/lib/image-crop";
 import { newId, useStore } from "@/lib/store";
 import type { FeeRule, FeeUnit, FoodCategory, Restaurant } from "@/lib/types";
 
@@ -22,6 +23,8 @@ const blank: Restaurant = {
   description: "",
   coverImage: "",
   logo: "",
+  coverCrop: null,
+  logoCrop: null,
   tone: "#F7A8C9",
   category: "Roti & Bakery",
   location: "Bandung",
@@ -101,7 +104,7 @@ export default function RestaurantsAdminPage() {
         <RestaurantForm
           initial={editing}
           onClose={() => setEditing(null)}
-          onSave={(r) => {
+          onSave={(r, discard) => {
             const isNew = !restaurants.some((x) => x.id === r.id);
             const base = slugify(r.name);
             const taken = restaurants.some((x) => x.slug === base && x.id !== r.id);
@@ -110,7 +113,7 @@ export default function RestaurantsAdminPage() {
               id: r.id || newId("r-"),
               slug: !isNew && r.slug ? r.slug : taken ? `${base}-${Date.now().toString(36).slice(-4)}` : base,
               createdAt: r.createdAt || new Date().toISOString().slice(0, 10),
-            });
+            }, discard);
             notify(isNew ? "Resto ditambahkan" : "Resto diperbarui");
             setEditing(null);
           }}
@@ -134,9 +137,16 @@ export default function RestaurantsAdminPage() {
   );
 }
 
-function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onClose: () => void; onSave: (r: Restaurant) => void }) {
-  const { uploadImage } = useStore();
-  const [form, setForm] = useState<Restaurant>({ ...initial, feeRule: initial.feeRule ?? { ...DEFAULT_FEE_RULE }, bundleFee: initial.bundleFee ?? null });
+function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onClose: () => void; onSave: (r: Restaurant, discard: string[]) => void }) {
+  const { discardImages } = useStore();
+  const images = useImageSession(restaurantImageUrls(initial));
+  const [form, setForm] = useState<Restaurant>({
+    ...initial,
+    feeRule: initial.feeRule ?? { ...DEFAULT_FEE_RULE },
+    bundleFee: initial.bundleFee ?? null,
+    coverCrop: initial.coverCrop ?? null,
+    logoCrop: initial.logoCrop ?? null,
+  });
   const [cats, setCats] = useState(initial.menuCategories.join(", "));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = <K extends keyof Restaurant>(k: K, v: Restaurant[K]) => setForm((f) => ({ ...f, [k]: v }));
@@ -158,32 +168,38 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
     const feeRule: FeeRule = { amount: rule.amount, unit: rule.unit };
     if (rule.minQty && rule.minQty > 1) feeRule.minQty = rule.minQty;
     if (rule.boxMultiple && rule.boxMultiple > 1) feeRule.boxMultiple = rule.boxMultiple;
-    onSave({ ...form, name: form.name.trim(), description: form.description.trim(), location: form.location.trim(), menuCategories, feeRule, bundleFee: form.bundleFee ?? null });
+    const next = { ...form, name: form.name.trim(), description: form.description.trim(), location: form.location.trim(), menuCategories, feeRule, bundleFee: form.bundleFee ?? null };
+    onSave(next, images.staleAfter(restaurantImageUrls(next)));
+  };
+  const cancel = () => {
+    discardImages(images.orphans());
+    onClose();
+  };
+  const setImage = (field: "coverImage" | "logo", cropField: "coverCrop" | "logoCrop") => (url: string, crop: Restaurant["coverCrop"]) => {
+    images.track(url, crop?.originalUrl);
+    setForm((f) => ({ ...f, [field]: url, [cropField]: crop }));
   };
   const err = (k: string) => errors[k] && <p className="mt-1 text-xs font-medium text-red-700">{errors[k]}</p>;
   const setRule = (patch: Partial<FeeRule>) => setForm((f) => ({ ...f, feeRule: { ...f.feeRule, ...patch } }));
   const optionalInt = (v: string) => (v.trim() === "" ? undefined : Number(v));
-  const upload = (kind: "restaurant-cover" | "restaurant-logo", field: "coverImage" | "logo") => async (file: File) => {
-    const id = form.id || newId("r-");
-    if (!form.id) set("id", id);
-    const url = await uploadImage(kind, id, file);
-    set(field, url);
-  };
 
   return (
     <Modal
       open
-      onClose={onClose}
+      onClose={cancel}
       title={initial.id ? "Edit restaurant" : "Add restaurant"}
       footer={
         <div className="flex justify-end gap-2">
-          <button type="button" className="btn-ghost btn-sm min-h-11" onClick={onClose}>Batal</button>
+          <button type="button" className="btn-ghost btn-sm min-h-11" onClick={cancel}>Batal</button>
           <button type="button" className="btn-primary btn-sm min-h-11" onClick={submit}>Simpan resto</button>
         </div>
       }
     >
       <div className="space-y-4">
-        <RestaurantCover key={form.coverImage} restaurant={{ ...form, name: form.name || "Nama resto" }} className="aspect-[16/7] w-full rounded-lg border-2 border-ink" />
+        <div>
+          <p className="label">Foto cover (16:9)</p>
+          <ImageCropUpload kind="cover" value={form.coverImage} crop={form.coverCrop} alt={`Cover ${form.name || "resto"}`} onChange={setImage("coverImage", "coverCrop")} />
+        </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="rf-name">Nama resto</label>
@@ -254,20 +270,9 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
           <input id="rf-cats" className="input" value={cats} onChange={(e) => setCats(e.target.value)} placeholder="Best Seller, Roti, Pastry" />
           {err("cats")}
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="label" htmlFor="rf-cover">URL foto cover</label>
-            <input id="rf-cover" className="input" value={form.coverImage} onChange={(e) => set("coverImage", e.target.value)} placeholder="https://..." />
-            <ImageUploadButton className="mt-2" label="Upload cover" onUpload={upload("restaurant-cover", "coverImage")} />
-          </div>
-          <div>
-            <label className="label" htmlFor="rf-logo">URL logo</label>
-            <input id="rf-logo" className="input" value={form.logo} onChange={(e) => set("logo", e.target.value)} placeholder="https://..." />
-            <div className="mt-2 flex items-start gap-3">
-              <RestaurantLogo key={form.logo} restaurant={{ ...form, name: form.name || "Nama resto" }} className="size-10 shrink-0 text-xs" />
-              <ImageUploadButton label="Upload logo" onUpload={upload("restaurant-logo", "logo")} />
-            </div>
-          </div>
+        <div>
+          <p className="label">Logo (bulat)</p>
+          <ImageCropUpload kind="logo" value={form.logo} crop={form.logoCrop} alt={`Logo ${form.name || "resto"}`} onChange={setImage("logo", "logoCrop")} />
         </div>
         <div>
           <p className="label">Warna placeholder</p>
