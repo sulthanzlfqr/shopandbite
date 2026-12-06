@@ -3,6 +3,7 @@ import { adminDb } from "@/lib/firebase/admin";
 import { toggleVote, VOTABLE_STATUSES } from "@/lib/requests";
 import { jsonError, verifyRequest } from "@/lib/server/auth";
 import { HttpError } from "@/lib/server/orders";
+import { refreshTagsInBackground } from "@/lib/server/revalidate";
 import { REQUEST_ID_PATTERN } from "@/lib/server/requests";
 import type { RequestStatus } from "@/lib/types";
 
@@ -27,6 +28,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/requests/[i
       tx.update(ref, { voteCount: FieldValue.increment(next.voted ? 1 : -1), updatedAt: FieldValue.serverTimestamp() });
       return next;
     });
+    refreshTagsInBackground("requests");
     return Response.json(result);
   } catch (err) {
     if (err instanceof HttpError) return jsonError(err.status, err.message);

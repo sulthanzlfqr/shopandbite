@@ -26,6 +26,7 @@ import { batchLabel, getAvailability, isPurchasable, openBatches } from "@/lib/a
 import { CONTACT, instagramUrl } from "@/lib/config";
 import { cn, formatDateTime, formatDay, shortDate } from "@/lib/format";
 import { useStore } from "@/lib/store";
+import type { Review, ReviewStats } from "@/lib/types";
 
 const steps = [
   { icon: Store, title: "Pilih resto", body: "Jelajahi tempat jajan favorit di Bandung yang lagi masuk batch." },
@@ -36,7 +37,7 @@ const steps = [
   { icon: Truck, title: "Terima pesanan", body: "Kami belanja di hari H, packing rapi, terus kirim ke kamu." },
 ];
 
-export function HomePage() {
+export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewStats: ReviewStats }) {
   const router = useRouter();
   const { restaurants, products, batches } = useStore();
   const [q, setQ] = useState("");
@@ -239,7 +240,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <HomeReviews />
+      <HomeReviews reviews={reviews} stats={reviewStats} />
 
       <section id="cara-pesan" className="grid-pink scroll-mt-24 border-b-2 border-ink py-16 lg:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">

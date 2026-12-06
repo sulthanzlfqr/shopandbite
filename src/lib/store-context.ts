@@ -1,0 +1,110 @@
+"use client";
+
+import { createContext } from "react";
+import type { Address, BankAccount, Batch, CartItem, Customer, DeliveryMethod, Expense, ImageKind, Order, PaymentMethod, PaymentSettings, Product, Restaurant } from "./types";
+
+export type CartLine = CartItem & { product: Product; batch?: Batch; restaurant?: Restaurant };
+
+export type NewOrderInput = {
+  customerName: string;
+  whatsapp: string;
+  delivery: DeliveryMethod;
+  address?: Address;
+  batchId: string;
+  notes?: string;
+  paymentMethod: PaymentMethod;
+  termsAccepted: boolean;
+  voucherCode?: string;
+};
+
+export type AdminOrderAction =
+  | { action: "approve-cancel"; note?: string }
+  | { action: "reject-cancel"; note: string }
+  | { action: "mark-refunded"; note?: string; refundedAt?: string }
+  | { action: "replace-item"; productId: string; replacementId: string }
+  | { action: "refund-item"; productId: string }
+  | { action: "mark-item-refunded"; productId: string; note?: string; refundedAt?: string };
+
+export type BaseValue = {
+  cart: CartItem[];
+  boxRestaurantIds: string[];
+  admin: boolean;
+  authReady: boolean;
+  baseHydrated: boolean;
+  customer: Customer | null;
+  toast: string | null;
+  notify: (message: string) => void;
+  addToCart: (productId: string, batchId: string, qty?: number, name?: string) => void;
+  addManyToCart: (lines: { productId: string; qty: number }[], batchId: string) => void;
+  setQty: (productId: string, qty: number) => void;
+  removeFromCart: (productId: string) => void;
+  removeFromCartWhere: (match: (item: CartItem) => boolean) => void;
+  clearCart: () => void;
+  setUseBox: (restaurantId: string, on: boolean) => void;
+  createOrder: (input: NewOrderInput) => Promise<string>;
+  setOrderPayment: (id: string, method: PaymentMethod) => Promise<void>;
+  requestCancel: (id: string, reason: string) => Promise<void>;
+  editOrder: (id: string, patch: { notes?: string; addressId?: string }) => Promise<void>;
+  uploadProof: (id: string, file: File) => Promise<void>;
+  refreshClaims: () => Promise<boolean>;
+  signOut: () => Promise<void>;
+  logout: () => Promise<void>;
+  updateProfile: (patch: Partial<Pick<Customer, "name" | "phone">>) => void;
+  saveAddress: (address: Address) => Address;
+  deleteAddress: (id: string) => void;
+  setDefaultAddress: (id: string) => void;
+};
+
+export type CatalogValue = {
+  restaurants: Restaurant[];
+  products: Product[];
+  rawProducts: Product[];
+  batches: Batch[];
+  paymentSettings: PaymentSettings;
+  paymentSettingsReady: boolean;
+  catalogReady: boolean;
+  cartLines: CartLine[];
+  cartTotals: { subtotal: number; jastip: number; total: number };
+  cartCount: number;
+  addToCart: (productId: string, batchId: string, qty?: number) => void;
+};
+
+export type OrdersValue = {
+  orders: Order[];
+  ordersReady: boolean;
+};
+
+export type AdminValue = {
+  adminVerified: boolean;
+  expenses: Expense[];
+  checklist: Record<string, string[]>;
+  paymentRecipientNames: string[];
+  orderWindowDays: number;
+  lookupOrder: (id: string) => Promise<Order | null>;
+  updateOrder: (id: string, patch: Partial<Order>) => void;
+  adminOrderAction: (id: string, action: AdminOrderAction) => Promise<void>;
+  saveBankAccounts: (accounts: BankAccount[]) => Promise<void>;
+  uploadQris: (file: File) => Promise<void>;
+  removeQris: () => Promise<void>;
+  getProofUrl: (id: string) => Promise<string>;
+  recheckProof: (id: string) => Promise<string>;
+  reviewProof: (id: string, action: "approve" | "reject", reason?: string) => Promise<void>;
+  savePaymentRecipients: (names: string[]) => void;
+  uploadPublicImage: (kind: ImageKind, variant: "crop" | "original", blob: Blob, onProgress?: (loaded: number) => void) => Promise<string>;
+  discardImages: (urls: string[]) => void;
+  saveRestaurant: (restaurant: Restaurant, discard?: string[]) => void;
+  deleteRestaurant: (id: string) => void;
+  saveProduct: (product: Product, discard?: string[]) => void;
+  deleteProduct: (id: string) => void;
+  saveBatch: (batch: Batch) => void;
+  deleteBatch: (id: string) => void;
+  toggleChecklist: (batchId: string, key: string) => void;
+  resetChecklist: (batchId: string) => void;
+  addExpense: (expense: Expense) => void;
+  removeExpense: (id: string) => void;
+};
+
+export const BaseContext = createContext<{ live: BaseValue; server: BaseValue } | null>(null);
+export const CatalogContext = createContext<CatalogValue | null>(null);
+export const OrdersContext = createContext<OrdersValue | null>(null);
+export const AdminContext = createContext<AdminValue | null>(null);

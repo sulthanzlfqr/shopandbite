@@ -10,7 +10,7 @@ import { effectiveTotals, itemRefundTotal } from "@/lib/order-rules";
 import { effectiveVoucherDiscount, netJastip } from "@/lib/vouchers";
 
 export default function FinancePage() {
-  const { orders, batches, expenses, addExpense, removeExpense, notify } = useStore();
+  const { orders, batches, expenses, addExpense, removeExpense, notify, orderWindowDays } = useStore();
   const [batchId, setBatchId] = useState("all");
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState("");
@@ -64,6 +64,8 @@ export default function FinancePage() {
           </select>
         }
       />
+
+      <p className="mb-4 text-sm text-ink/60">Angka order dihitung dari order {orderWindowDays} hari terakhir.</p>
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5 [&>*:last-child]:col-span-2 xl:[&>*:last-child]:col-span-1">
         <StatCard label="Total product cost" value={rupiah(productCost)} hint="uang titipan, dibelanjakan" />

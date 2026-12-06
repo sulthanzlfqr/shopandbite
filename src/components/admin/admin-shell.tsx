@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { SoundToggle, useAdminAlerts } from "@/components/admin/admin-alerts";
 import { Wordmark } from "@/components/brand";
+import { AdminProvider } from "@/lib/admin-provider";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/format";
 
@@ -41,30 +42,38 @@ const nav = [
   { href: "/admin/settings", label: "Settings", icon: Settings },
 ];
 
+function AdminLoading() {
+  return <div className="grid min-h-dvh place-items-center bg-cream"><p className="display animate-pulse text-2xl">Loading…</p></div>;
+}
+
 export function AdminShell({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
   const router = useRouter();
-  const { admin, hydrated, logout, customer } = useStore();
-  const [open, setOpen] = useState(false);
-  const { count: pending, soundOn, toggleSound } = useAdminAlerts(pathname);
+  const { admin, hydrated } = useStore();
 
   useEffect(() => {
     if (hydrated && !admin) router.replace("/admin/login");
   }, [hydrated, admin, router]);
 
+  if (!hydrated || !admin) return <AdminLoading />;
+
+  return (
+    <AdminProvider>
+      <AdminChrome>{children}</AdminChrome>
+    </AdminProvider>
+  );
+}
+
+function AdminChrome({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { logout, customer } = useStore();
+  const [open, setOpen] = useState(false);
+  const { count: pending, soundOn, toggleSound } = useAdminAlerts(pathname);
+
   const [lastPath, setLastPath] = useState(pathname);
   if (lastPath !== pathname) {
     setLastPath(pathname);
     setOpen(false);
-  }
-
-  if (!hydrated || !admin) {
-    return (
-      <>
-        <div className="grid min-h-dvh place-items-center bg-cream"><p className="display animate-pulse text-2xl">Loading…</p></div>
-        <div hidden>{children}</div>
-      </>
-    );
   }
 
   const links = (

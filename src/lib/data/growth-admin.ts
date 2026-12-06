@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { firestore } from "@/lib/firebase/client";
 import { tsToLocal } from "@/lib/data/convert";
-import { reviewFromDoc } from "@/lib/data/reviews";
+import { reviewFromDoc } from "@/lib/review-doc";
 import type { Review, ReviewInvite, ReviewNameStyle, Voucher } from "@/lib/types";
 
 function useCollection<T>(name: string, enabled: boolean, map: (id: string, d: Record<string, unknown>) => T) {

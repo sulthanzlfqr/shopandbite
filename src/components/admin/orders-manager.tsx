@@ -91,7 +91,7 @@ const PAYMENT_STATUSES = Object.keys(PAYMENT_STATUS_LABEL) as PaymentStatus[];
 
 export function OrdersManager() {
   const params = useSearchParams();
-  const { orders, batches, updateOrder, notify, paymentSettings } = useStore();
+  const { orders, batches, updateOrder, notify, paymentSettings, lookupOrder, orderWindowDays } = useStore();
   const banks = paymentSettings.bankAccounts;
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<OrderStatus | "all" | "cancel-request">("all");
@@ -99,6 +99,7 @@ export function OrdersManager() {
   const [batchId, setBatchId] = useState("all");
   const [method, setMethod] = useState<PaymentType | "all">("all");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [looking, setLooking] = useState(false);
   const paramOpen = params.get("open");
 
   const [lastParam, setLastParam] = useState<string | null>(null);
@@ -120,6 +121,29 @@ export function OrdersManager() {
   }, [orders, q, status, payment, batchId, method]);
 
   const selected = orders.find((o) => o.id === openId) ?? null;
+  const missingOpen = openId && !selected ? openId : null;
+
+  useEffect(() => {
+    if (!missingOpen) return;
+    let alive = true;
+    lookupOrder(missingOpen).then((o) => {
+      if (alive && !o) notify(`Order ${missingOpen} gak ketemu`);
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [missingOpen, lookupOrder, notify]);
+
+  const searchOld = async () => {
+    setLooking(true);
+    try {
+      const found = await lookupOrder(q);
+      if (found) setOpenId(found.id);
+      else notify("Order ID itu gak ketemu. Cek lagi formatnya, contoh SNB-12-ABCD.");
+    } catch (err) {
+      notify(errorMessage(err, "Gagal cari order"));
+    } finally {
+      setLooking(false);
+    }
+  };
   const needsAction = orders.filter(isAwaiting).length;
   const cancelRequests = orders.filter(hasPendingCancel).length;
 
@@ -176,7 +200,13 @@ export function OrdersManager() {
         </select>
       </div>
 
-      <p className="mb-3 text-sm text-ink/60">{filtered.length} dari {orders.length} order</p>
+      <p className="mb-3 text-sm text-ink/60">{filtered.length} dari {orders.length} order · {orderWindowDays} hari terakhir. Order lebih lama? Ketik Order ID lengkap lalu klik Cari order lama.</p>
+
+      {/^SNB-d{1,6}-[A-Z0-9]{4}$/i.test(q.trim()) && !orders.some((o) => o.id === q.trim().toUpperCase()) && (
+        <button type="button" onClick={searchOld} disabled={looking} className="btn-ghost mb-4">
+          {looking ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} Cari order lama {q.trim().toUpperCase()}
+        </button>
+      )}
 
       {filtered.length === 0 ? (
         <EmptyState title="Tidak ada order" body="Coba ubah filter atau kata kunci." />

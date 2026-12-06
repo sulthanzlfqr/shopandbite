@@ -5,6 +5,7 @@ import { presignGet, privateBucket } from "@/lib/r2";
 import { moderateReview } from "@/lib/reviews";
 import { isAdmin, jsonError, readJson, verifyRequest } from "@/lib/server/auth";
 import { HttpError } from "@/lib/server/orders";
+import { expireTags } from "@/lib/server/revalidate";
 import { nextStats, publishPhoto, statsRef, unpublishPhoto } from "@/lib/server/reviews";
 import type { Review } from "@/lib/types";
 
@@ -61,6 +62,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/revie
     if (err instanceof HttpError) return jsonError(err.status, err.message);
     return jsonError(500, "Gagal menyimpan moderasi. Coba lagi ya.");
   }
+  expireTags("reviews");
   if (removedKey) await unpublishPhoto(removedKey);
   return Response.json({ ok: true });
 }

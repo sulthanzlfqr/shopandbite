@@ -6,7 +6,7 @@ import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { EmptyState } from "@/components/ui";
 import { apiFetch, errorMessage } from "@/lib/api";
 import { instagramUrl } from "@/lib/config";
-import { useRequests, type RequestRow } from "@/lib/data/requests";
+import { useAdminRequests, type RequestRow } from "@/lib/data/requests";
 import { cn, formatDateTime } from "@/lib/format";
 import { REQUEST_STATUS_LABEL, sortRequests } from "@/lib/requests";
 import { useStore } from "@/lib/store";
@@ -92,7 +92,7 @@ function AddedModal({ row, onClose }: { row: RequestRow; onClose: () => void }) 
 
 export function RequestsManager() {
   const { notify } = useStore();
-  const list = useRequests(true);
+  const list = useAdminRequests();
   const [filter, setFilter] = useState<RequestStatus | "all">("all");
   const [merging, setMerging] = useState<RequestRow | null>(null);
   const [adding, setAdding] = useState<RequestRow | null>(null);

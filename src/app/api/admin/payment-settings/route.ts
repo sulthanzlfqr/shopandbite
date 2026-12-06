@@ -3,6 +3,7 @@ import { adminDb } from "@/lib/firebase/admin";
 import { validateBankAccounts } from "@/lib/payment-settings";
 import { deleteObject, IMAGE_TYPES, presignPut, publicBucket, publicUrlFor } from "@/lib/r2";
 import { isAdmin, jsonError, readJson, verifyRequest } from "@/lib/server/auth";
+import { expireTags } from "@/lib/server/revalidate";
 
 const MAX_SIZE = 3 * 1024 * 1024;
 const QRIS_KEY = /^settings\/qris-\d{13}\.(jpg|png|webp)$/;
@@ -59,5 +60,6 @@ export async function PATCH(request: Request) {
     const oldKey = qrisKeyFromUrl(before);
     if (oldKey) await deleteObject(publicBucket(), oldKey);
   }
+  expireTags("catalog");
   return Response.json({ ok: true });
 }

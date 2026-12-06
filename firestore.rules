@@ -121,6 +121,10 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /{path=**}/votes/{voteId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
     match /stats/reviews {
       allow read: if true;
       allow write: if false;

@@ -1,32 +1,30 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { collection, onSnapshot, orderBy, query, where } from "firebase/firestore";
+import { collection, onSnapshot, orderBy, query, Timestamp, where } from "firebase/firestore";
 import { firestore } from "@/lib/firebase/client";
 import { firestoreErrorMessage } from "@/lib/data/convert";
 import { orderFromDoc, type OrderDoc } from "@/lib/data/order-doc";
 import type { Order } from "@/lib/types";
 
-export function useOrders(uid: string | null, admin: boolean, authReady: boolean, notify: (message: string) => void) {
-  const key = !authReady ? null : admin ? "admin" : uid ? `customer:${uid}` : "guest";
-  const [state, setState] = useState<{ key: string; orders: Order[] } | null>(null);
+export const ADMIN_ORDER_WINDOW_DAYS = 60;
+
+export function useAdminOrders(enabled: boolean, notify: (message: string) => void) {
+  const [state, setState] = useState<{ orders: Order[]; ready: boolean }>({ orders: [], ready: false });
 
   useEffect(() => {
-    if (!key || key === "guest") return;
-    const col = collection(firestore(), "orders");
-    const q = key === "admin" ? query(col, orderBy("createdAt", "desc")) : query(col, where("customerId", "==", uid), orderBy("createdAt", "desc"));
+    if (!enabled) return;
+    const since = Timestamp.fromMillis(Date.now() - ADMIN_ORDER_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+    const q = query(collection(firestore(), "orders"), where("createdAt", ">=", since), orderBy("createdAt", "desc"));
     return onSnapshot(
       q,
-      (snap) => setState({ key, orders: snap.docs.map((d) => orderFromDoc(d.id, d.data({ serverTimestamps: "estimate" }) as OrderDoc)) }),
+      (snap) => setState({ orders: snap.docs.map((d) => orderFromDoc(d.id, d.data({ serverTimestamps: "estimate" }) as OrderDoc)), ready: true }),
       (err) => {
-        setState({ key, orders: [] });
+        setState({ orders: [], ready: true });
         notify(firestoreErrorMessage(err, "Gagal memuat pesanan"));
       },
     );
-  }, [key, uid, notify]);
+  }, [enabled, notify]);
 
-  return {
-    orders: state && state.key === key ? state.orders : [],
-    ordersReady: key === "guest" || (key !== null && state?.key === key),
-  };
+  return enabled ? state : { orders: [], ready: false };
 }

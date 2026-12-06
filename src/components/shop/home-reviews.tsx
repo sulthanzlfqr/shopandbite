@@ -1,15 +1,11 @@
-"use client";
-
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { RatingSummary, ReviewCard } from "@/components/shop/review-bits";
 import { SectionHeading } from "@/components/ui";
-import { usePublishedReviews, useReviewStats } from "@/lib/data/reviews";
+import type { Review, ReviewStats } from "@/lib/types";
 
-export function HomeReviews() {
-  const reviews = usePublishedReviews(6);
-  const stats = useReviewStats();
-  if (!reviews?.length || !stats || stats.count === 0) return null;
+export function HomeReviews({ reviews, stats }: { reviews: Review[]; stats: ReviewStats }) {
+  if (!reviews.length || stats.count === 0) return null;
   return (
     <section className="border-b-2 border-ink bg-cream py-16 lg:py-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">

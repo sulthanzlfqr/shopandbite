@@ -4,6 +4,8 @@ import { Navbar, MobileTabBar } from "@/components/shop/navbar";
 import { Footer } from "@/components/shop/footer";
 import { AdminChatButton } from "@/components/shop/admin-chat-button";
 import { Wordmark } from "@/components/brand";
+import { CatalogProvider } from "@/lib/catalog-provider";
+import { getShopShell } from "@/lib/server/public-data";
 
 function NavFallback() {
   return (
@@ -17,9 +19,10 @@ function NavFallback() {
   );
 }
 
-export default function ShopLayout({ children }: { children: React.ReactNode }) {
+export default async function ShopLayout({ children }: { children: React.ReactNode }) {
+  const shell = await getShopShell();
   return (
-    <>
+    <CatalogProvider data={shell}>
       <Suspense fallback={<NavFallback />}>
         <Navbar />
       </Suspense>
@@ -31,6 +34,6 @@ export default function ShopLayout({ children }: { children: React.ReactNode }) 
       <Suspense fallback={null}>
         <AdminChatButton />
       </Suspense>
-    </>
+    </CatalogProvider>
   );
 }

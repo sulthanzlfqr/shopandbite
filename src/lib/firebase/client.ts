@@ -27,7 +27,7 @@ export function firebaseAuth() {
 export function firestore() {
   if (!db) {
     try {
-      const persistent = typeof window !== "undefined" && window.location.pathname.startsWith("/admin");
+      const persistent = typeof window !== "undefined";
       db = initializeFirestore(
         firebaseApp(),
         persistent ? { ignoreUndefinedProperties: true, localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) } : { ignoreUndefinedProperties: true },

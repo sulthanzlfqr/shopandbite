@@ -7,7 +7,7 @@ import { InstagramIcon } from "@/components/brand";
 import { EmptyState } from "@/components/ui";
 import { apiFetch, ApiError, errorMessage } from "@/lib/api";
 import { instagramUrl } from "@/lib/config";
-import { useMyVotes, useRequests, type RequestRow } from "@/lib/data/requests";
+import { useMyVotes, type RequestRow } from "@/lib/data/requests";
 import { cn } from "@/lib/format";
 import { REQUEST_STATUS_LABEL, sortRequests, VOTABLE_STATUSES } from "@/lib/requests";
 import { useStore } from "@/lib/store";
@@ -121,11 +121,12 @@ function RequestCard({ row, voted, onVote, busy, highlight }: { row: RequestRow;
   );
 }
 
-export function RequestPage() {
+export function RequestPage({ initial }: { initial: RequestRow[] }) {
   const { customer, notify } = useStore();
-  const list = useRequests(false);
-  const sorted = useMemo(() => sortRequests(list ?? []), [list]);
-  const votes = useMyVotes(customer?.id ?? null, sorted.map((r) => r.id));
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const list = useMemo(() => initial.map((r) => (counts[r.id] === undefined ? r : { ...r, voteCount: counts[r.id] })), [initial, counts]);
+  const sorted = useMemo(() => sortRequests(list), [list]);
+  const votes = useMyVotes(customer?.id ?? null);
   const [busy, setBusy] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
 
@@ -136,8 +137,9 @@ export function RequestPage() {
     }
     setBusy(row.id);
     try {
-      const res = await apiFetch<{ voted: boolean }>(`/api/requests/${encodeURIComponent(row.id)}/vote`, "POST");
+      const res = await apiFetch<{ voted: boolean; voteCount: number }>(`/api/requests/${encodeURIComponent(row.id)}/vote`, "POST");
       votes.set(row.id, res.voted);
+      setCounts((c) => ({ ...c, [row.id]: res.voteCount }));
     } catch (err) {
       notify(errorMessage(err, "Gagal nyimpen vote"));
     } finally {
@@ -159,9 +161,7 @@ export function RequestPage() {
       <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_380px]">
         <section>
           <h2 className="font-display text-xl font-bold">Paling banyak diminta</h2>
-          {list === null ? (
-            <p className="mt-4 text-sm text-ink/60">Lagi memuat...</p>
-          ) : sorted.length === 0 ? (
+          {sorted.length === 0 ? (
             <div className="mt-4"><EmptyState title="Belum ada request" body="Jadi yang pertama request resto yuk!" /></div>
           ) : (
             <ul className="mt-4 space-y-3">
