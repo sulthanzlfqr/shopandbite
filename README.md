@@ -97,6 +97,35 @@ Koleksi Firestore yang dipakai server (gak bisa diakses dari client): `paymentRe
 - **Ulasan**: dari pesanan selesai (badge "Pesanan terverifikasi") atau dari link undangan `/ulasan/<token>` (badge "Pelanggan setia"). Link dibuat di `/admin/reviews`. Yang disimpan di server cuma hash SHA-256 token-nya, jadi link cuma bisa disalin sesaat setelah dibuat. Ulasan baru berstatus `pending`, dan admin cuma bisa publish, sembunyikan (wajib alasan), atau balas. Foto disimpan di R2 private `review-photos/`, lalu baru disalin ke bucket publik `reviews/` waktu dipublish. Rata-rata rating ada di `stats/reviews`.
 - Query ulasan publik butuh index komposit `reviews (status, publishedAt desc)` di `firestore.indexes.json`. Deploy pakai `firebase deploy --only firestore:indexes`.
 
+## Notifikasi admin (Telegram)
+
+Owner/admin dapat pesan Telegram otomatis untuk: order baru, bukti bayar masuk (plus hasil pra-cek Gemini kalau ada), pengajuan pembatalan, ulasan baru yang nunggu moderasi, dan request resto baru. Tiap jenis bisa dinyalakan/dimatikan di `/admin/settings` (disimpan di Firestore `settings/notifications`), dan ada tombol **Kirim notif tes** buat ngecek koneksi bot.
+
+Env (server only, kecuali `NEXT_PUBLIC_SITE_URL`):
+
+- `TELEGRAM_BOT_TOKEN`: token bot dari @BotFather.
+- `TELEGRAM_CHAT_IDS`: satu atau lebih chat ID, pisah koma (contoh `123456789,-1001234567890`).
+- `NEXT_PUBLIC_SITE_URL`: base URL website tanpa garis miring di akhir (contoh `https://shopandbite.com`), dipakai buat link ke halaman admin di pesan.
+
+Kalau token atau chat ID kosong, notifikasi dilewati tanpa error. Kalau Telegram error atau gak merespons dalam 5 detik, proses utama tetap jalan (order tetap tersimpan), cuma ada log singkat tanpa data pribadi.
+
+Cara bikin bot:
+
+1. Buka Telegram, chat [@BotFather](https://t.me/BotFather), kirim `/newbot`.
+2. Isi nama dan username bot (harus diakhiri `bot`).
+3. BotFather kasih token seperti `123456789:AAE...`. Simpan di `TELEGRAM_BOT_TOKEN` (`.env.local` dan Environment Variables di Vercel). Jangan commit token ini.
+
+Cara ambil chat ID:
+
+1. Chat pribadi: buka bot kamu dan kirim pesan apa aja (misal `/start`). Grup: tambahkan bot ke grup lalu kirim satu pesan di grup.
+2. Buka `https://api.telegram.org/bot<TOKEN>/getUpdates` di browser (ganti `<TOKEN>` dengan token bot).
+3. Cari `"chat":{"id":...}`. Angka itu chat ID-nya. Chat ID grup biasanya negatif (contoh `-1001234567890`).
+4. Masukkan ke `TELEGRAM_CHAT_IDS`, pisah koma kalau lebih dari satu, lalu klik **Kirim notif tes** di `/admin/settings`.
+
+Biar gak dobel, tiap event yang udah dikirim ditandai di dokumen terkait: `orders/<id>.notifiedAt.order|proof|cancel`, `reviewMeta/<id>.notifiedAt.review`, dan `restaurantRequests/<id>.notifiedAt.request`. Upload bukti ulang atau pengajuan batal baru tetap dikirim lagi. Notif bukti dikirim setelah pra-cek jalan (otomatis habis customer upload), jadi hasil pra-cek ikut di pesan.
+
+Di dashboard admin, menu Orders punya badge jumlah order yang perlu tindakan (bukti nunggu verifikasi + minta batal), judul tab jadi `(n) Admin · Shop and Bite`, dan muncul toast + bunyi singkat tiap ada order atau bukti baru selama dashboard terbuka. Bunyi bisa dimatikan dari sidebar (disimpan di localStorage).
+
 ## Migrasi v1.3
 
 `scripts/migrate-v1-3.ts` menyesuaikan data Firestore dengan aturan v1.3: fee per resto (`feeRule`, `bundleFee`), Instagram resto, minuman (fee Rp5.000/cup dan masuk batch aktif), menu Rochi dan Salt, serta rekening di `settings/public`. Script ini idempotent dan gak menyentuh order.

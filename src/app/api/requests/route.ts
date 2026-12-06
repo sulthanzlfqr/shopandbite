@@ -1,5 +1,7 @@
 import { FieldValue } from "firebase-admin/firestore";
+import { after } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
+import { notifyAdmin } from "@/lib/server/notify";
 import { takeSlot } from "@/lib/proof/rate-limit";
 import { parseRequestInput, REQUEST_DAILY_LIMIT, REQUEST_WINDOW_MS, requestIdFor } from "@/lib/requests";
 import { jsonError, readJson, verifyRequest } from "@/lib/server/auth";
@@ -64,5 +66,6 @@ export async function POST(request: Request) {
     if (err instanceof HttpError) return jsonError(err.status, err.message);
     return jsonError(500, "Gagal kirim request. Coba lagi ya.");
   }
+  after(() => notifyAdmin({ type: "request", requestId: id, name: input.name, instagram: input.instagram }));
   return Response.json({ id }, { status: 201 });
 }

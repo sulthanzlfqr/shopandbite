@@ -1,5 +1,7 @@
 import { FieldValue } from "firebase-admin/firestore";
+import { after } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
+import { notifyAdmin } from "@/lib/server/notify";
 import { takeSlot } from "@/lib/proof/rate-limit";
 import { headObject, privateBucket } from "@/lib/r2";
 import { inviteIdFromToken, reviewIdFor } from "@/lib/review-tokens";
@@ -107,5 +109,6 @@ export async function POST(request: Request) {
     if (err instanceof HttpError) return jsonError(err.status, err.message);
     return jsonError(500, "Gagal kirim ulasan. Coba lagi ya.");
   }
+  after(() => notifyAdmin({ type: "review", reviewId: id, rating: input.rating, text: input.text ?? "" }));
   return Response.json({ id }, { status: 201 });
 }
