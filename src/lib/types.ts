@@ -177,6 +177,7 @@ export type CancelRequest = {
 export type OrderRefund = {
   status: RefundStatus;
   amount: number;
+  needsCheck?: boolean;
   note?: string;
   refundedAt?: string;
   refundedBy?: string;

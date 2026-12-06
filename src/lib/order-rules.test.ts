@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { adminChatMessage, orderIdFromLocation } from "./format";
 import { PRODUCTS } from "./menu-data";
 import { parseCreateOrder, TERMS_REQUIRED_MESSAGE } from "./order-input";
-import { canRequestCancel, decideCancel, effectiveTotals, markItemRefunded, markRefunded, refundItem, replaceItem, requestCancel } from "./order-rules";
+import { cancelRefundPlan, canRequestCancel, decideCancel, effectiveTotals, markItemRefunded, markRefunded, REFUND_NEEDS_CHECK_MESSAGE, refundItem, replaceItem, requestCancel } from "./order-rules";
 import { paymentMethodAllowed, parsePaymentSettings, validateBankAccounts } from "./payment-settings";
 import { TERMS, TERMS_VERSION } from "./terms";
 import type { Order, OrderStatus } from "./types";
@@ -208,5 +208,57 @@ describe("tombol chat admin", () => {
     assert.equal(orderIdFromLocation("/restaurants", null), null);
     assert.equal(adminChatMessage("SNB-14-ABCD"), "Halo admin Shop and Bite, aku mau tanya soal pesanan #SNB-14-ABCD");
     assert.equal(adminChatMessage(null), "Halo admin Shop and Bite, aku mau tanya dong");
+  });
+});
+
+describe("refund pembatalan", () => {
+  const pending = { reason: "Salah menu", requestedAt: NOW, status: "pending" as const };
+  const twoItems = (stockOutAmount: number, status: "pending" | "refunded" = "pending") => {
+    const base = order();
+    const first = base.items[0];
+    const second = { ...first, productId: "p-kedua", name: "Menu kedua", price: 30000, jastipFee: 10000, qty: 1, stockOut: { action: "refund" as const, amount: stockOutAmount, status, at: NOW, by: "a" } };
+    return order({ items: [first, second], total: base.total + 40000, cancelRequest: pending });
+  };
+
+  it("refund = total dikurangi refund item yang udah dicatat", () => {
+    const o = twoItems(40000);
+    const res = decideCancel(o, { approve: true, by: "admin@x", now: NOW });
+    assert.ok(!("error" in res));
+    assert.deepEqual(res.patch.refund, { status: "pending", amount: o.total - 40000 });
+    assert.deepEqual(cancelRefundPlan(o), { total: o.total, itemRefunds: 40000, amount: o.total - 40000, needsCheck: false });
+  });
+
+  it("refund item yang udah ditransfer tetap dikurangi biar gak dobel", () => {
+    const o = twoItems(40000, "refunded");
+    const res = decideCancel(o, { approve: true, by: "admin@x", now: NOW });
+    assert.ok(!("error" in res));
+    assert.equal((res.patch.refund as { amount: number }).amount, o.total - 40000);
+  });
+
+  it("refund gak pernah negatif", () => {
+    const o = twoItems(10_000_000);
+    const res = decideCancel(o, { approve: true, by: "admin@x", now: NOW });
+    assert.ok(!("error" in res));
+    assert.equal(res.patch.refund, null);
+    assert.equal(cancelRefundPlan(o), null);
+  });
+
+  for (const paymentStatus of ["proof-submitted", "verification"] as const) {
+    it(`bukti ${paymentStatus} bikin refund pending dengan needsCheck`, () => {
+      const o = order({ paymentStatus, status: "awaiting-payment", cancelRequest: pending });
+      const res = decideCancel(o, { approve: true, by: "admin@x", now: NOW });
+      assert.ok(!("error" in res));
+      assert.deepEqual(res.patch.refund, { status: "pending", amount: o.total, needsCheck: true });
+    });
+  }
+
+  it("pesan peringatan needsCheck sesuai", () => {
+    assert.equal(REFUND_NEEDS_CHECK_MESSAGE, "Bukti bayar belum diverifikasi. Cek dulu uangnya udah masuk atau belum sebelum refund.");
+  });
+
+  it("belum bayar atau bukti ditolak gak bikin refund", () => {
+    for (const paymentStatus of ["unpaid", "rejected"] as const) {
+      assert.equal(cancelRefundPlan(order({ paymentStatus })), null);
+    }
   });
 });

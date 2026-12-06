@@ -12,7 +12,7 @@ import { batchLabel } from "@/lib/availability";
 import { cn, formatDate, formatDateTime, ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
 import { formatFee } from "@/lib/fees";
 import { toLocalIso } from "@/lib/data/convert";
-import { hasPendingCancel, LOCKED_MESSAGE, orderLocked } from "@/lib/order-rules";
+import { cancelRefundPlan, hasPendingCancel, itemRefundTotal, LOCKED_MESSAGE, orderLocked, REFUND_NEEDS_CHECK_MESSAGE } from "@/lib/order-rules";
 import { useStore, type AdminOrderAction } from "@/lib/store";
 import { AWAITING_VERIFICATION } from "@/lib/proof/rules";
 import type { Order, OrderItem, OrderProof, OrderStatus, PaymentStatus, PaymentType, ProofCheck, ProofCheckStatus } from "@/lib/types";
@@ -45,6 +45,26 @@ function PrintedBadge({ order }: { order: Order }) {
 function CancelBadge({ order }: { order: Order }) {
   if (!hasPendingCancel(order)) return null;
   return <span className="inline-flex rounded-full border-2 border-ink bg-red-100 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap">Minta batal</span>;
+}
+
+function RefundBadge({ order }: { order: Order }) {
+  const refund = order.refund;
+  if (!refund || refund.status !== "pending") return null;
+  return (
+    <span className={cn("inline-flex rounded-full border-2 border-ink px-2 py-0.5 text-[11px] font-bold whitespace-nowrap", refund.needsCheck ? "bg-yellow" : "bg-pink-soft")}>
+      {refund.needsCheck ? "⚠️ Refund · cek uang masuk" : "Refund pending"}
+    </span>
+  );
+}
+
+function RefundBreakdown({ total, itemRefunds, amount }: { total: number; itemRefunds: number; amount: number }) {
+  return (
+    <dl className="mt-2 space-y-0.5 text-xs">
+      <div className="flex justify-between gap-3"><dt>Total pesanan</dt><dd className="tabular-nums">{rupiah(total)}</dd></div>
+      <div className="flex justify-between gap-3"><dt>Refund item yang udah dicatat</dt><dd className="tabular-nums">−{rupiah(itemRefunds)}</dd></div>
+      <div className="flex justify-between gap-3 border-t border-ink/20 pt-0.5 font-bold"><dt>Refund pembatalan</dt><dd className="tabular-nums">{rupiah(amount)}</dd></div>
+    </dl>
+  );
 }
 
 const isAwaiting = (o: Order) => AWAITING_VERIFICATION.includes(o.paymentStatus) && o.status !== "cancelled";
@@ -239,7 +259,7 @@ export function OrdersManager() {
                       </p>
                     </td>
                     <td className="hidden px-4 py-3 text-xs lg:table-cell">#{batches.find((b) => b.id === o.batchId)?.number ?? "-"}</td>
-                    <td className="px-4 py-3"><div className="flex flex-col items-start gap-1"><OrderStatusBadge value={o.status} /><CancelBadge order={o} /><PrintedBadge order={o} /></div></td>
+                    <td className="px-4 py-3"><div className="flex flex-col items-start gap-1"><OrderStatusBadge value={o.status} /><CancelBadge order={o} /><RefundBadge order={o} /><PrintedBadge order={o} /></div></td>
                     <td className="px-4 py-3">
                       <div className="flex flex-col items-start gap-1">
                         <PaymentStatusBadge value={o.paymentStatus} />
@@ -268,6 +288,7 @@ export function OrdersManager() {
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     <OrderStatusBadge value={o.status} />
                     <CancelBadge order={o} />
+                    <RefundBadge order={o} />
                     <PrintedBadge order={o} />
                     <PaymentStatusBadge value={o.paymentStatus} />
                     <ProofCheckBadge check={o.proofCheck} />
@@ -452,6 +473,7 @@ function CancelSection({ order }: { order: Order }) {
   const req = order.cancelRequest;
   if (!req) return null;
   const pending = req.status === "pending" && order.status !== "cancelled";
+  const plan = pending ? cancelRefundPlan(order) : null;
 
   return (
     <section className={cn("rounded-lg border-2 border-ink p-4", pending ? "bg-red-100" : "bg-paper")}>
@@ -472,7 +494,13 @@ function CancelSection({ order }: { order: Order }) {
               <X className="size-4" /> Tolak
             </button>
           </div>
-          {order.paymentStatus === "paid" && !orderLocked(order) && <p className="text-xs text-ink/60">Pesanan udah lunas, refund {rupiah(order.total)} bakal dicatat pending setelah disetujui.</p>}
+          {plan && !orderLocked(order) && (
+            <div className="rounded-md border-2 border-ink bg-paper p-3 text-ink">
+              <p className="text-xs font-semibold">{plan.needsCheck ? "Bukti bayar masih nunggu verifikasi. Refund ini bakal dicatat pending setelah disetujui:" : "Pesanan udah lunas. Refund ini bakal dicatat pending setelah disetujui:"}</p>
+              <RefundBreakdown total={plan.total} itemRefunds={plan.itemRefunds} amount={plan.amount} />
+              {plan.needsCheck && <p className="mt-2 text-xs font-bold text-red-700">{REFUND_NEEDS_CHECK_MESSAGE}</p>}
+            </div>
+          )}
           <textarea rows={2} maxLength={300} className="input py-2" aria-label="Catatan keputusan" value={note} onChange={(e) => setNote(e.target.value)} placeholder={rejecting ? "Catatan penolakan (wajib, dilihat customer)" : "Catatan (opsional)"} />
           {rejecting && (
             <button type="button" disabled={!!busy || note.trim().length < 3} className="btn-dark btn-sm min-h-10" onClick={async () => { if (await run("reject", { action: "reject-cancel", note: note.trim() }, "Pengajuan pembatalan ditolak")) setRejecting(false); }}>
@@ -503,10 +531,13 @@ function RefundSection({ order }: { order: Order }) {
   const { busy, run } = useAdminAction(order.id);
   const refund = order.refund;
   if (!refund) return null;
+  const itemRefunds = itemRefundTotal(order);
   return (
     <section className={cn("rounded-lg border-2 border-ink p-4", refund.status === "pending" ? "bg-yellow" : "bg-green/25")}>
       <p className="kicker text-[10px] text-pink-deep">Refund pesanan · {refund.status === "pending" ? "pending" : "sudah direfund"}</p>
       <p className="mt-1 font-display text-xl font-bold tabular-nums">{rupiah(refund.amount)}</p>
+      {itemRefunds > 0 && <RefundBreakdown total={order.total} itemRefunds={itemRefunds} amount={refund.amount} />}
+      {refund.status === "pending" && refund.needsCheck && <p className="mt-2 rounded-md border-2 border-ink bg-paper px-3 py-2 text-xs font-bold text-red-700">{REFUND_NEEDS_CHECK_MESSAGE}</p>}
       {refund.refundedAt && <p className="text-xs text-ink/60">Direfund {formatDate(refund.refundedAt)}{refund.refundedBy ? ` oleh ${refund.refundedBy}` : ""}{refund.note ? ` · ${refund.note}` : ""}</p>}
       {refund.status === "pending" && <RefundForm busy={busy === "refund"} onSubmit={(note, refundedAt) => run("refund", { action: "mark-refunded", note: note || undefined, refundedAt }, "Refund ditandai selesai")} />}
     </section>

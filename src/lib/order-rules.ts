@@ -1,7 +1,10 @@
 import { lineTotal } from "./cart-check";
+import { AWAITING_VERIFICATION } from "./proof/rules";
 import type { Order, OrderItem, OrderStatus, Product } from "./types";
 
 export const LOCKED_STATUSES: OrderStatus[] = ["shopping", "ready-to-ship", "shipping", "completed"];
+
+export const REFUND_NEEDS_CHECK_MESSAGE = "Bukti bayar belum diverifikasi. Cek dulu uangnya udah masuk atau belum sebelum refund.";
 
 export const LOCKED_MESSAGE = "Pesanan udah masuk tahap belanja, jadi gak bisa diubah atau dibatalkan lagi.";
 
@@ -61,7 +64,8 @@ export function decideCancel(order: RuleOrder, input: { approve: boolean; note?:
   }
   if (orderLocked(order)) return fail(409, LOCKED_MESSAGE);
   const decided = { ...request, status: "approved", decidedBy: input.by, decidedAt: input.now, ...(note ? { note } : {}) };
-  const refund = order.paymentStatus === "paid" ? { status: "pending", amount: order.total } : null;
+  const plan = cancelRefundPlan(order);
+  const refund = plan ? { status: "pending", amount: plan.amount, ...(plan.needsCheck ? { needsCheck: true } : {}) } : null;
   return { patch: { status: "cancelled", cancelRequest: decided, refund }, cancelled: true };
 }
 
@@ -149,6 +153,16 @@ export function customerEditGuard(order: Pick<Order, "status">): RuleResult | nu
 
 export function itemRefundTotal(order: Pick<Order, "items">) {
   return order.items.reduce((s, i) => s + (i.stockOut?.action === "refund" ? i.stockOut.amount : 0), 0);
+}
+
+export function cancelRefundPlan(order: Pick<Order, "paymentStatus" | "total" | "items">) {
+  const paid = order.paymentStatus === "paid";
+  const needsCheck = AWAITING_VERIFICATION.includes(order.paymentStatus);
+  if (!paid && !needsCheck) return null;
+  const itemRefunds = itemRefundTotal(order);
+  const amount = Math.max(0, order.total - itemRefunds);
+  if (amount <= 0 && !needsCheck) return null;
+  return { total: order.total, itemRefunds, amount, needsCheck };
 }
 
 export function activeItems(order: Pick<Order, "items">) {
