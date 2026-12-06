@@ -56,9 +56,9 @@ export function effectiveBatches<T extends Pick<Batch, "status" | "deadline">>(b
 export const BATCH_CLOSED_MESSAGE = "Yah, batch ini udah tutup. Cek batch berikutnya ya";
 export const BATCH_FULL_MESSAGE = "Batch ini udah penuh";
 
-export function batchOrderBlock(batch: Pick<Batch, "status" | "deadline" | "capacity" | "orderCount"> | null | undefined, now: Date) {
+export function batchOrderBlock(batch: Pick<Batch, "status" | "deadline" | "capacity" | "orderCount"> | null | undefined, now: Date | string) {
   if (!batch || batch.status !== "open") return BATCH_CLOSED_MESSAGE;
-  if (deadlinePassed(batch, toLocalIso(now))) return BATCH_CLOSED_MESSAGE;
+  if (deadlinePassed(batch, typeof now === "string" ? now : toLocalIso(now))) return BATCH_CLOSED_MESSAGE;
   const capacity = typeof batch.capacity === "number" && Number.isFinite(batch.capacity) && batch.capacity > 0 ? batch.capacity : null;
   if (capacity !== null && (batch.orderCount ?? 0) >= capacity) return BATCH_FULL_MESSAGE;
   return null;

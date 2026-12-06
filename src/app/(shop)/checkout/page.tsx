@@ -17,6 +17,8 @@ import { cn, formatDateTime, formatDay, normalizePhone, rupiah } from "@/lib/for
 import { defaultPaymentMethod, paymentMethodAllowed } from "@/lib/payment-settings";
 import { errorMessage } from "@/lib/api";
 import { useStore } from "@/lib/store";
+import { batchOrderBlock } from "@/lib/catalog-data";
+import { useNowIso } from "@/lib/use-mounted";
 import type { Address, DeliveryMethod, PaymentMethod } from "@/lib/types";
 
 type Errors = Partial<Record<"name" | "whatsapp" | "address" | "batch" | "cart" | "payment", string>>;
@@ -24,6 +26,7 @@ type Errors = Partial<Record<"name" | "whatsapp" | "address" | "batch" | "cart" 
 export default function CheckoutPage() {
   const router = useRouter();
   const { cartLines, cartTotals, batches, createOrder, hydrated, customer, saveAddress, updateProfile, boxRestaurantIds, paymentSettings } = useStore();
+  const nowIso = useNowIso();
   const [name, setName] = useState<string | null>(null);
   const [whatsapp, setWhatsapp] = useState<string | null>(null);
   const [delivery, setDelivery] = useState<DeliveryMethod>("courier");
@@ -76,6 +79,7 @@ export default function CheckoutPage() {
   const { unavailable, batchIds, mixed, rules } = cartIssues(cartLines, batches, boxRestaurantIds);
   const batchId = batchChoice ?? batchIds[0] ?? open[0]?.id ?? "";
   const batch = batches.find((b) => b.id === batchId);
+  const batchBlock = batch && nowIso ? batchOrderBlock(batch, nowIso) : null;
   const voucherItems = cartLines.map((l) => ({ productId: l.productId, qty: l.qty }));
   const activeVoucher = voucher && voucher.key === voucherKey(batchId, voucherItems) ? voucher : null;
   const total = cartTotals.total - (activeVoucher?.discount ?? 0);
@@ -91,6 +95,7 @@ export default function CheckoutPage() {
     if (!/^628\d{8,12}$/.test(normalizePhone(waValue))) e.whatsapp = "Masukin nomor WhatsApp aktif, contoh 0812xxxxxxx.";
     if (delivery === "courier" && !selectedAddress) e.address = "Pilih atau tambahin alamat pengiriman dulu ya.";
     if (!batch || batch.status !== "open") e.batch = "Pilih batch yang lagi buka.";
+    else if (batchBlock) e.batch = batchBlock;
     else if (cartLines.some((l) => !l.product.batchIds.includes(batch.id))) e.batch = "Ada menu yang gak tersedia di batch ini.";
     if (unavailable.length > 0 || mixed) e.cart = "Cek keranjang, ada menu yang gak bisa dipesan.";
     else if (rules.length > 0) e.cart = rules.map((r) => r.message).join(". ") + ".";
@@ -283,7 +288,8 @@ export default function CheckoutPage() {
             <SummaryRow label="Total bayar" value={rupiah(total)} strong />
             {delivery === "courier" && <p className="mt-2 text-xs text-ink/60">{SHIPPING_NOTE}</p>}
             {fieldError("cart")}
-            <button type="submit" className="btn-primary mt-5 min-h-14 w-full text-base">
+            {batchBlock && <p className="mt-4 rounded-md border-2 border-ink bg-yellow px-3 py-2 text-sm font-semibold">{batchBlock}</p>}
+            <button type="submit" disabled={!!batchBlock || submitting} className="btn-primary mt-5 min-h-14 w-full text-base disabled:cursor-not-allowed disabled:opacity-60">
               <Lock className="size-4" /> Buat pesanan
             </button>
             <p className="mt-3 text-center text-xs text-ink/60">Sebelum pesanan dibuat, kamu perlu baca dan setuju <Link href="/ketentuan" target="_blank" className="underline underline-offset-4">ketentuan jastip</Link>.</p>

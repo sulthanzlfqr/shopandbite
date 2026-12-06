@@ -9,6 +9,7 @@ import { toLocalIso } from "@/lib/data/convert";
 import { voucherReads, voucherWrites } from "@/lib/server/vouchers";
 import { prepareRedemption } from "@/lib/voucher-redeem";
 import { batchLabel } from "@/lib/availability";
+import { BATCH_CLOSED_MESSAGE, batchOrderBlock, plainDoc } from "@/lib/catalog-data";
 import { notifyAdmin } from "@/lib/server/notify";
 import { takeRateSlot } from "@/lib/rate/slot";
 import { ACTIVE_ORDER_SCAN, ACTIVE_UNPAID_MESSAGE, activeUnpaidCount, MAX_ACTIVE_UNPAID, ORDER_RATE, ORDER_RATE_MESSAGE, retryAfterSeconds } from "@/lib/rate/rules";
@@ -36,8 +37,9 @@ export async function POST(request: Request) {
   const batchRef = db.collection("batches").doc(input.batchId);
   const batchSnap = await batchRef.get();
   if (!batchSnap.exists) return jsonError(409, "Batch ini gak ditemukan. Pilih batch lain ya.");
-  const batch = batchSnap.data() as Batch;
-  if (batch.status !== "open") return jsonError(409, "Batch ini udah gak buka. Pilih batch lain ya.");
+  const batch = plainDoc<Batch>(batchSnap.id, batchSnap.data() ?? {});
+  const early = batchOrderBlock(batch, new Date());
+  if (early) return jsonError(409, early);
 
   const productSnaps = await db.getAll(...input.items.map((i) => db.collection("products").doc(i.productId)));
   const products: Product[] = [];
@@ -121,6 +123,9 @@ export async function POST(request: Request) {
     try {
       const finalTotal = await db.runTransaction(async (tx) => {
         if ((await tx.get(orderRef)).exists) throw Object.assign(new Error("exists"), { code: 6 });
+        const liveBatch = await tx.get(batchRef);
+        const blocked = liveBatch.exists ? batchOrderBlock(plainDoc<Batch>(liveBatch.id, liveBatch.data() ?? {}), new Date()) : BATCH_CLOSED_MESSAGE;
+        if (blocked) throw new HttpError(409, blocked);
         const mine = await tx.get(recentOrders);
         if (activeUnpaidCount(mine.docs.map((d) => d.data())) >= MAX_ACTIVE_UNPAID) throw new HttpError(429, ACTIVE_UNPAID_MESSAGE);
         let voucherFields: Record<string, unknown> = { voucher: null, voucherDiscount: 0 };
