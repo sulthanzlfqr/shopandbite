@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
-import { CalendarDays, Clock, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { CalendarDays, Clock, Pencil, Plus, Printer, ShoppingBasket, Trash2, Users } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { BatchStatusBadge, EmptyState } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
@@ -82,6 +83,14 @@ export default function BatchesPage() {
                   </div>
                 </div>
                 <p className="mt-3 text-xs text-ink/60">{products.filter((p) => p.batchIds.includes(b.id)).length} menu tersedia · atur di menu Menu</p>
+                <div className="mt-4 grid grid-cols-2 gap-2">
+                  <Link href={`/admin/shopping/${encodeURIComponent(b.id)}`} className="btn-primary btn-sm min-h-11">
+                    <ShoppingBasket className="size-4" /> Mode belanja
+                  </Link>
+                  <Link href={`/admin/print?batch=${encodeURIComponent(b.id)}`} className="btn-ghost btn-sm min-h-11">
+                    <Printer className="size-4" /> Cetak label
+                  </Link>
+                </div>
                 <div className="mt-auto flex flex-wrap gap-2 pt-5">
                   <select
                     aria-label={`Status ${batchLabel(b)}`}

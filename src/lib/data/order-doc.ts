@@ -1,8 +1,9 @@
 import { tsToLocal } from "@/lib/data/convert";
 import type { Order, OrderAddressSnapshot, OrderItem, ProofCheck } from "@/lib/types";
 
-export type OrderDoc = Omit<Order, "id" | "createdAt" | "addressId" | "addressLabel" | "address" | "city" | "proof" | "notes" | "proofCheck" | "proofRejection" | "verifiedAt" | "termsAcceptedAt"> & {
+export type OrderDoc = Omit<Order, "id" | "createdAt" | "addressId" | "addressLabel" | "address" | "city" | "proof" | "notes" | "proofCheck" | "proofRejection" | "verifiedAt" | "termsAcceptedAt" | "printedAt"> & {
   termsAcceptedAt?: unknown;
+  printedAt?: unknown;
   proofCheck?: (Omit<ProofCheck, "checkedAt"> & { checkedAt: unknown }) | null;
   proofRejection?: { reason: string; at: unknown } | null;
   verifiedAt?: unknown;
@@ -58,5 +59,7 @@ export function orderFromDoc(id: string, d: OrderDoc): Order {
     termsVersion: d.termsVersion || undefined,
     cancelRequest: d.cancelRequest ?? null,
     refund: d.refund ?? null,
+    printedAt: d.printedAt ? tsToLocal(d.printedAt) : undefined,
+    printedBy: d.printedBy || undefined,
   };
 }

@@ -56,18 +56,13 @@ service cloud.firestore {
       }
     }
 
-    function serverOnlyOrderFieldsUntouched() {
-      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-        'proofCheck', 'proofUploads', 'proofRejection', 'verifiedBy', 'verifiedAt', 'proof',
-        'cancelRequest', 'refund', 'items', 'subtotal', 'jastipTotal', 'deliveryFee', 'total',
-        'termsAcceptedAt', 'termsVersion', 'customerId', 'boxRestaurantIds'
-      ]);
-    }
-
     match /orders/{orderId} {
       allow read: if isAdmin() || (signedIn() && resource.data.customerId == request.auth.uid);
-      allow update: if isAdmin() && serverOnlyOrderFieldsUntouched();
-      allow create, delete: if false;
+      allow create, update, delete: if false;
+    }
+
+    match /shopping/{batchId} {
+      allow read, write: if isAdmin();
     }
 
     match /paymentRefs/{refId} {

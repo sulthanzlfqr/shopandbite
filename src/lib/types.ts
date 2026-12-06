@@ -265,6 +265,8 @@ export type Order = {
   termsVersion?: string;
   cancelRequest?: CancelRequest | null;
   refund?: OrderRefund | null;
+  printedAt?: string;
+  printedBy?: string;
 };
 
 export type Expense = {
@@ -272,4 +274,22 @@ export type Expense = {
   label: string;
   amount: number;
   batchId?: string;
+  restaurantId?: string;
+  source?: "shopping";
+};
+
+export type ShoppingItemState = { bought: number; done: boolean; updatedBy?: string };
+
+export type ShoppingReceipt = { key: string; contentType: string; uploadedAt: string };
+
+export type ShoppingRestaurantState = { actualTotal: number | null; receipt: ShoppingReceipt | null; updatedBy?: string; updatedAt?: string };
+
+export type ShoppingState = {
+  batchId: string;
+  startedAt?: string;
+  startedBy?: string;
+  finishedAt?: string;
+  finishedBy?: string;
+  items: Record<string, ShoppingItemState>;
+  restaurants: Record<string, ShoppingRestaurantState>;
 };

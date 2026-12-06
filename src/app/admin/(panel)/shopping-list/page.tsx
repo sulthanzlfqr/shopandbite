@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
-import { Check, MapPin, Printer, RotateCcw } from "lucide-react";
+import { Check, MapPin, Printer, RotateCcw, ShoppingBasket } from "lucide-react";
 import { PageHeader } from "@/components/admin/admin-shell";
 import { EmptyState } from "@/components/ui";
 import { Wordmark } from "@/components/brand";
@@ -54,6 +55,11 @@ export default function ShoppingListPage() {
         title="Shopping List"
         actions={
           <>
+            {batchId && (
+              <Link href={`/admin/shopping/${encodeURIComponent(batchId)}`} className="btn-primary btn-sm min-h-11">
+                <ShoppingBasket className="size-4" /> Mode belanja
+              </Link>
+            )}
             <button type="button" className="btn-ghost btn-sm min-h-11" onClick={() => resetChecklist(batchId)} disabled={doneCount === 0}>
               <RotateCcw className="size-4" /> Reset ceklis
             </button>

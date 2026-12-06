@@ -111,7 +111,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-dvh bg-cream lg:grid lg:grid-cols-[248px_1fr]">
+    <div className="min-h-dvh bg-cream lg:grid lg:grid-cols-[248px_1fr] print:block print:min-h-0 print:bg-white">
       <aside className="sticky top-0 hidden h-dvh flex-col bg-ink p-4 lg:flex no-print">
         <Link href="/admin/dashboard" className="mb-1 block px-3 py-3">
           <Wordmark light className="text-xl" />
@@ -142,7 +142,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
 
-      <main className="min-w-0 px-4 py-6 pb-24 sm:px-6 lg:px-10 lg:py-10">{children}</main>
+      <main className="min-w-0 px-4 py-6 pb-24 sm:px-6 lg:px-10 lg:py-10 print:p-0">{children}</main>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-ink bg-paper pb-[env(safe-area-inset-bottom)] lg:hidden no-print">
         <ul className="grid h-16 grid-cols-5">

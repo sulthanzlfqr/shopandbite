@@ -1,15 +1,51 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { toLocalIso } from "@/lib/data/convert";
+import { ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/format";
 import { decideCancel, markItemRefunded, markRefunded, refundItem, replaceItem, type RuleResult } from "@/lib/order-rules";
 import { isAdmin, jsonError, readJson, verifyRequest } from "@/lib/server/auth";
 import { HttpError, normalizeOrderId } from "@/lib/server/orders";
-import type { Order, Product } from "@/lib/types";
+import type { Order, OrderStatus, PaymentStatus, Product } from "@/lib/types";
 
-const ACTIONS = ["approve-cancel", "reject-cancel", "mark-refunded", "replace-item", "refund-item", "mark-item-refunded"] as const;
+const ACTIONS = ["approve-cancel", "reject-cancel", "mark-refunded", "replace-item", "refund-item", "mark-item-refunded", "update"] as const;
 type Action = (typeof ACTIONS)[number];
 
-type Body = { action?: unknown; note?: unknown; refundedAt?: unknown; productId?: unknown; replacementId?: unknown };
+type Body = {
+  action?: unknown;
+  note?: unknown;
+  refundedAt?: unknown;
+  productId?: unknown;
+  replacementId?: unknown;
+  status?: unknown;
+  paymentStatus?: unknown;
+  proofUploaded?: unknown;
+  courierTracking?: unknown;
+};
+
+function parseUpdate(body: Body): { patch: Record<string, unknown>; status?: OrderStatus } | { error: string } {
+  const patch: Record<string, unknown> = {};
+  let status: OrderStatus | undefined;
+  if (body.status !== undefined) {
+    if (typeof body.status !== "string" || !(body.status in ORDER_STATUS_LABEL)) return { error: "Status pesanan gak valid." };
+    status = body.status as OrderStatus;
+    patch.status = status;
+  }
+  if (body.paymentStatus !== undefined) {
+    if (typeof body.paymentStatus !== "string" || !(body.paymentStatus in PAYMENT_STATUS_LABEL)) return { error: "Status pembayaran gak valid." };
+    patch.paymentStatus = body.paymentStatus as PaymentStatus;
+  }
+  if (body.proofUploaded !== undefined) {
+    if (typeof body.proofUploaded !== "boolean") return { error: "Data bukti gak valid." };
+    patch.proofUploaded = body.proofUploaded;
+  }
+  if (body.courierTracking !== undefined) {
+    if (body.courierTracking === null || body.courierTracking === "") patch.courierTracking = FieldValue.delete();
+    else if (typeof body.courierTracking === "string" && body.courierTracking.trim().length <= 100) patch.courierTracking = body.courierTracking.trim();
+    else return { error: "Nomor resi maksimal 100 karakter." };
+  }
+  if (!Object.keys(patch).length) return { error: "Gak ada perubahan yang dikirim." };
+  return { patch, status };
+}
 
 export async function POST(request: Request, ctx: RouteContext<"/api/admin/orders/[id]">) {
   const token = await verifyRequest(request);
@@ -33,10 +69,21 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
     replacement = snap.exists ? { ...(snap.data() as Product), id: snap.id } : undefined;
   }
 
+  const update = action === "update" ? parseUpdate(body) : null;
+  if (update && "error" in update) return jsonError(400, update.error);
+
   try {
     await db.runTransaction(async (tx) => {
       const order = (await tx.get(ref)).data() as Order | undefined;
       if (!order) throw new HttpError(404, "Pesanan gak ketemu.");
+      if (update && !("error" in update)) {
+        const toggled = update.status !== undefined && (order.status === "cancelled") !== (update.status === "cancelled");
+        const statusBatch = toggled && order.batchId ? db.collection("batches").doc(order.batchId) : null;
+        const statusBatchExists = statusBatch ? (await tx.get(statusBatch)).exists : false;
+        tx.update(ref, { ...update.patch, updatedAt: FieldValue.serverTimestamp() });
+        if (statusBatch && statusBatchExists) tx.update(statusBatch, { orderCount: FieldValue.increment(update.status === "cancelled" ? -1 : 1) });
+        return;
+      }
       const batchRef = action === "approve-cancel" && order.batchId ? db.collection("batches").doc(order.batchId) : null;
       const batchExists = batchRef ? (await tx.get(batchRef)).exists : false;
       let result: RuleResult;
@@ -57,6 +104,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
         case "mark-item-refunded":
           result = markItemRefunded(order, { productId: body.productId, note: body.note, refundedAt: body.refundedAt, now });
           break;
+        default:
+          throw new HttpError(400, "Aksi gak valid.");
       }
       if ("error" in result) throw new HttpError(result.status, result.error);
       tx.update(ref, { ...result.patch, updatedAt: FieldValue.serverTimestamp() });

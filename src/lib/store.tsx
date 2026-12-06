@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDocs, increment, query, serverTimestamp, setDoc, where, writeBatch } from "firebase/firestore";
+import { arrayRemove, arrayUnion, collection, deleteDoc, doc, getDocs, query, serverTimestamp, setDoc, where, writeBatch } from "firebase/firestore";
 import { apiFetch, errorMessage, uploadToSignedUrl } from "./api";
 import { useAdminData } from "./data/admin-data";
 import { nextPosition, useCatalog } from "./data/catalog";
@@ -249,23 +249,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const updateOrder = useCallback(
     (id: string, patch: Partial<Order>) => {
-      const db = firestore();
-      const current = stateRef.current.orders.find((o) => o.id === id);
-      const data: Record<string, unknown> = { updatedAt: serverTimestamp() };
-      if (patch.status) data.status = patch.status;
-      if (patch.paymentStatus) data.paymentStatus = patch.paymentStatus;
-      if ("proofUploaded" in patch) data.proofUploaded = !!patch.proofUploaded;
-      if ("courierTracking" in patch) data.courierTracking = patch.courierTracking ? patch.courierTracking : deleteField();
-      const batch = writeBatch(db);
-      batch.update(doc(db, "orders", id), data);
-      if (current && patch.status && patch.status !== current.status && stateRef.current.batches.some((b) => b.id === current.batchId)) {
-        const wasCancelled = current.status === "cancelled";
-        const nowCancelled = patch.status === "cancelled";
-        if (wasCancelled !== nowCancelled) batch.update(doc(db, "batches", current.batchId), { orderCount: increment(nowCancelled ? -1 : 1) });
-      }
-      batch.commit().catch(fail("Gagal memperbarui order"));
+      const body: Record<string, unknown> = { action: "update" };
+      if (patch.status) body.status = patch.status;
+      if (patch.paymentStatus) body.paymentStatus = patch.paymentStatus;
+      if ("proofUploaded" in patch) body.proofUploaded = !!patch.proofUploaded;
+      if ("courierTracking" in patch) body.courierTracking = patch.courierTracking || null;
+      apiFetch(`/api/admin/orders/${encodeURIComponent(id)}`, "POST", body).catch((err) => notify(errorMessage(err, "Gagal memperbarui order")));
     },
-    [fail],
+    [notify],
   );
 
   const setOrderPayment = useCallback(

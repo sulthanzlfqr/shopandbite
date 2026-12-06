@@ -1,0 +1,83 @@
+import { itemRefundTotal } from "./order-rules";
+import { PACKING_STATUS } from "./shopping";
+import type { Order, OrderItem, Product } from "./types";
+
+export type PrintFormat = "thermal" | "a6" | "a4";
+export type PrintFilter = "all" | "packing" | "unprinted";
+
+export const PRINT_FORMATS: Record<PrintFormat, { label: string; page: string; width: number; height: number; perPage: number }> = {
+  thermal: { label: "Label 100×150 mm", page: "100mm 150mm", width: 100, height: 150, perPage: 1 },
+  a6: { label: "A6", page: "105mm 148mm", width: 105, height: 148, perPage: 1 },
+  a4: { label: "A4 (4 label)", page: "210mm 297mm", width: 105, height: 148.5, perPage: 4 },
+};
+
+export const PRINT_FILTERS: Record<PrintFilter, string> = {
+  all: "Semua order",
+  packing: "Status packing",
+  unprinted: "Belum dicetak",
+};
+
+export const FORMAT_STORAGE_KEY = "shopandbite-print-format";
+
+export function isPrintFormat(value: unknown): value is PrintFormat {
+  return typeof value === "string" && value in PRINT_FORMATS;
+}
+
+export function isPrintFilter(value: unknown): value is PrintFilter {
+  return typeof value === "string" && value in PRINT_FILTERS;
+}
+
+type PrintOrder = Pick<Order, "id" | "batchId" | "status" | "createdAt"> & Partial<Pick<Order, "printedAt">>;
+
+export function printableOrders<T extends PrintOrder>(orders: T[], query: { batchId?: string | null; orderId?: string | null; filter: PrintFilter }) {
+  if (query.orderId) return orders.filter((o) => o.id === query.orderId);
+  if (!query.batchId) return [];
+  return orders
+    .filter((o) => o.batchId === query.batchId && o.status !== "cancelled")
+    .filter((o) => (query.filter === "packing" ? o.status === PACKING_STATUS : query.filter === "unprinted" ? !o.printedAt : true))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+}
+
+export type LabelLine = { name: string; qty: number; unit: string; replacedFrom?: string };
+
+export function labelGroups(order: Pick<Order, "items">, products: Pick<Product, "id" | "unit">[] = []) {
+  const units = new Map(products.map((p) => [p.id, p.unit]));
+  const groups = new Map<string, LabelLine[]>();
+  for (const item of order.items) {
+    if (item.stockOut?.action === "refund") continue;
+    const list = groups.get(item.restaurantName) ?? [];
+    list.push({
+      name: item.name,
+      qty: item.qty,
+      unit: units.get(item.productId) || item.feeUnit || "pcs",
+      replacedFrom: item.stockOut?.action === "replace" ? item.stockOut.from.name : undefined,
+    });
+    groups.set(item.restaurantName, list);
+  }
+  return Array.from(groups.entries()).map(([restaurant, items]) => ({ restaurant, items }));
+}
+
+export function notaLines(order: Pick<Order, "items" | "subtotal" | "jastipTotal" | "total" | "deliveryFee">) {
+  const refunds = order.items.filter((i): i is OrderItem & { stockOut: { action: "refund"; amount: number } } => i.stockOut?.action === "refund");
+  const refundTotal = itemRefundTotal(order);
+  return {
+    items: order.items.map((i) => ({ productId: i.productId, name: i.name, qty: i.qty, price: i.price, fee: i.jastipFee, refunded: i.stockOut?.action === "refund" })),
+    subtotal: order.subtotal,
+    jastip: order.jastipTotal,
+    legacyDelivery: order.deliveryFee,
+    total: order.total,
+    refunds: refunds.map((i) => ({ productId: i.productId, name: i.name, amount: i.stockOut.amount })),
+    refundTotal,
+    net: order.total - refundTotal,
+  };
+}
+
+export function chunk<T>(list: T[], size: number) {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
+export function adminOrderPath(orderId: string) {
+  return `/admin/orders?open=${encodeURIComponent(orderId)}`;
+}

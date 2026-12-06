@@ -1,0 +1,169 @@
+import { randomUUID } from "node:crypto";
+import { FieldValue } from "firebase-admin/firestore";
+import { adminDb } from "@/lib/firebase/admin";
+import { toLocalIso } from "@/lib/data/convert";
+import { deleteObject, headObject, IMAGE_TYPES, presignGet, presignPut, privateBucket } from "@/lib/r2";
+import { isAdmin, jsonError, readJson, verifyRequest } from "@/lib/server/auth";
+import { HttpError, normalizeOrderId } from "@/lib/server/orders";
+import { PACKING_STATUS, parseActualTotal, planFinish, planStart, planStockOut, shoppingExpense } from "@/lib/shopping";
+import type { Order, Product } from "@/lib/types";
+
+const ID = /^[A-Za-z0-9_-]{1,100}$/;
+const RECEIPT_MAX = 5 * 1024 * 1024;
+const ACTIONS = ["start", "finish", "stock-out", "receipt-upload", "set-actual"] as const;
+type Action = (typeof ACTIONS)[number];
+
+type Body = {
+  action?: unknown;
+  productId?: unknown;
+  orderIds?: unknown;
+  stockAction?: unknown;
+  replacementId?: unknown;
+  restaurantId?: unknown;
+  contentType?: unknown;
+  size?: unknown;
+  amount?: unknown;
+  receiptKey?: unknown;
+};
+
+const receiptPattern = (batchId: string, restaurantId: string) =>
+  new RegExp(`^receipts/${batchId}/${restaurantId}/[a-f0-9-]{36}\\.(jpg|png|webp)$`);
+
+async function authorize(request: Request) {
+  const token = await verifyRequest(request);
+  if (!token) return { error: jsonError(401, "Kamu perlu masuk dulu.") };
+  if (!isAdmin(token)) return { error: jsonError(403, "Khusus owner.") };
+  return { by: token.email ?? token.uid };
+}
+
+function toOrders(docs: FirebaseFirestore.QueryDocumentSnapshot[]) {
+  return docs.map((d) => ({ ...(d.data() as Order), id: d.id }));
+}
+
+export async function GET(request: Request, ctx: RouteContext<"/api/admin/shopping/[batchId]">) {
+  const auth = await authorize(request);
+  if ("error" in auth) return auth.error;
+  const batchId = (await ctx.params).batchId;
+  const restaurantId = new URL(request.url).searchParams.get("restaurant") ?? "";
+  if (!ID.test(batchId) || !ID.test(restaurantId)) return jsonError(400, "Data gak valid.");
+  const snap = await adminDb().collection("shopping").doc(batchId).get();
+  const key = snap.data()?.restaurants?.[restaurantId]?.receipt?.key;
+  if (typeof key !== "string" || !receiptPattern(batchId, restaurantId).test(key)) return jsonError(404, "Struk belum diupload.");
+  return Response.json({ url: await presignGet(privateBucket(), key, 300) });
+}
+
+export async function POST(request: Request, ctx: RouteContext<"/api/admin/shopping/[batchId]">) {
+  const auth = await authorize(request);
+  if ("error" in auth) return auth.error;
+  const { by } = auth;
+  const batchId = (await ctx.params).batchId;
+  if (!ID.test(batchId)) return jsonError(404, "Batch gak ketemu.");
+  const body = (await readJson<Body>(request)) ?? {};
+  const action = ACTIONS.includes(body.action as Action) ? (body.action as Action) : null;
+  if (!action) return jsonError(400, "Aksi gak valid.");
+
+  const db = adminDb();
+  const batchSnap = await db.collection("batches").doc(batchId).get();
+  if (!batchSnap.exists) return jsonError(404, "Batch gak ketemu.");
+  const batch = { id: batchId, number: batchSnap.data()?.number as number | undefined };
+  const shoppingRef = db.collection("shopping").doc(batchId);
+  const ordersQuery = db.collection("orders").where("batchId", "==", batchId);
+  const now = toLocalIso(new Date());
+
+  try {
+    if (action === "start") {
+      const result = await db.runTransaction(async (tx) => {
+        const orders = toOrders((await tx.get(ordersQuery)).docs);
+        const state = await tx.get(shoppingRef);
+        const plan = planStart(orders, batchId);
+        if (plan.start.length > 450) throw new HttpError(400, "Order kebanyakan buat diproses sekaligus.");
+        for (const o of plan.start) tx.update(db.collection("orders").doc(o.id), { status: "shopping", updatedAt: FieldValue.serverTimestamp() });
+        const started = state.data()?.startedAt ? {} : { startedAt: FieldValue.serverTimestamp(), startedBy: by };
+        tx.set(shoppingRef, { batchId, ...started, finishedAt: null, finishedBy: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        return { started: plan.start.length, unpaid: plan.unpaid.length, pendingCancel: plan.pendingCancel.length };
+      });
+      return Response.json(result);
+    }
+
+    if (action === "finish") {
+      const result = await db.runTransaction(async (tx) => {
+        const orders = toOrders((await tx.get(ordersQuery)).docs);
+        const plan = planFinish(orders, batchId);
+        if (plan.finish.length > 450) throw new HttpError(400, "Order kebanyakan buat diproses sekaligus.");
+        for (const o of plan.finish) tx.update(db.collection("orders").doc(o.id), { status: PACKING_STATUS, updatedAt: FieldValue.serverTimestamp() });
+        tx.set(shoppingRef, { batchId, finishedAt: FieldValue.serverTimestamp(), finishedBy: by, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        return { finished: plan.finish.length, status: PACKING_STATUS };
+      });
+      return Response.json(result);
+    }
+
+    if (action === "stock-out") {
+      if (!Array.isArray(body.orderIds) || body.orderIds.length === 0 || body.orderIds.length > 50) return jsonError(400, "Pilih 1 sampai 50 pesanan.");
+      const ids = body.orderIds.map(normalizeOrderId);
+      if (ids.some((id) => !id)) return jsonError(400, "Nomor pesanan gak valid.");
+      let replacement: Product | undefined;
+      if (body.stockAction === "replace") {
+        if (typeof body.replacementId !== "string" || !ID.test(body.replacementId)) return jsonError(400, "Pilih produk pengganti.");
+        const snap = await db.collection("products").doc(body.replacementId).get();
+        replacement = snap.exists ? { ...(snap.data() as Product), id: snap.id } : undefined;
+      }
+      const result = await db.runTransaction(async (tx) => {
+        const refs = (ids as string[]).map((id) => db.collection("orders").doc(id));
+        const snaps = await tx.getAll(...refs);
+        const orders = snaps.filter((s) => s.exists && s.data()?.batchId === batchId).map((s) => ({ ...(s.data() as Order), id: s.id }));
+        const plan = planStockOut(orders, { productId: body.productId, orderIds: ids, action: body.stockAction, replacement }, by, now);
+        if ("error" in plan) throw new HttpError(plan.status, plan.error);
+        for (const u of plan.updates) tx.update(db.collection("orders").doc(u.orderId), { ...u.patch, updatedAt: FieldValue.serverTimestamp() });
+        return { updated: plan.updates.length };
+      });
+      return Response.json(result);
+    }
+
+    const restaurantId = typeof body.restaurantId === "string" && ID.test(body.restaurantId) ? body.restaurantId : null;
+    if (!restaurantId) return jsonError(400, "Resto gak valid.");
+
+    if (action === "receipt-upload") {
+      const ext = typeof body.contentType === "string" ? IMAGE_TYPES[body.contentType] : undefined;
+      if (!ext) return jsonError(400, "Foto struk harus JPG, PNG, atau WEBP.");
+      if (typeof body.size !== "number" || !Number.isInteger(body.size) || body.size <= 0) return jsonError(400, "Ukuran file gak valid.");
+      if (body.size > RECEIPT_MAX) return jsonError(400, "Foto struk maksimal 5 MB.");
+      const key = `receipts/${batchId}/${restaurantId}/${randomUUID()}.${ext}`;
+      const uploadUrl = await presignPut(privateBucket(), key, body.contentType as string, body.size, 300);
+      return Response.json({ uploadUrl, key });
+    }
+
+    const parsed = parseActualTotal(body.amount);
+    if ("error" in parsed) return jsonError(400, parsed.error);
+    const restaurantSnap = await db.collection("restaurants").doc(restaurantId).get();
+    if (!restaurantSnap.exists) return jsonError(404, "Resto gak ketemu.");
+    const restaurant = { id: restaurantId, name: (restaurantSnap.data()?.name as string) || restaurantId };
+
+    let receipt: { key: string; contentType: string; uploadedAt: string } | null | undefined;
+    if (body.receiptKey === null) receipt = null;
+    else if (body.receiptKey !== undefined) {
+      if (typeof body.receiptKey !== "string" || !receiptPattern(batchId, restaurantId).test(body.receiptKey)) return jsonError(400, "Foto struk gak valid. Upload ulang ya.");
+      const head = await headObject(privateBucket(), body.receiptKey);
+      if (!head) return jsonError(400, "Foto struk belum keupload. Coba lagi ya.");
+      receipt = { key: body.receiptKey, contentType: head.ContentType ?? "image/jpeg", uploadedAt: now };
+    }
+
+    const expense = shoppingExpense(batch, restaurant, parsed.amount);
+    const expenseRef = db.collection("expenses").doc(expense.id);
+    const oldKey = await db.runTransaction(async (tx) => {
+      const state = await tx.get(shoppingRef);
+      const existing = await tx.get(expenseRef);
+      const before = state.data()?.restaurants?.[restaurantId]?.receipt?.key as string | undefined;
+      const entry: Record<string, unknown> = { actualTotal: parsed.amount, updatedBy: by, updatedAt: now };
+      if (receipt !== undefined) entry.receipt = receipt;
+      tx.set(shoppingRef, { batchId, restaurants: { [restaurantId]: entry }, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      if (expense.data) tx.set(expenseRef, { ...expense.data, createdAt: existing.data()?.createdAt ?? FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+      else if (existing.exists) tx.delete(expenseRef);
+      return receipt !== undefined && before && before !== receipt?.key ? before : null;
+    });
+    if (oldKey) await deleteObject(privateBucket(), oldKey);
+    return Response.json({ ok: true, expenseId: expense.data ? expense.id : null });
+  } catch (err) {
+    if (err instanceof HttpError) return jsonError(err.status, err.message);
+    return jsonError(500, "Gagal menyimpan. Coba lagi ya.");
+  }
+}

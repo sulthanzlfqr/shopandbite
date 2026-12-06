@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronRight, ExternalLink, ImageIcon, Loader2, MessageCircle, RefreshCw, Search, Store, Truck, X } from "lucide-react";
+import { Check, ChevronRight, ExternalLink, ImageIcon, Loader2, MessageCircle, Printer, RefreshCw, Search, Store, Truck, X } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { FoodImage } from "@/components/food-image";
 import { errorMessage } from "@/lib/api";
@@ -30,6 +31,15 @@ function ProofCheckBadge({ check }: { check?: ProofCheck | null }) {
   if (!check) return null;
   const b = CHECK_BADGE[check.status];
   return <span className={`inline-flex rounded-full border-2 border-ink px-2 py-0.5 text-[11px] font-bold whitespace-nowrap ${b.className}`}>{b.label}</span>;
+}
+
+function PrintedBadge({ order }: { order: Order }) {
+  if (!order.printedAt) return null;
+  return (
+    <span title={`Dicetak ${formatDateTime(order.printedAt)}`} className="inline-flex items-center gap-1 rounded-full border-2 border-ink bg-green/40 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap">
+      <Printer className="size-3" /> Sudah dicetak
+    </span>
+  );
 }
 
 function CancelBadge({ order }: { order: Order }) {
@@ -199,7 +209,7 @@ export function OrdersManager() {
                       </p>
                     </td>
                     <td className="hidden px-4 py-3 text-xs lg:table-cell">#{batches.find((b) => b.id === o.batchId)?.number ?? "-"}</td>
-                    <td className="px-4 py-3"><div className="flex flex-col items-start gap-1"><OrderStatusBadge value={o.status} /><CancelBadge order={o} /></div></td>
+                    <td className="px-4 py-3"><div className="flex flex-col items-start gap-1"><OrderStatusBadge value={o.status} /><CancelBadge order={o} /><PrintedBadge order={o} /></div></td>
                     <td className="px-4 py-3">
                       <div className="flex flex-col items-start gap-1">
                         <PaymentStatusBadge value={o.paymentStatus} />
@@ -228,6 +238,7 @@ export function OrdersManager() {
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     <OrderStatusBadge value={o.status} />
                     <CancelBadge order={o} />
+                    <PrintedBadge order={o} />
                     <PaymentStatusBadge value={o.paymentStatus} />
                     <ProofCheckBadge check={o.proofCheck} />
                     <PaymentMethodBadge value={o.paymentMethod} label={paymentMethodLabel(o.paymentMethod, banks)} />
@@ -279,9 +290,14 @@ function OrderDrawer({
         <div className="flex flex-wrap gap-2">
           <OrderStatusBadge value={order.status} />
           <CancelBadge order={order} />
+          <PrintedBadge order={order} />
           <PaymentStatusBadge value={order.paymentStatus} />
           <PaymentMethodBadge value={order.paymentMethod} label={paymentMethodLabel(order.paymentMethod, banks)} />
         </div>
+
+        <Link href={`/admin/print?order=${encodeURIComponent(order.id)}`} className="btn-ghost btn-sm min-h-11 w-full sm:w-auto">
+          <Printer className="size-4" /> Cetak label
+        </Link>
 
         <CancelSection order={order} />
         <RefundSection order={order} />

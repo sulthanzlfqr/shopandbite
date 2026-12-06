@@ -1,6 +1,6 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import { getAuth, type Auth } from "firebase/auth";
-import { getFirestore, initializeFirestore, type Firestore } from "firebase/firestore";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, type Firestore } from "firebase/firestore";
 
 const config = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -27,7 +27,11 @@ export function firebaseAuth() {
 export function firestore() {
   if (!db) {
     try {
-      db = initializeFirestore(firebaseApp(), { ignoreUndefinedProperties: true });
+      const persistent = typeof window !== "undefined" && window.location.pathname.startsWith("/admin");
+      db = initializeFirestore(
+        firebaseApp(),
+        persistent ? { ignoreUndefinedProperties: true, localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) } : { ignoreUndefinedProperties: true },
+      );
     } catch {
       db = getFirestore(firebaseApp());
     }

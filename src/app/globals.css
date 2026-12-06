@@ -140,4 +140,14 @@ body {
     box-shadow: none !important;
     border-color: #999 !important;
   }
+  .print-sheet {
+    break-after: page;
+    break-inside: avoid;
+    box-shadow: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .print-sheet:last-child {
+    break-after: auto;
+  }
 }

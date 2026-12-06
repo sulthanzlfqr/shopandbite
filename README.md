@@ -82,6 +82,12 @@ Pindah ke paid tier: aktifkan billing di project Google Cloud, buat API key dari
 
 Daftar nama penerima (merchant GoPay/DANA Bisnis, nama rekening) diatur di `/admin/settings` dan disimpan di Firestore `settings/payment.paymentRecipientNames`.
 
+Mode belanja ada di `/admin/shopping/<batchId>` (link dari Batches dan Shopping List). "Mulai belanja" mengubah order lunas di batch jadi `shopping`, "Selesai belanja" mengubah order `shopping` jadi status berikutnya di `ORDER_FLOW` (`ready-to-ship`). Progres belanja disimpan di Firestore `shopping/<batchId>` (`items.<productId>.bought/done`, ditulis per field sehingga beberapa orang bisa belanja bareng, tetap jalan offline lewat cache IndexedDB di halaman admin). Total belanja aktual per resto masuk `expenses/shopping-<batchId>-<restaurantId>` (id tetap, jadi edit gak dobel), foto struk di R2 private `receipts/`.
+
+Label & nota packing dicetak dari `/admin/print?batch=<id>` atau `/admin/print?order=<id>` (format 100×150 mm, A6, A4 isi 4). Setelah klik Cetak, order ditandai `printedAt`.
+
+Semua perubahan dokumen order lewat route handler + Admin SDK; rules Firestore menolak tulis order dari client.
+
 Koleksi Firestore yang dipakai server (gak bisa diakses dari client): `paymentRefs` (klaim nomor referensi), `proofHashes` (klaim hash gambar), `rateLimits`.
 
 ## Migrasi v1.3
