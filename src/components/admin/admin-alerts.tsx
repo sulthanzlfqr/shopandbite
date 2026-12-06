@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { Bell, BellOff } from "lucide-react";
 import { ADMIN_TITLE, adminTitle, alertMessage, diffAlerts, needsActionCount, readSoundPref, snapshotOrders, writeSoundPref, type AlertSnapshot } from "@/lib/admin-alerts";
+import { apiFetch } from "@/lib/api";
+import { dadakanExpired } from "@/lib/dadakan";
 import { useStore } from "@/lib/store";
+import { useNowIso } from "@/lib/use-mounted";
 
 const SOUND_EVENT = "shopandbite-admin-sound";
 
@@ -61,7 +64,18 @@ export function useAdminAlerts(pathname: string) {
   const baseline = useRef<AlertSnapshot | null>(null);
   const soundRef = useRef(soundOn);
   const titled = useRef(false);
-  const count = needsActionCount(orders);
+  const nowIso = useNowIso();
+  const count = needsActionCount(orders, nowIso);
+  const expiredKey = nowIso ? orders.filter((o) => dadakanExpired(o, nowIso)).map((o) => o.id).sort().join(",") : "";
+  const sweptKey = useRef("");
+
+  useEffect(() => {
+    if (!expiredKey || sweptKey.current === expiredKey) return;
+    sweptKey.current = expiredKey;
+    apiFetch("/api/admin/dadakan/expire", "POST").catch(() => {
+      sweptKey.current = "";
+    });
+  }, [expiredKey]);
 
   useEffect(() => {
     soundRef.current = soundOn;

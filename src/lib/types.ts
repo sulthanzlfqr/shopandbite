@@ -192,9 +192,30 @@ export type BankAccount = {
   accountName: string;
 };
 
+export type DadakanSettings = {
+  acceptDadakan: boolean;
+  minLeadHours: number;
+  maxDaysAhead: number;
+  confirmHours: number;
+};
+
 export type PaymentSettings = {
   bankAccounts: BankAccount[];
   qrisImageUrl: string | null;
+  dadakan: DadakanSettings;
+};
+
+export type OrderType = "batch" | "dadakan";
+
+export type ConfirmationStatus = "pending" | "accepted" | "rejected";
+
+export type OrderConfirmation = {
+  status: ConfirmationStatus;
+  expiresAt?: string;
+  decidedAt?: string;
+  note?: string;
+  scheduledDate?: string;
+  expired?: boolean;
 };
 
 export type OrderProof = {
@@ -248,6 +269,9 @@ export type Order = {
   address?: string;
   city?: string;
   batchId: string;
+  orderType?: OrderType;
+  requestedDate?: string;
+  confirmation?: OrderConfirmation | null;
   restaurantIds: string[];
   notes?: string;
   items: OrderItem[];

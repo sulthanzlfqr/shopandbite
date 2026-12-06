@@ -1,4 +1,4 @@
-export const TERMS_VERSION = "2026-12-06";
+export const TERMS_VERSION = "2026-12-06-dadakan";
 
 export const TERMS_TITLE = "Ketentuan Jastip Shop and Bite";
 
@@ -22,8 +22,8 @@ export const TERMS: { title: string; body: string }[] = [
     body: "Bukti bayar wajib di-upload di halaman pesanan. WhatsApp cuma buat konfirmasi pesanan, atau kalau ada kendala waktu upload.",
   },
   {
-    title: "Ikut batch.",
-    body: "Pesanan ngikutin jadwal batch dan deadline-nya. Mau order dadakan di hari yang sama tanpa ikut batch? Bisa, tapi chat dulu ke admin lewat WhatsApp atau DM Instagram buat cek kesediaan.",
+    title: "Batch atau dadakan.",
+    body: "Kamu bisa ikut batch yang lagi buka, atau pilih order dadakan di tanggal yang kamu mau. Order dadakan dicek dulu kesediaannya sama admin, dan kamu baru bayar setelah dikonfirmasi.",
   },
   {
     title: "Stok resto.",

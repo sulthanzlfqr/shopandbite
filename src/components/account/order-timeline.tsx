@@ -1,5 +1,6 @@
 import { Check, RotateCcw, X } from "lucide-react";
 import { cn, formatDate, formatDateTime, formatDay, rupiah } from "@/lib/format";
+import { dadakanStage, isDadakan, scheduledDateOf } from "@/lib/dadakan";
 import type { Batch, Order } from "@/lib/types";
 
 type StepState = "done" | "current" | "todo" | "error";
@@ -15,23 +16,35 @@ const RANK: Record<Order["status"], number> = {
   cancelled: -1,
 };
 
-export function timelineSteps(order: Order, batch?: Batch) {
+export function timelineSteps(order: Order, batch?: Batch, nowIso?: string | null) {
   const paid = order.paymentStatus === "paid";
   const rejected = order.paymentStatus === "rejected";
   const proof = ["proof-submitted", "verification"].includes(order.paymentStatus);
   const r = RANK[order.status];
   const pickup = order.delivery === "pickup";
+  const stage = dadakanStage(order, nowIso);
+  const waiting = stage === "pending" || stage === "expired";
+  const shoppingDate = isDadakan(order) ? scheduledDateOf(order) : batch?.shoppingDate;
 
   const steps: { title: string; note?: string; state: StepState }[] = [
     { title: "Pesanan dibuat", state: "done" },
+    ...(stage
+      ? [
+          {
+            title: "Konfirmasi admin",
+            note: stage === "accepted" ? `Order dadakan diterima · belanja ${formatDay(scheduledDateOf(order))}` : stage === "expired" ? "Batas waktu konfirmasi udah lewat." : "Nunggu konfirmasi admin. Kamu baru bayar setelah dikonfirmasi.",
+            state: (stage === "accepted" ? "done" : stage === "pending" ? "current" : stage === "cancelled" ? "todo" : "error") as StepState,
+          },
+        ]
+      : []),
     {
       title: "Menunggu pembayaran",
       note: rejected ? "Bukti bayar ditolak. Upload ulang bukti bayar di halaman pesanan ya." : proof ? "Bukti udah di-upload, menunggu verifikasi admin." : !paid ? "Bayar, terus upload bukti bayar di halaman pesanan." : undefined,
-      state: rejected ? "error" : paid || r > 0 ? "done" : "current",
+      state: waiting ? "todo" : rejected ? "error" : paid || r > 0 ? "done" : "current",
     },
     { title: "Pembayaran diverifikasi", state: paid ? "done" : proof ? "current" : "todo" },
     { title: "Pesanan diproses", state: paid && r >= 1 ? (r === 1 ? "current" : "done") : "todo" },
-    { title: "Sedang dibelanjakan", note: batch ? `Hari belanja ${formatDay(batch.shoppingDate)}` : undefined, state: r >= 2 ? (r === 2 ? "current" : "done") : "todo" },
+    { title: "Sedang dibelanjakan", note: shoppingDate ? `Hari belanja ${formatDay(shoppingDate)}` : undefined, state: r >= 2 ? (r === 2 ? "current" : "done") : "todo" },
     {
       title: pickup ? "Siap diambil" : "Siap dikirim",
       note: !pickup && order.status === "shipping" ? `Lagi di jalan${order.courierTracking ? ` · resi ${order.courierTracking}` : ""}` : undefined,
@@ -71,7 +84,21 @@ export function CancelRefundStatus({ order }: { order: Order }) {
   );
 }
 
-export function OrderTimeline({ order, batch }: { order: Order; batch?: Batch }) {
+export function OrderTimeline({ order, batch, nowIso }: { order: Order; batch?: Batch; nowIso?: string | null }) {
+  const stage = dadakanStage(order, nowIso);
+  if (order.status === "cancelled" && (stage === "rejected" || stage === "expired")) {
+    return (
+      <div className="flex items-start gap-3 rounded-xl border-2 border-ink bg-ink/5 p-4 text-sm">
+        <span className="grid size-8 shrink-0 place-items-center rounded-full border-2 border-ink bg-pink text-ink">
+          <X className="size-4" />
+        </span>
+        <div>
+          <p className="font-display font-bold">{stage === "expired" ? "Order dadakan kedaluwarsa" : "Order dadakan ditolak admin"}</p>
+          {order.confirmation?.note && <p className="mt-0.5 text-ink/70">{stage === "expired" ? order.confirmation.note : `Alasan: ${order.confirmation.note}`}</p>}
+        </div>
+      </div>
+    );
+  }
   if (order.status === "cancelled") {
     return (
       <div className="flex items-start gap-3 rounded-xl border-2 border-ink bg-ink/5 p-4 text-sm">
@@ -85,7 +112,7 @@ export function OrderTimeline({ order, batch }: { order: Order; batch?: Batch })
       </div>
     );
   }
-  const steps = timelineSteps(order, batch);
+  const steps = timelineSteps(order, batch, nowIso);
   return (
     <ol className="relative">
       {steps.map((s, i) => (

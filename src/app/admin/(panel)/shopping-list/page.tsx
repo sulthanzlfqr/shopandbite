@@ -10,6 +10,7 @@ import { batchLabel, openBatches } from "@/lib/availability";
 import { cn, formatDay, rupiah } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import { activeItems } from "@/lib/order-rules";
+import { dadakanDays, shoppingKeyLabel, shoppingKeyOf, shoppingPath } from "@/lib/dadakan";
 
 type Row = { productId: string; name: string; price: number; qty: number; orders: number };
 
@@ -17,10 +18,13 @@ export default function ShoppingListPage() {
   const { batches, orders, checklist, toggleChecklist, resetChecklist } = useStore();
   const [choice, setChoice] = useState<string | null>(null);
   const batchId = choice ?? openBatches(batches)[0]?.id ?? batches[0]?.id ?? "";
+  const days = dadakanDays(orders);
+  const title = shoppingKeyLabel(batchId, batches);
   const batch = batches.find((b) => b.id === batchId);
+  const shoppingDate = batch?.shoppingDate ?? days.find((d) => d.key === batchId)?.date;
 
-  const paidOrders = orders.filter((o) => o.batchId === batchId && o.paymentStatus === "paid" && o.status !== "cancelled");
-  const pendingCount = orders.filter((o) => o.batchId === batchId && o.status !== "cancelled" && o.paymentStatus !== "paid" && o.paymentStatus !== "refunded").length;
+  const paidOrders = orders.filter((o) => shoppingKeyOf(o) === batchId && o.paymentStatus === "paid" && o.status !== "cancelled");
+  const pendingCount = orders.filter((o) => shoppingKeyOf(o) === batchId && o.status !== "cancelled" && o.paymentStatus !== "paid" && o.paymentStatus !== "refunded").length;
 
   const byStore = new Map<string, Map<string, Row>>();
   const boxOrders = new Map<string, number>();
@@ -56,7 +60,7 @@ export default function ShoppingListPage() {
         actions={
           <>
             {batchId && (
-              <Link href={`/admin/shopping/${encodeURIComponent(batchId)}`} className="btn-primary btn-sm min-h-11">
+              <Link href={shoppingPath(batchId)} className="btn-primary btn-sm min-h-11">
                 <ShoppingBasket className="size-4" /> Mode belanja
               </Link>
             )}
@@ -72,9 +76,16 @@ export default function ShoppingListPage() {
 
       <div className="panel mb-6 grid gap-4 p-4 sm:grid-cols-[1fr_auto] sm:items-end no-print">
         <div>
-          <label htmlFor="sl-batch" className="label">Batch</label>
+          <label htmlFor="sl-batch" className="label">Batch atau tanggal dadakan</label>
           <select id="sl-batch" className="input" value={batchId} onChange={(e) => setChoice(e.target.value)}>
-            {batches.map((b) => <option key={b.id} value={b.id}>{batchLabel(b)} ({b.status})</option>)}
+            <optgroup label="Batch">
+              {batches.map((b) => <option key={b.id} value={b.id}>{batchLabel(b)} ({b.status})</option>)}
+            </optgroup>
+            {days.length > 0 && (
+              <optgroup label="Order dadakan">
+                {days.map((d) => <option key={d.key} value={d.key}>{shoppingKeyLabel(d.key, batches)} ({d.paid} lunas{d.unpaid ? `, ${d.unpaid} belum` : ""})</option>)}
+              </optgroup>
+            )}
           </select>
         </div>
         <p className="text-xs text-ink/60 sm:max-w-64">Hanya dari order dengan payment <strong>Paid</strong>. {pendingCount > 0 && `${pendingCount} order lain belum lunas & tidak dihitung.`} Item yang habis ditandai lewat detail order (ganti varian atau refund), item refund gak masuk daftar.</p>
@@ -82,8 +93,8 @@ export default function ShoppingListPage() {
 
       <div className="mb-6 hidden print:block">
         <Wordmark className="text-2xl" />
-        <p className="mt-2 font-display text-xl font-bold">Shopping list · {batch && batchLabel(batch)}</p>
-        <p className="text-sm">Belanja {batch && formatDay(batch.shoppingDate)} · {paidOrders.length} order paid · {totalQty} item · {rupiah(grandTotal)}</p>
+        <p className="mt-2 font-display text-xl font-bold">Shopping list · {title}</p>
+        <p className="text-sm">Belanja {shoppingDate && formatDay(shoppingDate)} · {paidOrders.length} order paid · {totalQty} item · {rupiah(grandTotal)}</p>
       </div>
 
       {groups.length === 0 ? (

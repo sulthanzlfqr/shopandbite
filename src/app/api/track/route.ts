@@ -31,6 +31,7 @@ export async function POST(request: Request) {
     createdAt: tsToLocal(order.createdAt),
     delivery: order.delivery,
     batchId: order.batchId,
+    ...(order.orderType === "dadakan" ? { orderType: "dadakan", requestedDate: order.requestedDate, confirmation: order.confirmation ? { status: order.confirmation.status, scheduledDate: order.confirmation.scheduledDate, expiresAt: order.confirmation.expiresAt, expired: order.confirmation.expired, note: order.confirmation.note } : null } : {}),
     city: order.delivery === "courier" && order.address ? cityLine(order.address) : undefined,
   });
 }

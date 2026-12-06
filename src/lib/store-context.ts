@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext } from "react";
-import type { Address, BankAccount, Batch, CartItem, Customer, DeliveryMethod, Expense, ImageKind, Order, PaymentMethod, PaymentSettings, Product, Restaurant } from "./types";
+import type { Address, BankAccount, Batch, CartItem, Customer, DeliveryMethod, Expense, ImageKind, Order, PaymentMethod, PaymentSettings, Product, Restaurant, OrderType } from "./types";
 
 export type CartLine = CartItem & { product: Product; batch?: Batch; restaurant?: Restaurant };
 
@@ -10,7 +10,9 @@ export type NewOrderInput = {
   whatsapp: string;
   delivery: DeliveryMethod;
   address?: Address;
+  orderType: OrderType;
   batchId: string;
+  requestedDate?: string;
   notes?: string;
   paymentMethod: PaymentMethod;
   termsAccepted: boolean;
@@ -24,7 +26,9 @@ export type AdminOrderAction =
   | { action: "replace-item"; productId: string; replacementId: string }
   | { action: "refund-item"; productId: string }
   | { action: "mark-item-refunded"; productId: string; note?: string; refundedAt?: string }
-  | { action: "reset-proof-uploads" };
+  | { action: "reset-proof-uploads" }
+  | { action: "accept-dadakan"; scheduledDate?: string }
+  | { action: "reject-dadakan"; note: string };
 
 export type BaseValue = {
   cart: CartItem[];

@@ -4,6 +4,9 @@ import { customerEditGuard } from "@/lib/order-rules";
 import { paymentMethodAllowed, paymentMethodShape } from "@/lib/payment-settings";
 import { jsonError, readJson, verifyRequest } from "@/lib/server/auth";
 import { EDITABLE_PAYMENT, HttpError, loadPaymentSettings, normalizeOrderId } from "@/lib/server/orders";
+import { toLocalIso } from "@/lib/data/convert";
+import { DADAKAN_EXPIRED_MESSAGE, dadakanPaymentBlock } from "@/lib/dadakan";
+import { finalizeExpiredDadakan } from "@/lib/server/dadakan";
 import type { Order } from "@/lib/types";
 
 export async function PATCH(request: Request, ctx: RouteContext<"/api/orders/[id]/payment">) {
@@ -24,13 +27,18 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/orders/[id
       const snap = await tx.get(ref);
       const order = snap.data() as Order | undefined;
       if (!order || order.customerId !== token.uid) throw new HttpError(404, "Pesanan gak ketemu.");
+      const block = dadakanPaymentBlock(order, toLocalIso(new Date()));
+      if (block) throw new HttpError(block.status, block.error);
       const guard = customerEditGuard(order);
       if (guard && "error" in guard) throw new HttpError(guard.status, guard.error);
       if (!EDITABLE_PAYMENT.includes(order.paymentStatus)) throw new HttpError(409, "Pembayaran pesanan ini udah diproses, gak bisa diubah lagi.");
       tx.update(ref, { paymentMethod: method, updatedAt: FieldValue.serverTimestamp() });
     });
   } catch (err) {
-    if (err instanceof HttpError) return jsonError(err.status, err.message);
+    if (err instanceof HttpError) {
+      if (err.message === DADAKAN_EXPIRED_MESSAGE) await finalizeExpiredDadakan(db, id).catch(() => false);
+      return jsonError(err.status, err.message);
+    }
     return jsonError(500, "Gagal memperbarui pembayaran. Coba lagi ya.");
   }
   return Response.json({ ok: true });

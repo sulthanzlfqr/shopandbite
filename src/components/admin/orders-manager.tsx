@@ -3,19 +3,21 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronRight, ExternalLink, ImageIcon, Loader2, MessageCircle, Printer, RefreshCw, Search, Store, Truck, Upload, X } from "lucide-react";
+import { Check, ChevronRight, ExternalLink, ImageIcon, Loader2, MessageCircle, Printer, RefreshCw, Search, Store, Truck, Upload, X, Zap } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { FoodImage } from "@/components/food-image";
 import { errorMessage } from "@/lib/api";
 import { EmptyState, OrderStatusBadge, PaymentMethodBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
-import { cn, formatDate, formatDateTime, ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
+import { cn, formatDate, formatDateTime, formatDay, ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
 import { formatFee } from "@/lib/fees";
 import { toLocalIso } from "@/lib/data/convert";
 import { cancelRefundPlan, hasPendingCancel, itemRefundTotal, LOCKED_MESSAGE, orderLocked, REFUND_NEEDS_CHECK_MESSAGE } from "@/lib/order-rules";
 import { useStore, type AdminOrderAction } from "@/lib/store";
 import { AWAITING_VERIFICATION, MAX_PROOF_UPLOADS } from "@/lib/proof/rules";
 import { adminProofBlock } from "@/lib/proof/admin-upload";
+import { dadakanStage, isDadakan, needsDadakanConfirmation, orderTypeOf, scheduledDateOf } from "@/lib/dadakan";
+import { useNowIso } from "@/lib/use-mounted";
 import type { Order, OrderItem, OrderProof, OrderStatus, PaymentStatus, PaymentType, ProofCheck, ProofCheckStatus } from "@/lib/types";
 
 const CHECK_BADGE: Record<ProofCheckStatus, { label: string; className: string }> = {
@@ -41,6 +43,22 @@ function PrintedBadge({ order }: { order: Order }) {
       <Printer className="size-3" /> Sudah dicetak
     </span>
   );
+}
+
+function TypeBadge({ order }: { order: Order }) {
+  const dadakan = isDadakan(order);
+  return (
+    <span className={cn("inline-flex items-center gap-1 rounded-full border-2 border-ink px-2 py-0.5 text-[11px] font-bold whitespace-nowrap", dadakan ? "bg-yellow" : "bg-paper")}>
+      {dadakan && <Zap className="size-3" />} {dadakan ? "Dadakan" : "Batch"}
+    </span>
+  );
+}
+
+function ConfirmBadge({ order, nowIso }: { order: Order; nowIso: string | null }) {
+  const stage = dadakanStage(order, nowIso);
+  if (stage === "pending") return <span className="inline-flex rounded-full border-2 border-ink bg-red-100 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap">Perlu konfirmasi</span>;
+  if (stage === "expired") return <span className="inline-flex rounded-full border-2 border-ink bg-ink/10 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap">Kedaluwarsa</span>;
+  return null;
 }
 
 function CancelBadge({ order }: { order: Order }) {
@@ -119,6 +137,8 @@ export function OrdersManager() {
   const [payment, setPayment] = useState<PaymentStatus | "all" | "awaiting">("all");
   const [batchId, setBatchId] = useState("all");
   const [method, setMethod] = useState<PaymentType | "all">("all");
+  const [orderType, setOrderType] = useState<"all" | "batch" | "dadakan" | "needs-confirm">("all");
+  const nowIso = useNowIso();
   const [openId, setOpenId] = useState<string | null>(null);
   const [looking, setLooking] = useState(false);
   const paramOpen = params.get("open");
@@ -138,8 +158,9 @@ export function OrdersManager() {
       .filter((o) => payment === "all" || (payment === "awaiting" ? isAwaiting(o) : o.paymentStatus === payment))
       .filter((o) => batchId === "all" || o.batchId === batchId)
       .filter((o) => method === "all" || o.paymentMethod?.type === method)
+      .filter((o) => orderType === "all" || (orderType === "needs-confirm" ? needsDadakanConfirmation(o, nowIso) : orderTypeOf(o) === orderType))
       .filter((o) => !s || `${o.id} ${o.customerName} ${o.whatsapp} ${o.city ?? ""}`.toLowerCase().includes(s));
-  }, [orders, q, status, payment, batchId, method]);
+  }, [orders, q, status, payment, batchId, method, orderType, nowIso]);
 
   const selected = orders.find((o) => o.id === openId) ?? null;
   const missingOpen = openId && !selected ? openId : null;
@@ -173,6 +194,7 @@ export function OrdersManager() {
   };
   const needsAction = orders.filter(isAwaiting).length;
   const cancelRequests = orders.filter(hasPendingCancel).length;
+  const confirmRequests = orders.filter((o) => needsDadakanConfirmation(o, nowIso)).length;
 
   return (
     <>
@@ -189,6 +211,17 @@ export function OrdersManager() {
         </button>
       )}
 
+      {confirmRequests > 0 && (
+        <button
+          type="button"
+          onClick={() => { setOrderType("needs-confirm"); setStatus("all"); setPayment("all"); }}
+          className="mb-5 flex w-full items-center justify-between gap-3 rounded-lg border-2 border-ink bg-yellow px-4 py-3 text-left text-sm font-semibold"
+        >
+          <span className="flex items-center gap-2"><Zap className="size-4" /> {confirmRequests} order dadakan perlu konfirmasi</span>
+          <ChevronRight className="size-4" />
+        </button>
+      )}
+
       {cancelRequests > 0 && (
         <button
           type="button"
@@ -200,7 +233,7 @@ export function OrdersManager() {
         </button>
       )}
 
-      <div className="panel mb-5 grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]">
+      <div className="panel mb-5 grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr_1fr_1fr_1fr]">
         <div className="relative sm:col-span-2 xl:col-span-1">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink/50" />
           <input className="input pl-10" placeholder="Cari order ID, nama, WA, kota" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Cari order" />
@@ -214,6 +247,12 @@ export function OrdersManager() {
           <option value="all">Semua status bayar</option>
           <option value="awaiting">Menunggu verifikasi</option>
           {PAYMENT_STATUSES.map((s) => <option key={s} value={s}>{PAYMENT_STATUS_LABEL[s]}</option>)}
+        </select>
+        <select className="input" value={orderType} onChange={(e) => setOrderType(e.target.value as "all" | "batch" | "dadakan" | "needs-confirm")} aria-label="Filter tipe order">
+          <option value="all">Semua tipe order</option>
+          <option value="batch">Batch</option>
+          <option value="dadakan">Dadakan</option>
+          <option value="needs-confirm">Perlu konfirmasi</option>
         </select>
         <select className="input" value={batchId} onChange={(e) => setBatchId(e.target.value)} aria-label="Filter batch">
           <option value="all">Semua batch</option>
@@ -229,7 +268,7 @@ export function OrdersManager() {
 
       <p className="mb-3 text-sm text-ink/60">{filtered.length} dari {orders.length} order · {orderWindowDays} hari terakhir. Order lebih lama? Ketik Order ID lengkap lalu klik Cari order lama.</p>
 
-      {/^SNB-d{1,6}-[A-Z0-9]{4}$/i.test(q.trim()) && !orders.some((o) => o.id === q.trim().toUpperCase()) && (
+      {/^SNB-\d{1,6}-[A-Z0-9]{4}$/i.test(q.trim()) && !orders.some((o) => o.id === q.trim().toUpperCase()) && (
         <button type="button" onClick={searchOld} disabled={looking} className="btn-ghost mb-4">
           {looking ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} Cari order lama {q.trim().toUpperCase()}
         </button>
@@ -245,7 +284,7 @@ export function OrdersManager() {
                 <tr>
                   <th className="px-4 py-3">Order</th>
                   <th className="px-4 py-3">Customer</th>
-                  <th className="hidden px-4 py-3 lg:table-cell">Batch</th>
+                  <th className="hidden px-4 py-3 lg:table-cell">Jadwal</th>
                   <th className="px-4 py-3">Order status</th>
                   <th className="px-4 py-3">Payment</th>
                   <th className="px-4 py-3 text-right">Total</th>
@@ -265,8 +304,8 @@ export function OrdersManager() {
                         {o.delivery === "courier" ? o.city : "Pickup"}
                       </p>
                     </td>
-                    <td className="hidden px-4 py-3 text-xs lg:table-cell">#{batches.find((b) => b.id === o.batchId)?.number ?? "-"}</td>
-                    <td className="px-4 py-3"><div className="flex flex-col items-start gap-1"><OrderStatusBadge value={o.status} /><CancelBadge order={o} /><RefundBadge order={o} /><PrintedBadge order={o} /></div></td>
+                    <td className="hidden px-4 py-3 text-xs lg:table-cell"><div className="flex flex-col items-start gap-1"><TypeBadge order={o} /><span>{isDadakan(o) ? formatDay(scheduledDateOf(o)) : `#${batches.find((b) => b.id === o.batchId)?.number ?? "-"}`}</span></div></td>
+                    <td className="px-4 py-3"><div className="flex flex-col items-start gap-1"><ConfirmBadge order={o} nowIso={nowIso} /><OrderStatusBadge value={o.status} /><CancelBadge order={o} /><RefundBadge order={o} /><PrintedBadge order={o} /></div></td>
                     <td className="px-4 py-3">
                       <div className="flex flex-col items-start gap-1">
                         <PaymentStatusBadge value={o.paymentStatus} />
@@ -293,6 +332,8 @@ export function OrdersManager() {
                     <p className="font-display font-bold tabular-nums">{rupiah(o.total)}</p>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-1.5">
+                    <TypeBadge order={o} />
+                    <ConfirmBadge order={o} nowIso={nowIso} />
                     <OrderStatusBadge value={o.status} />
                     <CancelBadge order={o} />
                     <RefundBadge order={o} />
@@ -317,7 +358,7 @@ export function OrdersManager() {
           updateOrder(selected.id, patch);
           notify(`${selected.id} diperbarui`);
         }}
-        batchName={selected ? (batches.find((b) => b.id === selected.batchId) ? batchLabel(batches.find((b) => b.id === selected.batchId)!) : "") : ""}
+        batchName={selected ? (isDadakan(selected) ? `Order dadakan · belanja ${formatDay(scheduledDateOf(selected))}` : batches.find((b) => b.id === selected.batchId) ? batchLabel(batches.find((b) => b.id === selected.batchId)!) : "") : ""}
       />
     </>
   );
@@ -346,6 +387,7 @@ function OrderDrawer({
     <Modal open={!!order} onClose={onClose} title={order.id} side>
       <div className="space-y-5">
         <div className="flex flex-wrap gap-2">
+          <TypeBadge order={order} />
           <OrderStatusBadge value={order.status} />
           <CancelBadge order={order} />
           <PrintedBadge order={order} />
@@ -357,6 +399,7 @@ function OrderDrawer({
           <Printer className="size-4" /> Cetak label
         </Link>
 
+        <DadakanSection order={order} />
         <CancelSection order={order} />
         <RefundSection order={order} />
 
@@ -476,6 +519,50 @@ function useAdminAction(orderId: string) {
 }
 
 const today = () => toLocalIso(new Date()).slice(0, 10);
+
+function DadakanSection({ order }: { order: Order }) {
+  const { busy, run } = useAdminAction(order.id);
+  const nowIso = useNowIso();
+  const [date, setDate] = useState(order.requestedDate ?? "");
+  const [reason, setReason] = useState("");
+  const [rejecting, setRejecting] = useState(false);
+  const stage = dadakanStage(order, nowIso);
+  if (!stage) return null;
+  const c = order.confirmation;
+  const label = { pending: "menunggu konfirmasi", expired: "kedaluwarsa", accepted: "diterima", rejected: "ditolak", cancelled: "dibatalkan sebelum dikonfirmasi" }[stage];
+
+  return (
+    <section className={cn("rounded-lg border-2 border-ink p-4", stage === "pending" ? "bg-yellow" : "bg-paper")}>
+      <p className="kicker flex items-center gap-1 text-[10px] text-pink-deep"><Zap className="size-3" /> Order dadakan · {label}</p>
+      <p className="mt-2 text-sm"><strong>Tanggal diminta:</strong> {order.requestedDate ? formatDay(order.requestedDate) : "-"}</p>
+      {c?.scheduledDate && <p className="text-sm"><strong>Dijadwalkan:</strong> {formatDay(c.scheduledDate)}</p>}
+      {c?.expiresAt && stage === "pending" && <p className="text-xs text-ink/70">Konfirmasi sebelum {formatDateTime(c.expiresAt)}</p>}
+      {c?.decidedAt && <p className="mt-1 text-xs text-ink/60">Diputuskan {formatDateTime(c.decidedAt)}{c.note ? ` · ${c.note}` : ""}</p>}
+      {stage === "pending" && (
+        <div className="mt-3 space-y-2">
+          <label className="label" htmlFor="dadakan-date">Tanggal belanja</label>
+          <input id="dadakan-date" type="date" className="input" min={nowIso?.slice(0, 10)} value={date} onChange={(e) => setDate(e.target.value)} />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={!!busy || !date} className="btn-primary btn-sm min-h-10" onClick={() => run("accept", { action: "accept-dadakan", scheduledDate: date }, `${order.id} diterima`)}>
+              {busy === "accept" ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Terima
+            </button>
+            <button type="button" disabled={!!busy} className="btn-ghost btn-sm min-h-10" onClick={() => setRejecting((v) => !v)}>
+              <X className="size-4" /> Tolak
+            </button>
+          </div>
+          {rejecting && (
+            <>
+              <textarea rows={2} maxLength={300} className="input py-2" aria-label="Alasan penolakan" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Alasan penolakan (wajib, dilihat customer)" />
+              <button type="button" disabled={!!busy || reason.trim().length < 3} className="btn-dark btn-sm min-h-10" onClick={async () => { if (await run("reject", { action: "reject-dadakan", note: reason.trim() }, `${order.id} ditolak`)) setRejecting(false); }}>
+                {busy === "reject" && <Loader2 className="size-4 animate-spin" />} Kirim penolakan
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
 
 function CancelSection({ order }: { order: Order }) {
   const { busy, run } = useAdminAction(order.id);

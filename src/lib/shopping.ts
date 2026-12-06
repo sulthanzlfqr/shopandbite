@@ -1,4 +1,5 @@
-import { ORDER_FLOW } from "./format";
+import { dadakanDateFromKey, shoppingKeyOf } from "./dadakan";
+import { formatDay, ORDER_FLOW } from "./format";
 import { activeItems, refundItem, replaceItem } from "./order-rules";
 import type { Order, OrderStatus, Product, Restaurant, ShoppingState } from "./types";
 
@@ -11,22 +12,22 @@ export function nextStatus(status: OrderStatus): OrderStatus | null {
 
 export const PACKING_STATUS = nextStatus("shopping") as OrderStatus;
 
-type PlanOrder = Pick<Order, "id" | "batchId" | "status" | "paymentStatus"> & Partial<Pick<Order, "cancelRequest">>;
+type PlanOrder = Pick<Order, "id" | "batchId" | "status" | "paymentStatus"> & Partial<Pick<Order, "cancelRequest" | "orderType" | "confirmation">>;
 
 export function planStart<T extends PlanOrder>(orders: T[], batchId: string) {
-  const inBatch = orders.filter((o) => o.batchId === batchId && PRE_SHOPPING_STATUSES.includes(o.status));
+  const inBatch = orders.filter((o) => shoppingKeyOf(o) === batchId && PRE_SHOPPING_STATUSES.includes(o.status));
   const pendingCancel = inBatch.filter((o) => o.cancelRequest?.status === "pending");
   const ready = inBatch.filter((o) => o.cancelRequest?.status !== "pending");
   return {
     start: ready.filter((o) => o.paymentStatus === "paid"),
     unpaid: ready.filter((o) => o.paymentStatus !== "paid" && o.paymentStatus !== "refunded"),
     pendingCancel,
-    shopping: orders.filter((o) => o.batchId === batchId && o.status === "shopping").length,
+    shopping: orders.filter((o) => shoppingKeyOf(o) === batchId && o.status === "shopping").length,
   };
 }
 
 export function planFinish<T extends PlanOrder>(orders: T[], batchId: string) {
-  return { finish: orders.filter((o) => o.batchId === batchId && o.status === "shopping"), next: PACKING_STATUS };
+  return { finish: orders.filter((o) => shoppingKeyOf(o) === batchId && o.status === "shopping"), next: PACKING_STATUS };
 }
 
 export type ShoppingOrderRef = { orderId: string; customerName: string; createdAt: string; qty: number };
@@ -59,7 +60,7 @@ export function aggregateShopping(
   const units = new Map((catalog.products ?? []).map((p) => [p.id, p.unit]));
   const groups = new Map<string, ShoppingGroup>();
   for (const order of orders) {
-    if (order.batchId !== batchId || order.status !== "shopping") continue;
+    if (shoppingKeyOf(order) !== batchId || order.status !== "shopping") continue;
     for (const item of activeItems(order)) {
       const r = restaurants.get(item.restaurantId);
       const group = groups.get(item.restaurantId) ?? {
@@ -158,10 +159,11 @@ export function shoppingExpenseId(batchId: string, restaurantId: string) {
 export function shoppingExpense(batch: { id: string; number?: number }, restaurant: { id: string; name: string }, amount: number | null) {
   const id = shoppingExpenseId(batch.id, restaurant.id);
   if (!amount) return { id, data: null };
+  const dadakanDate = dadakanDateFromKey(batch.id);
   return {
     id,
     data: {
-      label: `Belanja ${restaurant.name}${batch.number ? ` · Batch #${batch.number}` : ""}`,
+      label: `Belanja ${restaurant.name}${dadakanDate ? ` · Dadakan ${formatDay(dadakanDate)}` : batch.number ? ` · Batch #${batch.number}` : ""}`,
       amount,
       batchId: batch.id,
       restaurantId: restaurant.id,

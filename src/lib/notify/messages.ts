@@ -1,11 +1,13 @@
+import { formatDateTime, formatDay } from "../format";
 import type { DeliveryMethod, ProofCheckStatus } from "../types";
 
-export const NOTIFY_EVENT_TYPES = ["order", "proof", "cancel", "review", "request"] as const;
+export const NOTIFY_EVENT_TYPES = ["order", "dadakan", "proof", "cancel", "review", "request"] as const;
 
 export type NotifyEventType = (typeof NOTIFY_EVENT_TYPES)[number];
 
 export const NOTIFY_EVENT_LABEL: Record<NotifyEventType, string> = {
   order: "Order baru",
+  dadakan: "Order dadakan",
   proof: "Bukti bayar diupload",
   cancel: "Pengajuan pembatalan",
   review: "Ulasan baru",
@@ -20,6 +22,17 @@ export type OrderNotifyEvent = {
   restaurants: { name: string; qty: number }[];
   delivery: DeliveryMethod;
   batch: string;
+};
+
+export type DadakanNotifyEvent = {
+  type: "dadakan";
+  orderId: string;
+  customerName: string;
+  total: number;
+  requestedDate: string;
+  confirmBy: string;
+  restaurants: { name: string; items: { name: string; qty: number }[] }[];
+  delivery: DeliveryMethod;
 };
 
 export type ProofNotifyEvent = {
@@ -53,7 +66,7 @@ export type RequestNotifyEvent = {
   instagram: string;
 };
 
-export type NotifyEvent = OrderNotifyEvent | ProofNotifyEvent | CancelNotifyEvent | ReviewNotifyEvent | RequestNotifyEvent;
+export type NotifyEvent = OrderNotifyEvent | DadakanNotifyEvent | ProofNotifyEvent | CancelNotifyEvent | ReviewNotifyEvent | RequestNotifyEvent;
 
 export type NotifySettings = { events: Record<NotifyEventType, boolean> };
 
@@ -69,6 +82,8 @@ export function notifyTarget(event: NotifyEvent): NotifyTarget {
   switch (event.type) {
     case "order":
       return { collection: "orders", id: event.orderId, key: "order", ref: event.orderId };
+    case "dadakan":
+      return { collection: "orders", id: event.orderId, key: "dadakan", ref: event.orderId };
     case "proof":
       return { collection: "orders", id: event.orderId, key: "proof", ref: event.proofKey };
     case "cancel":
@@ -151,6 +166,19 @@ export function formatNotifyMessage(event: NotifyEvent, baseUrl?: string) {
         items.length ? `Item:\n${items.join("\n")}` : null,
         `Metode: ${event.delivery === "courier" ? "Diantar" : "Ambil sendiri"}`,
         `Batch: ${e(event.batch)}`,
+        link(baseUrl, orderPath(event.orderId)),
+      );
+    }
+    case "dadakan": {
+      const groups = event.restaurants.map((r) => `<b>${e(r.name)}</b>\n${r.items.map((i) => `• ${i.qty}× ${e(i.name)}`).join("\n")}`);
+      return lines(
+        `⚡ <b>Order dadakan #${e(event.orderId)}</b>`,
+        `Nama: ${e(event.customerName)}`,
+        `Tanggal diminta: <b>${e(formatDay(event.requestedDate))}</b>`,
+        `Total: <b>${rupiah(event.total)}</b>`,
+        groups.length ? `Item:\n${groups.join("\n")}` : null,
+        `Metode: ${event.delivery === "courier" ? "Diantar" : "Ambil sendiri"}`,
+        `Konfirmasi sebelum: <b>${e(formatDateTime(event.confirmBy))}</b>`,
         link(baseUrl, orderPath(event.orderId)),
       );
     }

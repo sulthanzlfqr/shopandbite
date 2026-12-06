@@ -30,17 +30,18 @@ import { productAvailableInBatch } from "@/lib/batch-availability";
 import type { Review, ReviewStats } from "@/lib/types";
 
 const steps = [
-  { icon: Store, title: "Pilih resto", body: "Jelajahi tempat jajan favorit di Bandung yang lagi masuk batch." },
+  { icon: Store, title: "Pilih resto", body: "Jelajahi tempat jajan favorit di Bandung." },
   { icon: ShoppingBag, title: "Pilih menu", body: "Masukin menu ke keranjang. Harga produk dan fee jastip ditulis terpisah." },
-  { icon: ClipboardCheck, title: "Checkout", body: "Baca ketentuan jastip, terus pilih alamat atau ambil sendiri." },
-  { icon: CreditCard, title: "Bayar", body: "Transfer bank atau QRIS. Ongkir gak termasuk ya." },
-  { icon: Upload, title: "Upload bukti", body: "Upload bukti bayar di halaman pesanan, terus konfirmasi ke admin via WhatsApp." },
-  { icon: Truck, title: "Terima pesanan", body: "Kami belanja di hari H, packing rapi, terus kirim ke kamu." },
+  { icon: ClipboardCheck, title: "Checkout", body: "Pilih ikut batch yang lagi buka atau order dadakan di tanggal yang kamu mau. Baca ketentuan, terus pilih alamat atau ambil sendiri." },
+  { icon: CreditCard, title: "Bayar", body: "Transfer bank atau QRIS. Order dadakan baru dibayar setelah dikonfirmasi admin. Ongkir gak termasuk ya." },
+  { icon: Upload, title: "Upload bukti", body: "Upload bukti bayar di halaman pesanan. WhatsApp buat konfirmasi atau kalau ada kendala." },
+  { icon: Truck, title: "Terima pesanan", body: "Kami belanja di hari belanja batch atau tanggal dadakan yang dikonfirmasi, packing rapi, terus kirim ke kamu." },
 ];
 
 export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewStats: ReviewStats }) {
   const router = useRouter();
-  const { restaurants, products, batches } = useStore();
+  const { restaurants, products, batches, paymentSettings } = useStore();
+  const acceptDadakan = paymentSettings.dadakan.acceptDadakan;
   const [q, setQ] = useState("");
   const active = openBatches(batches)[0];
   const upcoming = batches.filter((b) => b.status === "closed").sort((a, b) => a.shoppingDate.localeCompare(b.shoppingDate))[0];
@@ -54,7 +55,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
       .filter((p) => p.restaurantId === r.id && p.isAvailable)
       .sort((a, b) => Number(!!b.popular) - Number(!!a.popular))
       .slice(0, 2)
-      .sort((a, b) => Number(isPurchasable(getAvailability(b, batches, undefined, r))) - Number(isPurchasable(getAvailability(a, batches, undefined, r))))
+      .sort((a, b) => Number(isPurchasable(getAvailability(b, batches, undefined, r, undefined, acceptDadakan))) - Number(isPurchasable(getAvailability(a, batches, undefined, r, undefined, acceptDadakan))))
       .map((p) => ({ p, r })),
   );
   const popular: { p: (typeof products)[number]; r: (typeof restaurants)[number] }[] = [];
@@ -139,7 +140,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
                 </div>
               </Link>
             )}
-            <UrgentOrderNote compact className="mt-4 shadow-hard-sm" />
+            <UrgentOrderNote compact enabled={acceptDadakan} className="mt-4 shadow-hard-sm" />
           </div>
 
           <div className="relative hidden sm:block lg:col-span-5">
@@ -316,10 +317,10 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
                 </div>
               ) : (
                 <div className="rounded-xl border-2 border-dashed border-ink/50 p-7 text-ink/80">
-                  Belum ada batch yang buka. Follow @{CONTACT.instagram} biar gak ketinggalan info batch berikutnya.
+                  Belum ada batch yang buka. {acceptDadakan ? "Kamu tetap bisa pesan lewat order dadakan di checkout." : `Follow @${CONTACT.instagram} biar gak ketinggalan info batch berikutnya.`}
                 </div>
               )}
-              <UrgentOrderNote />
+              <UrgentOrderNote enabled={acceptDadakan} />
               {upcoming && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-dashed border-ink/40 p-5">
                   <div>

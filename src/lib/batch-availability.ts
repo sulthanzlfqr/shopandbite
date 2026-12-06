@@ -1,6 +1,6 @@
 import type { Batch, Product, Restaurant } from "./types";
 
-export type BatchScope = Pick<Batch, "id" | "status" | "deadline"> & { restaurantIds?: string[] };
+export type BatchScope = Pick<Batch, "id" | "status" | "deadline"> & { restaurantIds?: string[]; capacity?: number; orderCount?: number };
 export type ScopeProduct = Pick<Product, "id" | "restaurantId" | "isAvailable" | "stock"> & { excludedBatchIds?: string[] };
 export type ScopeRestaurant = Pick<Restaurant, "id" | "isAvailable">;
 
@@ -23,6 +23,15 @@ export function batchIsOpen(batch: Pick<Batch, "status" | "deadline">, nowIso?: 
   return batch.status === "open" && !batchDeadlinePassed(batch, nowIso);
 }
 
+export function batchFull(batch: Pick<BatchScope, "capacity" | "orderCount">) {
+  const capacity = typeof batch.capacity === "number" && Number.isFinite(batch.capacity) && batch.capacity > 0 ? batch.capacity : null;
+  return capacity !== null && (batch.orderCount ?? 0) >= capacity;
+}
+
+export function batchJoinable(batch: BatchScope, nowIso?: string | null) {
+  return batchIsOpen(batch, nowIso) && !batchFull(batch);
+}
+
 export function batchHasRestaurant(batch: Pick<BatchScope, "restaurantIds">, restaurantId: string) {
   return !Array.isArray(batch.restaurantIds) || batch.restaurantIds.includes(restaurantId);
 }
@@ -32,13 +41,17 @@ export function productListedInBatch(product: Pick<ScopeProduct, "restaurantId" 
   return !(Array.isArray(product.excludedBatchIds) && product.excludedBatchIds.includes(batch.id));
 }
 
+export function productIssue(product: ScopeProduct, restaurant: ScopeRestaurant | undefined | null): "restaurant-unavailable" | "product-unavailable" | null {
+  if (!restaurant || !restaurant.isAvailable) return "restaurant-unavailable";
+  if (!product.isAvailable || product.stock === "sold-out") return "product-unavailable";
+  return null;
+}
+
 export function productBatchIssue(product: ScopeProduct, restaurant: ScopeRestaurant | undefined | null, batch: BatchScope, nowIso?: string | null): BatchIssue | null {
   if (!batchIsOpen(batch, nowIso)) return "batch-closed";
   if (!batchHasRestaurant(batch, product.restaurantId)) return "restaurant-not-in-batch";
   if (Array.isArray(product.excludedBatchIds) && product.excludedBatchIds.includes(batch.id)) return "excluded";
-  if (!restaurant || !restaurant.isAvailable) return "restaurant-unavailable";
-  if (!product.isAvailable || product.stock === "sold-out") return "product-unavailable";
-  return null;
+  return productIssue(product, restaurant);
 }
 
 export function productAvailableInBatch(product: ScopeProduct, restaurant: ScopeRestaurant | undefined | null, batch: BatchScope, nowIso?: string | null) {
@@ -53,6 +66,11 @@ export function countProductsInBatch(products: Pick<ScopeProduct, "restaurantId"
   return products.filter((p) => productListedInBatch(p, batch)).length;
 }
 
+function productIssueMessage(issue: "restaurant-unavailable" | "product-unavailable", product: { name: string }, restaurant: { name: string } | undefined) {
+  if (issue === "restaurant-unavailable") return `${restaurant?.name ?? "Resto"} lagi gak tersedia. Hapus menunya dari keranjang dulu ya.`;
+  return `${product.name} lagi habis. Hapus dari keranjang dulu ya.`;
+}
+
 export function orderBatchError(
   products: (ScopeProduct & { name: string })[],
   restaurants: Map<string, ScopeRestaurant & { name: string }>,
@@ -65,9 +83,61 @@ export function orderBatchError(
     const issue = productBatchIssue(p, restaurant, batch, nowIso);
     if (!issue) continue;
     if (issue === "batch-closed") return closedMessage;
-    if (issue === "restaurant-unavailable") return `${restaurant?.name ?? "Resto"} lagi gak tersedia. Hapus menunya dari keranjang dulu ya.`;
-    if (issue === "product-unavailable") return `${p.name} lagi habis. Hapus dari keranjang dulu ya.`;
+    if (issue === "restaurant-unavailable" || issue === "product-unavailable") return productIssueMessage(issue, p, restaurant);
     return `${p.name} gak tersedia di batch ini.`;
   }
   return null;
+}
+
+export function orderDadakanError(products: (ScopeProduct & { name: string })[], restaurants: Map<string, ScopeRestaurant & { name: string }>) {
+  for (const p of products) {
+    const restaurant = restaurants.get(p.restaurantId);
+    const issue = productIssue(p, restaurant);
+    if (issue) return productIssueMessage(issue, p, restaurant);
+  }
+  return null;
+}
+
+export type ProductOrderOption<B extends BatchScope = BatchScope> =
+  | { kind: "batch"; batch: B }
+  | { kind: "dadakan" }
+  | { kind: "none" }
+  | { kind: "unavailable"; issue: "restaurant-unavailable" | "product-unavailable" };
+
+export function productOrderOption<B extends BatchScope>(
+  product: ScopeProduct,
+  restaurant: ScopeRestaurant | undefined | null,
+  batches: B[],
+  acceptDadakan: boolean,
+  nowIso?: string | null,
+): ProductOrderOption<B> {
+  const issue = productIssue(product, restaurant);
+  if (issue) return { kind: "unavailable", issue };
+  const batch = batches.find((b) => batchJoinable(b, nowIso) && productBatchIssue(product, restaurant, b, nowIso) === null);
+  if (batch) return { kind: "batch", batch };
+  return acceptDadakan ? { kind: "dadakan" } : { kind: "none" };
+}
+
+export function canAddToCart(option: ProductOrderOption<BatchScope>) {
+  return option.kind === "batch" || option.kind === "dadakan";
+}
+
+export type PlanLine = { productId: string; product: ScopeProduct & { name: string }; restaurant?: ScopeRestaurant | null };
+
+export type BatchCheckoutOption<B extends BatchScope, L extends PlanLine> = { batch: B; blocked: { line: L; issue: BatchIssue }[] };
+
+export function checkoutPlan<B extends BatchScope, L extends PlanLine>(lines: L[], batches: B[], acceptDadakan: boolean, nowIso?: string | null) {
+  const unavailable = lines.filter((l) => productIssue(l.product, l.restaurant) !== null);
+  const batchOptions: BatchCheckoutOption<B, L>[] = batches
+    .filter((b) => batchJoinable(b, nowIso))
+    .map((batch) => ({
+      batch,
+      blocked: lines.flatMap((line) => {
+        const issue = productBatchIssue(line.product, line.restaurant, batch, nowIso);
+        return issue ? [{ line, issue }] : [];
+      }),
+    }));
+  const fit = batchOptions.find((o) => o.blocked.length === 0);
+  const defaultType: "batch" | "dadakan" | null = fit ? "batch" : acceptDadakan ? "dadakan" : null;
+  return { unavailable, batchOptions, fitBatch: fit?.batch ?? null, dadakan: acceptDadakan, defaultType };
 }

@@ -5,9 +5,10 @@ import { ArrowUpRight, Clock, MapPin, Minus, Plus } from "lucide-react";
 import { InstagramIcon } from "@/components/brand";
 import { FoodImage } from "@/components/food-image";
 import { AvailabilityBadge } from "@/components/ui";
-import { getAvailability, isPurchasable, nextBatchFor, openBatchesFor } from "@/lib/availability";
+import { getAvailability, isPurchasable, orderOptionLabel } from "@/lib/availability";
+import { canAddToCart, productOrderOption } from "@/lib/batch-availability";
 import { feeLabel } from "@/lib/fees";
-import { cn, formatDay, initials, rupiah } from "@/lib/format";
+import { cn, initials, rupiah } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import type { Product, Restaurant } from "@/lib/types";
 
@@ -54,9 +55,9 @@ export function RestaurantCover({ restaurant, className, priority, bare }: { res
 }
 
 export function RestaurantCard({ restaurant, compact }: { restaurant: Restaurant; compact?: boolean }) {
-  const { products, batches } = useStore();
+  const { products, batches, paymentSettings } = useStore();
   const menu = products.filter((p) => p.restaurantId === restaurant.id);
-  const buyable = menu.filter((p) => isPurchasable(getAvailability(p, batches, undefined, restaurant))).length;
+  const buyable = menu.filter((p) => isPurchasable(getAvailability(p, batches, undefined, restaurant, undefined, paymentSettings.dadakan.acceptDadakan))).length;
   const preview = (menu.filter((p) => p.popular).length ? menu.filter((p) => p.popular) : menu).slice(0, 2);
 
   return (
@@ -111,16 +112,19 @@ export function RestaurantCard({ restaurant, compact }: { restaurant: Restaurant
 }
 
 export function MenuItemCard({ product, restaurant, layout = "row" }: { product: Product; restaurant?: Restaurant; layout?: "row" | "tile" }) {
-  const { batches, addToCart, cart, setQty, removeFromCart } = useStore();
-  const availability = getAvailability(product, batches, undefined, restaurant);
-  const canBuy = isPurchasable(availability);
-  const target = openBatchesFor(product, batches)[0];
-  const upcoming = nextBatchFor(product, batches);
+  const { batches, addToCart, cart, setQty, removeFromCart, paymentSettings } = useStore();
+  const acceptDadakan = paymentSettings.dadakan.acceptDadakan;
+  const availability = getAvailability(product, batches, undefined, restaurant, undefined, acceptDadakan);
+  const option = productOrderOption(product, restaurant ?? { id: product.restaurantId, isAvailable: true }, batches, acceptDadakan);
+  const canBuy = canAddToCart(option);
+  const targetId = option.kind === "batch" ? option.batch.id : "";
+  const optionLabel = orderOptionLabel(option);
+  const hint = canBuy ? <p className="mt-1.5 text-[11px] font-semibold text-pink-deep">{optionLabel}</p> : null;
   const inCart = cart.find((c) => c.productId === product.id);
   const badge = <AvailabilityBadge value={availability} />;
 
   const control =
-    canBuy && target ? (
+    canBuy ? (
       inCart ? (
         <div className="inline-flex items-center overflow-hidden rounded-md border-2 border-ink bg-paper">
           <button type="button" aria-label="Kurangi" onClick={() => (inCart.qty <= 1 ? removeFromCart(product.id) : setQty(product.id, inCart.qty - 1))} className="grid size-10 place-items-center hover:bg-pink-soft">
@@ -132,14 +136,14 @@ export function MenuItemCard({ product, restaurant, layout = "row" }: { product:
           </button>
         </div>
       ) : (
-        <button type="button" onClick={() => addToCart(product.id, target.id)} className="btn-primary min-h-10 px-3 text-xs">
+        <button type="button" onClick={() => addToCart(product.id, targetId)} className="btn-primary min-h-10 px-3 text-xs">
           <Plus className="size-4" strokeWidth={3} /> <span className="sm:hidden">Tambah</span><span className="hidden sm:inline">Tambah ke Keranjang</span>
         </button>
       )
     ) : (
       <span className="inline-flex min-h-10 items-center gap-1.5 rounded-md border-2 border-dashed border-ink/40 px-2.5 text-[11px] font-semibold text-ink/60">
         <Clock className="size-3.5 shrink-0" />
-        {availability === "sold-out" ? "Lagi habis" : upcoming ? `Batch #${upcoming.number} · ${formatDay(upcoming.shoppingDate)}` : "Belum ada jadwal"}
+        {availability === "sold-out" ? "Lagi habis" : optionLabel}
       </span>
     );
 
@@ -157,6 +161,7 @@ export function MenuItemCard({ product, restaurant, layout = "row" }: { product:
             <span className="font-display text-lg font-bold tabular-nums">{rupiah(product.price)}</span>
             <span className="text-xs text-ink/60">{feeLabel(product)}</span>
           </p>
+          {hint}
           <div className="mt-auto pt-3 [&>*]:w-full [&>div]:justify-between">{control}</div>
         </div>
       </article>
@@ -177,12 +182,13 @@ export function MenuItemCard({ product, restaurant, layout = "row" }: { product:
           <span className="font-display text-lg font-bold tabular-nums">{rupiah(product.price)}</span>
           <span className="text-xs text-ink/60">{feeLabel(product)}{product.unit ? ` · ${product.unit}` : ""}</span>
         </p>
+        {hint}
       </div>
       <div className="flex w-28 shrink-0 flex-col items-end gap-2 sm:w-36">
         <FoodImage src={product.image} alt={product.name} label="" tone={restaurant?.tone} className={cn("aspect-square w-full rounded-lg border-2 border-ink", availability === "sold-out" && "grayscale")} />
         <div className="w-full [&>button]:w-full [&>button]:px-1 [&>div]:w-full [&>div]:justify-between [&>span]:w-full [&>span]:justify-center [&>span]:text-center">
-          {canBuy && target && !inCart ? (
-            <button type="button" onClick={() => addToCart(product.id, target.id)} className="btn-primary min-h-10 w-full px-1 text-xs">
+          {canBuy && !inCart ? (
+            <button type="button" onClick={() => addToCart(product.id, targetId)} className="btn-primary min-h-10 w-full px-1 text-xs">
               <Plus className="size-4" strokeWidth={3} /> Tambah
             </button>
           ) : (

@@ -6,6 +6,9 @@ import { normalizeOrderId } from "@/lib/server/orders";
 import { proofStageOpen, UPLOAD_LIMIT_MESSAGE, uploadLimitReached, MAX_PROOF_SIZE } from "@/lib/proof/rules";
 import { fieldOps, proofCheckRef, releaseReferenceTx } from "@/lib/server/proof";
 import { previousReference, uploadPatch } from "@/lib/proof/internal";
+import { toLocalIso } from "@/lib/data/convert";
+import { DADAKAN_EXPIRED_MESSAGE, dadakanPaymentBlock } from "@/lib/dadakan";
+import { finalizeExpiredDadakan } from "@/lib/server/dadakan";
 import type { Order } from "@/lib/types";
 import { PRESIGN_LIMIT_MESSAGE, presignAllowed } from "@/lib/rate/rules";
 
@@ -22,6 +25,8 @@ class HttpError extends Error {
 function checkOrder(order: Order | undefined, uid: string) {
   if (!order || order.customerId !== uid) throw new HttpError(404, "Pesanan gak ketemu.");
   if (order.status === "cancelled") throw new HttpError(409, "Pesanan ini udah dibatalkan.");
+  const block = dadakanPaymentBlock(order, toLocalIso(new Date()));
+  if (block) throw new HttpError(block.status, block.error);
   if (!proofStageOpen(order)) throw new HttpError(409, "Bukti bayar pesanan ini lagi dicek admin, belum bisa diganti.");
   if (uploadLimitReached(order)) throw new HttpError(429, UPLOAD_LIMIT_MESSAGE);
 }
@@ -48,7 +53,10 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]
       tx.update(ref, { proofPresigns: FieldValue.increment(1) });
     });
   } catch (err) {
-    if (err instanceof HttpError) return jsonError(err.status, err.message);
+    if (err instanceof HttpError) {
+      if (err.message === DADAKAN_EXPIRED_MESSAGE) await finalizeExpiredDadakan(db, id).catch(() => false);
+      return jsonError(err.status, err.message);
+    }
     return jsonError(500, "Gagal menyiapkan upload. Coba lagi ya.");
   }
 
@@ -86,7 +94,10 @@ export async function PUT(request: Request, ctx: RouteContext<"/api/orders/[id]/
       tx.update(ref, uploadPatch({ key, contentType, uploadedBy: "customer", countUpload: true }, fieldOps));
     });
   } catch (err) {
-    if (err instanceof HttpError) return jsonError(err.status, err.message);
+    if (err instanceof HttpError) {
+      if (err.message === DADAKAN_EXPIRED_MESSAGE) await finalizeExpiredDadakan(db, id).catch(() => false);
+      return jsonError(err.status, err.message);
+    }
     return jsonError(500, "Gagal menyimpan bukti bayar. Coba lagi ya.");
   }
   return Response.json({ ok: true });

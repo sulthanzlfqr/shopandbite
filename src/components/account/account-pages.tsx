@@ -17,7 +17,9 @@ import { EmptyState, OrderStatusBadge, PaymentMethodBadge, PaymentStatusBadge, S
 import { batchLabel } from "@/lib/availability";
 import { errorMessage } from "@/lib/api";
 import { SHIPPING_NOTE } from "@/lib/config";
-import { adminChatMessage, cancelChatMessage, cn, formatDate, formatDateTime, normalizePhone, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
+import { adminChatMessage, cancelChatMessage, cn, dadakanChatMessage, formatDate, formatDateTime, formatDay, normalizePhone, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
+import { dadakanPaymentOpen, dadakanStage, isDadakan, scheduledDateOf } from "@/lib/dadakan";
+import { useNowIso } from "@/lib/use-mounted";
 import { canEditOrder, canRequestCancel, LOCKED_MESSAGE, orderLocked } from "@/lib/order-rules";
 import { useStore } from "@/lib/store";
 import type { Address, Order } from "@/lib/types";
@@ -402,6 +404,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
   const [reviewOpen, setReviewOpen] = useState(false);
   const found = customer ? orders.find((o) => o.id === id && o.customerId === customer.id) : undefined;
   const review = useOrderReviewed(id, found?.status === "completed");
+  const nowIso = useNowIso();
   if (!hydrated || !ordersReady) return <div className="h-[70vh]" />;
   if (!customer) return <LoginGate next={`/account/orders/${id}`} />;
   const order = found;
@@ -414,7 +417,9 @@ export function AccountOrderDetail({ id }: { id: string }) {
   }
   const batch = batches.find((b) => b.id === order.batchId);
   const groups = Array.from(order.items.reduce((m, i) => m.set(i.restaurantName, [...(m.get(i.restaurantName) ?? []), i]), new Map<string, Order["items"]>()));
-  const unpaid = order.paymentStatus === "unpaid" || order.paymentStatus === "rejected";
+  const stage = dadakanStage(order, nowIso);
+  const payable = dadakanPaymentOpen(order);
+  const unpaid = payable && (order.paymentStatus === "unpaid" || order.paymentStatus === "rejected");
   const editable = canEditOrder(order);
   const cancellable = canRequestCancel(order);
 
@@ -426,7 +431,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
       <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="display text-4xl sm:text-5xl">{order.id}</h1>
-          <p className="mt-1 text-sm text-ink/60">Dibuat {formatDateTime(order.createdAt)} · {batch ? batchLabel(batch) : ""}</p>
+          <p className="mt-1 text-sm text-ink/60">Dibuat {formatDateTime(order.createdAt)} · {isDadakan(order) ? `Order dadakan · belanja ${formatDay(scheduledDateOf(order))}` : batch ? batchLabel(batch) : ""}</p>
         </div>
         <div className="flex flex-wrap gap-1.5">
           <OrderStatusBadge value={order.status} id />
@@ -441,13 +446,41 @@ export function AccountOrderDetail({ id }: { id: string }) {
         </div>
       )}
 
-      {order.status !== "cancelled" && <ProofUpload order={order} className="mt-6" />}
+      {stage === "pending" && (
+        <div className="mt-6 rounded-xl border-2 border-ink bg-yellow p-4">
+          <p className="font-display text-lg font-bold">Nunggu konfirmasi admin</p>
+          <p className="mt-1 text-sm">
+            Admin bakal cek dulu bisa atau gaknya belanja tanggal {formatDay(scheduledDateOf(order))}. Kamu baru bayar setelah dikonfirmasi ya.
+            {order.confirmation?.expiresAt ? ` Batas konfirmasi ${formatDateTime(order.confirmation.expiresAt)}.` : ""}
+          </p>
+          <a href={waLink(dadakanChatMessage(order.id))} target="_blank" rel="noreferrer" className="btn-primary btn-sm mt-3 min-h-11 !bg-green">
+            <MessageCircle className="size-4" /> Chat admin di WhatsApp
+          </a>
+        </div>
+      )}
+      {stage === "accepted" && order.status !== "cancelled" && (
+        <div className="mt-6 rounded-xl border-2 border-ink bg-green/30 p-4 text-sm">
+          <p className="font-display text-lg font-bold">Order dadakan diterima</p>
+          <p className="mt-1">Dijadwalkan belanja {formatDay(scheduledDateOf(order))}. Sekarang kamu udah bisa bayar.</p>
+        </div>
+      )}
+      {(stage === "rejected" || stage === "expired") && (
+        <div className="mt-6 rounded-xl border-2 border-ink bg-pink-soft p-4 text-sm">
+          <p className="font-display text-lg font-bold">{stage === "expired" ? "Order dadakan kedaluwarsa" : "Order dadakan ditolak"}</p>
+          <p className="mt-1">{stage === "expired" ? "Admin belum sempat konfirmasi sampai batas waktunya, jadi order ini dibatalkan." : `Alasan: ${order.confirmation?.note ?? "-"}`}</p>
+          <button type="button" onClick={() => setReorderOpen(true)} className="btn-primary btn-sm mt-3 min-h-11">
+            <RotateCcw className="size-4" /> Pesan lagi
+          </button>
+        </div>
+      )}
+
+      {order.status !== "cancelled" && payable && <ProofUpload order={order} className="mt-6" />}
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <section className="space-y-5 rounded-xl border-2 border-ink bg-paper p-5 sm:p-6">
           <h2 className="font-display text-xl font-bold">Status pesanan</h2>
           <CancelRefundStatus order={order} />
-          <OrderTimeline order={order} batch={batch} />
+          <OrderTimeline order={order} batch={batch} nowIso={nowIso} />
         </section>
 
         <div className="space-y-6">
@@ -512,7 +545,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
                 </button>
               )
             )}
-            {canReorder(order) && (
+            {canReorder(order) && stage !== "rejected" && stage !== "expired" && (
               <button type="button" onClick={() => setReorderOpen(true)} className="btn-ghost w-full">
                 <RotateCcw className="size-4" /> Pesan lagi
               </button>

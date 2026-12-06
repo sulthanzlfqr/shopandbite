@@ -1,4 +1,5 @@
-import type { OrderStatus, PaymentStatus } from "@/lib/types";
+import { dadakanExpired } from "@/lib/dadakan";
+import type { Order, OrderStatus, PaymentStatus } from "@/lib/types";
 
 export const ORDER_RATE = { limit: 5, windowMs: 10 * 60 * 1000 };
 export const MAX_ACTIVE_UNPAID = 3;
@@ -16,12 +17,15 @@ export const PUBLIC_RATE_MESSAGE = "Terlalu banyak percobaan. Tunggu sebentar la
 
 const CLOSED: OrderStatus[] = ["cancelled", "completed"];
 
-export function isActiveUnpaid(order: { status?: unknown; paymentStatus?: unknown }) {
-  return (order.paymentStatus as PaymentStatus) === "unpaid" && !CLOSED.includes(order.status as OrderStatus);
+type UnpaidOrder = { status?: unknown; paymentStatus?: unknown; orderType?: unknown; confirmation?: unknown };
+
+export function isActiveUnpaid(order: UnpaidOrder, nowIso?: string | null) {
+  if ((order.paymentStatus as PaymentStatus) !== "unpaid" || CLOSED.includes(order.status as OrderStatus)) return false;
+  return !dadakanExpired(order as Pick<Order, "status" | "orderType" | "confirmation">, nowIso);
 }
 
-export function activeUnpaidCount(orders: { status?: unknown; paymentStatus?: unknown }[]) {
-  return orders.filter(isActiveUnpaid).length;
+export function activeUnpaidCount(orders: UnpaidOrder[], nowIso?: string | null) {
+  return orders.filter((o) => isActiveUnpaid(o, nowIso)).length;
 }
 
 export function presignAllowed(order: { proofPresigns?: unknown }) {

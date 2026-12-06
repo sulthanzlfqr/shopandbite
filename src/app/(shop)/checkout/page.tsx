@@ -3,13 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AlertCircle, ArrowLeft, Lock, MapPin, Plus, Store, Truck } from "lucide-react";
+import { AlertCircle, ArrowLeft, CalendarDays, Lock, MapPin, Plus, Store, Trash2, Truck, Zap } from "lucide-react";
 import { AddressCard, AddressForm, blankAddress } from "@/components/account/address-form";
 import { PaymentPicker } from "@/components/payment-picker";
 import { VoucherBox, voucherKey, type AppliedVoucher } from "@/components/shop/voucher-box";
 import { TermsModal } from "@/components/terms-modal";
 import { EmptyState, SummaryRow } from "@/components/ui";
-import { batchLabel, openBatches } from "@/lib/availability";
 import { cartIssues } from "@/lib/cart-check";
 import { formatFee } from "@/lib/fees";
 import { SHIPPING_NOTE } from "@/lib/config";
@@ -18,15 +17,16 @@ import { defaultPaymentMethod, paymentMethodAllowed } from "@/lib/payment-settin
 import { errorMessage } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { batchOrderBlock } from "@/lib/catalog-data";
-import { productBatchIssue } from "@/lib/batch-availability";
+import { BATCH_ISSUE_MESSAGE, checkoutPlan } from "@/lib/batch-availability";
+import { DADAKAN_INFO, dadakanDateRange, requestedDateError } from "@/lib/dadakan";
 import { useNowIso } from "@/lib/use-mounted";
-import type { Address, DeliveryMethod, PaymentMethod } from "@/lib/types";
+import type { Address, DeliveryMethod, OrderType, PaymentMethod } from "@/lib/types";
 
 type Errors = Partial<Record<"name" | "whatsapp" | "address" | "batch" | "cart" | "payment", string>>;
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { cartLines, cartTotals, batches, createOrder, hydrated, customer, saveAddress, updateProfile, boxRestaurantIds, paymentSettings } = useStore();
+  const { cartLines, cartTotals, batches, createOrder, hydrated, customer, saveAddress, updateProfile, boxRestaurantIds, paymentSettings, removeFromCart } = useStore();
   const nowIso = useNowIso();
   const [name, setName] = useState<string | null>(null);
   const [whatsapp, setWhatsapp] = useState<string | null>(null);
@@ -34,6 +34,8 @@ export default function CheckoutPage() {
   const [addressId, setAddressId] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [batchChoice, setBatchChoice] = useState<string | null>(null);
+  const [typeChoice, setTypeChoice] = useState<OrderType | null>(null);
+  const [dateChoice, setDateChoice] = useState("");
   const [paymentChoice, setPayment] = useState<PaymentMethod | null>(null);
   const [termsOpen, setTermsOpen] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
@@ -76,11 +78,17 @@ export default function CheckoutPage() {
   const nameValue = name ?? customer.name;
   const waValue = whatsapp ?? (customer.phone ? `0${customer.phone.slice(2)}` : selectedAddress ? `0${selectedAddress.phone.slice(2)}` : "");
 
-  const open = openBatches(batches);
-  const { unavailable, batchIds, mixed, rules } = cartIssues(cartLines, batches, boxRestaurantIds);
-  const batchId = batchChoice ?? batchIds[0] ?? open[0]?.id ?? "";
-  const batch = batches.find((b) => b.id === batchId);
+  const dadakanSettings = paymentSettings.dadakan;
+  const plan = checkoutPlan(cartLines, batches, dadakanSettings.acceptDadakan, nowIso);
+  const { unavailable, rules } = cartIssues(cartLines, batches, boxRestaurantIds, dadakanSettings.acceptDadakan, nowIso);
+  const orderType: OrderType | null = typeChoice === "dadakan" && !plan.dadakan ? plan.defaultType : (typeChoice ?? plan.defaultType);
+  const batchOption = plan.batchOptions.find((o) => o.batch.id === batchChoice) ?? plan.batchOptions.find((o) => o.blocked.length === 0) ?? plan.batchOptions[0];
+  const batch = orderType === "batch" ? batchOption?.batch : undefined;
+  const batchId = batch?.id ?? "";
   const batchBlock = batch && nowIso ? batchOrderBlock(batch, nowIso) : null;
+  const now = nowIso ? new Date(`${nowIso}:00+07:00`) : null;
+  const range = now ? dadakanDateRange(dadakanSettings, now) : null;
+  const requestedDate = range && dateChoice >= range.min && dateChoice <= range.max ? dateChoice : (range?.min ?? "");
   const voucherItems = cartLines.map((l) => ({ productId: l.productId, qty: l.qty }));
   const activeVoucher = voucher && voucher.key === voucherKey(batchId, voucherItems) ? voucher : null;
   const total = cartTotals.total - (activeVoucher?.discount ?? 0);
@@ -95,10 +103,16 @@ export default function CheckoutPage() {
     if (nameValue.trim().length < 2) e.name = "Nama minimal 2 karakter.";
     if (!/^628\d{8,12}$/.test(normalizePhone(waValue))) e.whatsapp = "Masukin nomor WhatsApp aktif, contoh 0812xxxxxxx.";
     if (delivery === "courier" && !selectedAddress) e.address = "Pilih atau tambahin alamat pengiriman dulu ya.";
-    if (!batch || batch.status !== "open") e.batch = "Pilih batch yang lagi buka.";
-    else if (batchBlock) e.batch = batchBlock;
-    else if (cartLines.some((l) => productBatchIssue(l.product, l.restaurant, batch, nowIso) !== null)) e.batch = "Ada menu yang gak tersedia di batch ini.";
-    if (unavailable.length > 0 || mixed) e.cart = "Cek keranjang, ada menu yang gak bisa dipesan.";
+    if (orderType === null) e.batch = "Belum ada batch yang buka buat semua menu ini, dan order dadakan lagi ditutup.";
+    else if (orderType === "batch") {
+      if (!batch || batch.status !== "open") e.batch = "Pilih batch yang lagi buka.";
+      else if (batchBlock) e.batch = batchBlock;
+      else if (batchOption && batchOption.blocked.length > 0) e.batch = "Ada menu yang gak ikut batch ini. Hapus dulu atau pilih order dadakan.";
+    } else if (now) {
+      const dateError = requestedDateError(requestedDate, dadakanSettings, now);
+      if (dateError) e.batch = dateError;
+    }
+    if (unavailable.length > 0) e.cart = "Cek keranjang, ada menu yang gak bisa dipesan.";
     else if (rules.length > 0) e.cart = rules.map((r) => r.message).join(". ") + ".";
     if (!payment) e.payment = "Metode pembayaran belum tersedia. Chat admin dulu ya.";
     setErrors(e);
@@ -116,7 +130,7 @@ export default function CheckoutPage() {
 
   const placeOrder = async () => {
     setTermsOpen(false);
-    if (!validate() || !payment) return;
+    if (!validate() || !payment || !orderType) return;
     setSubmitting(true);
     const phone = normalizePhone(waValue);
     if (!customer.phone) updateProfile({ phone });
@@ -126,13 +140,15 @@ export default function CheckoutPage() {
         whatsapp: phone,
         delivery,
         address: delivery === "courier" ? selectedAddress : undefined,
+        orderType,
         batchId,
+        requestedDate: orderType === "dadakan" ? requestedDate : undefined,
         notes: notes.trim() || undefined,
         paymentMethod: payment,
         termsAccepted: true,
         voucherCode: activeVoucher?.code,
       });
-      router.push(`/payment?order=${id}&new=1`);
+      router.push(orderType === "dadakan" ? `/account/orders/${id}?new=1` : `/payment?order=${id}&new=1`);
     } catch (err) {
       setSubmitting(false);
       if (activeVoucher && /voucher/i.test(errorMessage(err, ""))) setVoucher(null);
@@ -230,15 +246,70 @@ export default function CheckoutPage() {
           </fieldset>
 
           <fieldset className="rounded-xl border-2 border-ink bg-paper p-5 sm:p-6">
-            <legend className="kicker -ml-1 bg-paper px-1 text-pink-deep">03 · Batch & catatan</legend>
-            <label htmlFor="batch" className="label">Batch jastip</label>
-            <select id="batch" className="input" value={batchId} onChange={(e) => setBatchChoice(e.target.value)} aria-invalid={!!errors.batch}>
-              {open.length === 0 && <option value="">Belum ada batch yang buka</option>}
-              {open.map((b) => (
-                <option key={b.id} value={b.id}>{batchLabel(b)}</option>
-              ))}
-            </select>
-            {batch && <p className="mt-2 text-sm text-ink/70">Deadline {formatDateTime(batch.deadline)} · belanja {formatDay(batch.shoppingDate)}</p>}
+            <legend className="kicker -ml-1 bg-paper px-1 text-pink-deep">03 · Jadwal & catatan</legend>
+            <div className="space-y-3" role="radiogroup" aria-label="Jenis pesanan">
+              {plan.batchOptions.map((o) => {
+                const fits = o.blocked.length === 0;
+                const selected = orderType === "batch" && batch?.id === o.batch.id;
+                return (
+                  <div key={o.batch.id} className={cn("rounded-lg border-2 border-ink p-4", selected ? "bg-pink shadow-hard-pink" : "bg-cream")}>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      disabled={!fits}
+                      onClick={() => { setTypeChoice("batch"); setBatchChoice(o.batch.id); }}
+                      className="flex w-full items-start gap-3 text-left disabled:cursor-not-allowed"
+                    >
+                      <CalendarDays className="mt-0.5 size-5 shrink-0 text-pink-deep" />
+                      <span className="min-w-0">
+                        <span className="block font-display font-bold">Ikut {o.batch.name} · belanja {formatDay(o.batch.shoppingDate)}</span>
+                        <span className="block text-xs text-ink/65">Deadline {formatDateTime(o.batch.deadline)}</span>
+                      </span>
+                    </button>
+                    {!fits && (
+                      <div className="mt-3 rounded-md border-2 border-dashed border-ink/50 bg-paper p-3">
+                        <p className="text-xs font-semibold">Menu ini gak ikut batch ini:</p>
+                        <ul className="mt-2 space-y-2">
+                          {o.blocked.map(({ line, issue }) => (
+                            <li key={line.productId} className="flex items-center justify-between gap-3 text-sm">
+                              <span className="min-w-0">
+                                <span className="block truncate font-semibold">{line.product.name}</span>
+                                <span className="text-xs text-ink/60">{BATCH_ISSUE_MESSAGE[issue]}</span>
+                              </span>
+                              <button type="button" onClick={() => removeFromCart(line.productId)} className="btn-ghost btn-sm min-h-10 shrink-0">
+                                <Trash2 className="size-4" /> Hapus item ini
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                        {plan.dadakan && <p className="mt-2 text-xs text-ink/65">Atau pilih order dadakan biar semua menu tetap bisa dipesan.</p>}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              {plan.dadakan ? (
+                <div className={cn("rounded-lg border-2 border-ink p-4", orderType === "dadakan" ? "bg-pink shadow-hard-pink" : "bg-cream")}>
+                  <button type="button" role="radio" aria-checked={orderType === "dadakan"} onClick={() => setTypeChoice("dadakan")} className="flex w-full items-start gap-3 text-left">
+                    <Zap className="mt-0.5 size-5 shrink-0 text-pink-deep" />
+                    <span className="min-w-0">
+                      <span className="block font-display font-bold">Order dadakan</span>
+                      <span className="block text-xs text-ink/65">{DADAKAN_INFO}</span>
+                    </span>
+                  </button>
+                  {orderType === "dadakan" && range && (
+                    <div className="mt-3">
+                      <label htmlFor="requested-date" className="label">Tanggal belanja</label>
+                      <input id="requested-date" type="date" className="input" min={range.min} max={range.max} value={requestedDate} onChange={(e) => setDateChoice(e.target.value)} aria-invalid={!!errors.batch} />
+                      <p className="mt-1.5 text-xs text-ink/60">Bisa dari {formatDay(range.min)} sampai {formatDay(range.max)}.</p>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                plan.batchOptions.length === 0 && <p className="rounded-lg border-2 border-dashed border-ink/50 p-4 text-sm">Belum ada batch yang buka dan order dadakan lagi ditutup. Cek lagi nanti ya.</p>
+              )}
+            </div>
             {fieldError("batch")}
             <label htmlFor="notes" className="label mt-5">Catatan (opsional)</label>
             <textarea id="notes" rows={3} className="input py-3" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Varian rasa, request packing, dll." maxLength={300} />
@@ -290,8 +361,9 @@ export default function CheckoutPage() {
             {delivery === "courier" && <p className="mt-2 text-xs text-ink/60">{SHIPPING_NOTE}</p>}
             {fieldError("cart")}
             {batchBlock && <p className="mt-4 rounded-md border-2 border-ink bg-yellow px-3 py-2 text-sm font-semibold">{batchBlock}</p>}
-            <button type="submit" disabled={!!batchBlock || submitting} className="btn-primary mt-5 min-h-14 w-full text-base disabled:cursor-not-allowed disabled:opacity-60">
-              <Lock className="size-4" /> Buat pesanan
+            {orderType === "dadakan" && <p className="mt-4 rounded-md border-2 border-ink bg-yellow px-3 py-2 text-sm font-semibold">{DADAKAN_INFO}</p>}
+            <button type="submit" disabled={!!batchBlock || !orderType || submitting} className="btn-primary mt-5 min-h-14 w-full text-base disabled:cursor-not-allowed disabled:opacity-60">
+              <Lock className="size-4" /> {orderType === "dadakan" ? "Kirim order dadakan" : "Buat pesanan"}
             </button>
             <p className="mt-3 text-center text-xs text-ink/60">Sebelum pesanan dibuat, kamu perlu baca dan setuju <Link href="/ketentuan" target="_blank" className="underline underline-offset-4">ketentuan jastip</Link>.</p>
           </div>

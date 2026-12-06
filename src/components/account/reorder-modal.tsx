@@ -11,15 +11,16 @@ import type { Order } from "@/lib/types";
 
 export function ReorderModal({ order, onClose }: { order: Order; onClose: () => void }) {
   const router = useRouter();
-  const { products, restaurants, batches, addManyToCart, catalogReady } = useStore();
-  const plan = useMemo(() => planReorder(order, { products, restaurants, batches }), [order, products, restaurants, batches]);
+  const { products, restaurants, batches, addManyToCart, catalogReady, paymentSettings } = useStore();
+  const acceptDadakan = paymentSettings.dadakan.acceptDadakan;
+  const plan = useMemo(() => planReorder(order, { products, restaurants, batches }, { acceptDadakan }), [order, products, restaurants, batches, acceptDadakan]);
   const batch = batches.find((b) => b.id === plan.batchId);
 
   const add = () => {
-    if (!plan.batchId) return;
+    if (!plan.available.length) return;
     addManyToCart(
       plan.available.map((l) => ({ productId: l.productId, qty: l.qty })),
-      plan.batchId,
+      plan.batchId ?? "",
     );
     onClose();
     router.push("/cart");
@@ -45,7 +46,7 @@ export function ReorderModal({ order, onClose }: { order: Order; onClose: () => 
         <div className="space-y-5">
           {plan.available.length > 0 ? (
             <div>
-              <p className="kicker text-pink-deep">Bisa dipesan lagi{batch ? ` · ${batch.name}` : ""}</p>
+              <p className="kicker text-pink-deep">Bisa dipesan lagi{batch ? ` · ${batch.name}` : plan.dadakan ? " · order dadakan" : ""}</p>
               <ul className="mt-2 space-y-2">
                 {plan.available.map((l) => (
                   <li key={l.productId} className="rounded-lg border-2 border-ink bg-paper px-3 py-2 text-sm">

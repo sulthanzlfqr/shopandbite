@@ -5,7 +5,9 @@ import { AlertTriangle, ArrowRight, Info, Trash2 } from "lucide-react";
 import { FoodImage } from "@/components/food-image";
 import { RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { EmptyState, QtyStepper, SummaryRow } from "@/components/ui";
-import { batchLabel } from "@/lib/availability";
+import { orderOptionLabel } from "@/lib/availability";
+import { productOrderOption } from "@/lib/batch-availability";
+import { useNowIso } from "@/lib/use-mounted";
 import { cartIssues } from "@/lib/cart-check";
 import { boxEligible, feeLabel } from "@/lib/fees";
 import { SHIPPING_NOTE } from "@/lib/config";
@@ -13,11 +15,12 @@ import { rupiah } from "@/lib/format";
 import { useStore } from "@/lib/store";
 
 export default function CartPage() {
-  const { cartLines, cartTotals, cartCount, setQty, removeFromCart, batches, hydrated, boxRestaurantIds, setUseBox } = useStore();
-  const { unavailable, mixed, batchIds, rules } = cartIssues(cartLines, batches, boxRestaurantIds);
-  const blocked = unavailable.length > 0 || mixed || rules.length > 0;
+  const { cartLines, cartTotals, cartCount, setQty, removeFromCart, batches, hydrated, boxRestaurantIds, setUseBox, paymentSettings } = useStore();
+  const nowIso = useNowIso();
+  const acceptDadakan = paymentSettings.dadakan.acceptDadakan;
+  const { unavailable, rules } = cartIssues(cartLines, batches, boxRestaurantIds, acceptDadakan, nowIso);
+  const blocked = unavailable.length > 0 || rules.length > 0;
   const grand = cartTotals.total;
-  const batch = batches.find((b) => b.id === batchIds[0]);
 
   const groups = Array.from(
     cartLines.reduce((map, l) => {
@@ -55,16 +58,9 @@ export default function CartPage() {
             <div className="flex gap-3 rounded-lg border-2 border-ink bg-paper p-4 text-sm">
               <Info className="size-5 shrink-0 text-pink-deep" />
               <p>
-                Satu pesanan bisa berisi menu dari beberapa resto, asal masih di batch yang sama
-                {batch && <> (<strong>{batchLabel(batch)}</strong>)</>}. Kami belanja semuanya di satu trip hunting.
+                Satu pesanan bisa berisi menu dari beberapa resto. Di checkout kamu pilih mau ikut batch yang lagi buka atau order dadakan di tanggal yang kamu mau.
               </p>
             </div>
-            {mixed && (
-              <div className="flex gap-3 rounded-lg border-2 border-ink bg-yellow p-4 text-sm">
-                <AlertTriangle className="size-5 shrink-0" />
-                <p>Ada menu dari batch yang beda. Satu pesanan cuma bisa untuk satu batch, hapus salah satunya dulu ya.</p>
-              </div>
-            )}
             {groups.map((g) => (
               <section key={g.id} className="overflow-hidden rounded-xl border-2 border-ink bg-paper">
                 <header className="flex items-center justify-between gap-3 border-b-2 border-ink bg-pink-soft px-4 py-3">
@@ -96,7 +92,7 @@ export default function CartPage() {
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
                               <p className="font-display text-base leading-tight font-bold sm:text-lg">{l.product.name}</p>
-                              {l.batch && <p className="mt-0.5 text-xs text-ink/60">{batchLabel(l.batch)}</p>}
+                              <p className="mt-0.5 text-xs text-ink/60">{orderOptionLabel(productOrderOption(l.product, l.restaurant, batches, acceptDadakan, nowIso))}</p>
                             </div>
                             <button type="button" onClick={() => removeFromCart(l.productId)} aria-label={`Hapus ${l.product.name}`} className="grid size-10 shrink-0 place-items-center rounded-md border-2 border-transparent text-ink/60 transition hover:border-ink hover:bg-cream hover:text-ink">
                               <Trash2 className="size-4" />
@@ -104,7 +100,7 @@ export default function CartPage() {
                           </div>
                           {bad && (
                             <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-red-700">
-                              <AlertTriangle className="size-3.5" /> Udah gak tersedia di batch ini
+                              <AlertTriangle className="size-3.5" /> Udah gak bisa dipesan
                             </p>
                           )}
                           <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-3">

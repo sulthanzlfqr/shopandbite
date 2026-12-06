@@ -83,6 +83,7 @@ export function evaluateVoucher(v: Voucher | null | undefined, order: VoucherOrd
   if (v.quota !== null && v.usedCount >= v.quota) return { error: "Kuota voucher ini udah habis." };
   if (ctx.userUses >= v.perUserLimit) return { error: "Kamu udah mencapai batas pemakaian voucher ini." };
   if (v.firstOrderOnly && ctx.hasPriorOrder) return { error: "Voucher ini khusus pesanan pertama." };
+  if (v.batchIds.length && !order.batchId) return { error: "Voucher ini cuma berlaku buat order batch tertentu." };
   if (v.batchIds.length && !v.batchIds.includes(order.batchId)) return { error: "Voucher ini gak berlaku di batch ini." };
   if (order.subtotal < v.minSubtotal) return { error: `Minimal belanja produk ${rupiah(v.minSubtotal)} buat pakai voucher ini.` };
   const eligible = v.restaurantIds.length ? order.items.filter((i) => v.restaurantIds.includes(i.restaurantId)) : order.items;

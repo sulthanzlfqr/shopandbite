@@ -8,11 +8,13 @@ import { OrderTimeline } from "@/components/account/order-timeline";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/ui";
 import { apiFetch, errorMessage } from "@/lib/api";
 import { batchLabel } from "@/lib/availability";
-import { formatDateTime, paymentMethodLabel, rupiah } from "@/lib/format";
+import { isDadakan, scheduledDateOf } from "@/lib/dadakan";
+import { useNowIso } from "@/lib/use-mounted";
+import { formatDateTime, formatDay, paymentMethodLabel, rupiah } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import type { Order } from "@/lib/types";
 
-type TrackResult = Pick<Order, "id" | "status" | "paymentStatus" | "paymentMethod" | "total" | "createdAt" | "delivery" | "batchId" | "city"> & {
+type TrackResult = Pick<Order, "id" | "status" | "paymentStatus" | "paymentMethod" | "total" | "createdAt" | "delivery" | "batchId" | "city"> & Partial<Pick<Order, "orderType" | "requestedDate" | "confirmation">> & {
   items: { productId: string; restaurantName: string; name: string; qty: number }[];
 };
 
@@ -32,6 +34,7 @@ function toOrder(r: TrackResult): Order {
 export function TrackPage() {
   const params = useSearchParams();
   const { batches, customer } = useStore();
+  const nowIso = useNowIso();
   const [orderId, setOrderId] = useState("");
   const [digits, setDigits] = useState("");
   const [live, setLive] = useState<Order | null>(null);
@@ -111,11 +114,11 @@ export function TrackPage() {
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="font-display text-2xl font-bold">{live.id}</p>
-                <p className="text-sm text-ink/60">{formatDateTime(live.createdAt)} · {batch ? batchLabel(batch) : ""}</p>
+                <p className="text-sm text-ink/60">{formatDateTime(live.createdAt)} · {isDadakan(live) ? `Order dadakan · belanja ${formatDay(scheduledDateOf(live))}` : batch ? batchLabel(batch) : ""}</p>
               </div>
               <OrderStatusBadge value={live.status} id />
             </div>
-            <OrderTimeline order={live} batch={batch} />
+            <OrderTimeline order={live} batch={batch} nowIso={nowIso} />
           </div>
           <div className="space-y-4">
             <div className="rounded-xl border-2 border-ink bg-paper p-5">

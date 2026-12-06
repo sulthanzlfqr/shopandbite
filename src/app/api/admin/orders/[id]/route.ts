@@ -10,9 +10,11 @@ import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/a
 import { HttpError, normalizeOrderId } from "@/lib/server/orders";
 import { voucherWrites } from "@/lib/server/vouchers";
 import { releaseOnStatusChange } from "@/lib/voucher-redeem";
+import { decideDadakanUpdate, expireDadakanUpdate } from "@/lib/dadakan";
+import { confirmationRef } from "@/lib/server/dadakan";
 import type { Order, OrderStatus, PaymentStatus, Product } from "@/lib/types";
 
-const ACTIONS = ["approve-cancel", "reject-cancel", "mark-refunded", "replace-item", "refund-item", "mark-item-refunded", "reset-proof-uploads", "update"] as const;
+const ACTIONS = ["approve-cancel", "reject-cancel", "mark-refunded", "replace-item", "refund-item", "mark-item-refunded", "reset-proof-uploads", "accept-dadakan", "reject-dadakan", "update"] as const;
 type Action = (typeof ACTIONS)[number];
 
 type Body = {
@@ -25,6 +27,7 @@ type Body = {
   paymentStatus?: unknown;
   proofUploaded?: unknown;
   courierTracking?: unknown;
+  scheduledDate?: unknown;
 };
 
 function parseUpdate(body: Body): { patch: Record<string, unknown>; status?: OrderStatus } | { error: string } {
@@ -78,9 +81,23 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
   if (update && "error" in update) return jsonError(400, update.error);
 
   try {
-    await db.runTransaction(async (tx) => {
+    const outcome = await db.runTransaction(async (tx): Promise<"expired" | void> => {
       const order = (await tx.get(ref)).data() as Order | undefined;
       if (!order) throw new HttpError(404, "Pesanan gak ketemu.");
+      if (action === "accept-dadakan" || action === "reject-dadakan") {
+        const writes = voucherWrites(db, tx);
+        const expired = expireDadakanUpdate(order, id, now, writes);
+        if (expired) {
+          tx.update(ref, { ...expired.patch, updatedAt: FieldValue.serverTimestamp() });
+          tx.set(confirmationRef(db, id), { ...expired.internal, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+          return "expired";
+        }
+        const decided = decideDadakanUpdate(order, id, { accept: action === "accept-dadakan", scheduledDate: body.scheduledDate, note: body.note, by, nowIso: now }, writes);
+        if ("error" in decided) throw new HttpError(decided.status, decided.error);
+        tx.update(ref, { ...decided.patch, updatedAt: FieldValue.serverTimestamp() });
+        tx.set(confirmationRef(db, id), { ...decided.internal, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        return;
+      }
       if (update && !("error" in update)) {
         const toggled = update.status !== undefined && (order.status === "cancelled") !== (update.status === "cancelled");
         const statusBatch = toggled && order.batchId ? db.collection("batches").doc(order.batchId) : null;
@@ -127,6 +144,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
       tx.update(ref, { ...result.patch, ...voucherPatch, updatedAt: FieldValue.serverTimestamp() });
       if (result.cancelled && batchRef && batchExists) tx.update(batchRef, { orderCount: FieldValue.increment(-1) });
     });
+    if (outcome === "expired") return jsonError(409, "Batas waktu konfirmasi udah lewat, order ini otomatis dibatalkan.");
   } catch (err) {
     if (err instanceof HttpError) return jsonError(err.status, err.message);
     return jsonError(500, "Gagal menyimpan perubahan. Coba lagi ya.");

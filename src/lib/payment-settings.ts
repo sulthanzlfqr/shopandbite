@@ -1,4 +1,5 @@
 import { DEFAULT_BANK_ACCOUNTS } from "./config";
+import { parseDadakanSettings } from "./dadakan";
 import type { BankAccount, PaymentMethod, PaymentSettings } from "./types";
 
 export const MAX_BANK_ACCOUNTS = 10;
@@ -16,7 +17,7 @@ export function parsePaymentSettings(raw: unknown): PaymentSettings {
     ? data.bankAccounts.map(cleanAccount).filter((a): a is BankAccount => !!a)
     : DEFAULT_BANK_ACCOUNTS;
   const qrisImageUrl = typeof data.qrisImageUrl === "string" && data.qrisImageUrl ? data.qrisImageUrl : null;
-  return { bankAccounts, qrisImageUrl };
+  return { bankAccounts, qrisImageUrl, dadakan: parseDadakanSettings(data) };
 }
 
 const codeOf = (name: string) =>

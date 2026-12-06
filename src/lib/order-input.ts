@@ -2,14 +2,16 @@ import { normalizePhone } from "./format";
 import { normalizeCode } from "./vouchers";
 import { paymentMethodShape } from "./payment-settings";
 import { TERMS_VERSION } from "./terms";
-import type { DeliveryMethod, PaymentMethod } from "./types";
+import type { DeliveryMethod, OrderType, PaymentMethod } from "./types";
 
 export type CreateOrderInput = {
   customerName: string;
   whatsapp: string;
   delivery: DeliveryMethod;
   addressId?: string;
+  orderType: OrderType;
   batchId: string;
+  requestedDate?: string;
   notes?: string;
   paymentMethod: PaymentMethod;
   items: { productId: string; qty: number }[];
@@ -38,7 +40,10 @@ export function parseCreateOrder(raw: unknown): CreateOrderInput | { error: stri
   if (!/^628\d{8,12}$/.test(whatsapp)) return { error: "Nomor WhatsApp belum valid." };
   if (b.delivery !== "courier" && b.delivery !== "pickup") return { error: "Metode pengiriman gak valid." };
   if (b.delivery === "courier" && !isId(b.addressId)) return { error: "Pilih atau tambahin alamat pengiriman dulu ya." };
-  if (!isId(b.batchId)) return { error: "Pilih batch yang lagi buka." };
+  const orderType: OrderType = b.orderType === "dadakan" ? "dadakan" : "batch";
+  if (b.orderType !== undefined && b.orderType !== "batch" && b.orderType !== "dadakan") return { error: "Tipe pesanan gak valid." };
+  if (orderType === "batch" && !isId(b.batchId)) return { error: "Pilih batch yang lagi buka." };
+  if (orderType === "dadakan" && (typeof b.requestedDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(b.requestedDate))) return { error: "Pilih tanggal belanja buat order dadakan." };
   const notes = parseNotes(b.notes);
   if (typeof notes !== "string") return notes;
   const paymentMethod = paymentMethodShape(b.paymentMethod);
@@ -65,7 +70,9 @@ export function parseCreateOrder(raw: unknown): CreateOrderInput | { error: stri
     whatsapp,
     delivery: b.delivery,
     addressId: b.delivery === "courier" ? (b.addressId as string) : undefined,
-    batchId: b.batchId,
+    orderType,
+    batchId: orderType === "batch" ? (b.batchId as string) : "",
+    requestedDate: orderType === "dadakan" ? (b.requestedDate as string) : undefined,
     notes: notes || undefined,
     paymentMethod,
     items,

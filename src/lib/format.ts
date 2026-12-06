@@ -63,6 +63,10 @@ export function orderIdFromLocation(pathname: string, search: URLSearchParams | 
   return null;
 }
 
+export function dadakanChatMessage(orderId: string) {
+  return `Halo admin Shop and Bite, aku baru kirim order dadakan #${orderId}. Mohon dicek bisa atau gaknya ya.`;
+}
+
 export function cancelChatMessage(orderId: string) {
   return `Halo admin Shop and Bite, aku mau ngajuin pembatalan pesanan #${orderId}`;
 }

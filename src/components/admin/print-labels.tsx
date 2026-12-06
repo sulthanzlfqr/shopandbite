@@ -9,9 +9,10 @@ import { ArrowLeft, Loader2, Printer } from "lucide-react";
 import { EmptyState } from "@/components/ui";
 import { errorMessage } from "@/lib/api";
 import { batchLabel } from "@/lib/availability";
+import { dadakanDateFromKey, isDadakan, scheduledDateOf, shoppingKeyLabel } from "@/lib/dadakan";
 import { toLocalIso } from "@/lib/data/convert";
 import { markPrinted } from "@/lib/data/shopping";
-import { cn, formatDateTime, ORDER_STATUS_ID, rupiah } from "@/lib/format";
+import { cn, formatDateTime, ORDER_STATUS_ID, rupiah, shortDate } from "@/lib/format";
 import { adminOrderPath, chunk, FORMAT_STORAGE_KEY, isPrintFormat, labelGroups, notaLines, PRINT_FILTERS, PRINT_FORMATS, printableOrders, type PrintFilter, type PrintFormat } from "@/lib/print";
 import { SHIPPING_NOTE } from "@/lib/config";
 import { useStore } from "@/lib/store";
@@ -113,6 +114,7 @@ export function PrintLabels() {
   const ids = list.map((o) => o.id).join(",");
   const sheets = sheetsFor(list, format, withNota);
   const batch = batches.find((b) => b.id === (batchId ?? list[0]?.batchId));
+  const dadakanTitle = batchId && dadakanDateFromKey(batchId) ? shoppingKeyLabel(batchId, batches) : null;
   const qrReady = list.every((o) => qr[o.id]);
 
   useEffect(() => {
@@ -149,7 +151,7 @@ export function PrintLabels() {
         </Link>
         <p className="kicker text-pink-deep">Print</p>
         <h1 className="display text-3xl sm:text-4xl">Label & nota packing</h1>
-        <p className="mt-1 text-sm text-ink/70">{orderId ? `Order ${orderId}` : batch ? batchLabel(batch) : "Pilih batch dari halaman Batches"}</p>
+        <p className="mt-1 text-sm text-ink/70">{orderId ? `Order ${orderId}` : batch ? batchLabel(batch) : dadakanTitle ?? "Pilih batch dari halaman Batches"}</p>
 
         <div className="panel mt-5 space-y-4 p-4">
           <div>
@@ -208,7 +210,7 @@ function Label({ order, batch, products, qr }: { order: Order; batch?: Batch; pr
     <div className={cn("flex h-full flex-col p-[5mm] leading-tight", dense ? "text-[7.5pt]" : "text-[9pt]")}>
       <div className="flex items-start justify-between gap-[3mm] border-b-2 border-black pb-[2mm]">
         <div className="min-w-0">
-          <p className="text-[7pt] font-bold tracking-wider uppercase">Shop and Bite{batch ? ` · Batch #${batch.number}` : ""}</p>
+          <p className="text-[7pt] font-bold tracking-wider uppercase">Shop and Bite{isDadakan(order) ? ` · Dadakan ${shortDate(scheduledDateOf(order))}` : batch ? ` · Batch #${batch.number}` : ""}</p>
           <p className="font-display text-[20pt] leading-none font-bold break-all">{order.id}</p>
           <p className="mt-[1.5mm] text-[11pt] font-bold">{order.customerName}</p>
           <p className="text-[9pt]">+{order.whatsapp}</p>

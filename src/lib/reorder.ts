@@ -1,4 +1,4 @@
-import { productListedInBatch } from "./batch-availability";
+import { batchJoinable, productListedInBatch } from "./batch-availability";
 import { resolveFee } from "./fees";
 import type { Batch, Order, Product, Restaurant } from "./types";
 
@@ -16,7 +16,7 @@ export type ReorderLine = {
 
 export type ReorderMissing = { name: string; restaurantName: string; reason: string };
 
-export type ReorderPlan = { batchId: string | null; available: ReorderLine[]; unavailable: ReorderMissing[] };
+export type ReorderPlan = { batchId: string | null; dadakan: boolean; available: ReorderLine[]; unavailable: ReorderMissing[] };
 
 type MergedLine = { productId: string; name: string; restaurantName: string; qty: number; price: number; fee: number };
 
@@ -26,10 +26,11 @@ export function canReorder(order: Pick<Order, "status">) {
   return (REORDER_STATUSES as readonly string[]).includes(order.status);
 }
 
-export function planReorder(order: Pick<Order, "items">, catalog: { products: Product[]; restaurants: Restaurant[]; batches: Batch[] }): ReorderPlan {
+export function planReorder(order: Pick<Order, "items">, catalog: { products: Product[]; restaurants: Restaurant[]; batches: Batch[] }, options: { acceptDadakan?: boolean } = {}): ReorderPlan {
+  const acceptDadakan = options.acceptDadakan === true;
   const products = new Map(catalog.products.map((p) => [p.id, p]));
   const restaurants = new Map(catalog.restaurants.map((r) => [r.id, r]));
-  const open = catalog.batches.filter((b) => b.status === "open");
+  const open = catalog.batches.filter((b) => b.status === "open" && batchJoinable(b));
   const merged = new Map<string, MergedLine>();
   for (const item of order.items) {
     const productId = item.stockOut?.action === "replace" ? item.stockOut.from.productId : item.productId;
@@ -56,21 +57,21 @@ export function planReorder(order: Pick<Order, "items">, catalog: { products: Pr
       unavailable.push({ name: product.name, restaurantName: restaurant.name, reason: "Lagi habis" });
       continue;
     }
-    if (!open.some((b) => productListedInBatch(product, b))) {
+    if (!acceptDadakan && !open.some((b) => productListedInBatch(product, b))) {
       unavailable.push({ name: product.name, restaurantName: restaurant.name, reason: "Belum ada batch buka buat menu ini" });
       continue;
     }
     candidates.push({ line, product, restaurant });
   }
 
-  const batch = [...open].sort((a, b) => {
-    const count = (x: Batch) => candidates.filter((c) => productListedInBatch(c.product, x)).length;
-    return count(b) - count(a) || a.shoppingDate.localeCompare(b.shoppingDate);
-  })[0];
+  const count = (x: Batch) => candidates.filter((c) => productListedInBatch(c.product, x)).length;
+  const ranked = [...open].sort((a, b) => count(b) - count(a) || a.shoppingDate.localeCompare(b.shoppingDate))[0];
+  const batch = acceptDadakan && ranked && count(ranked) < candidates.length ? undefined : ranked;
+  const dadakan = acceptDadakan && !batch;
 
   const available: ReorderLine[] = [];
   for (const { line, product, restaurant } of candidates) {
-    if (!batch || !productListedInBatch(product, batch)) {
+    if (!dadakan && (!batch || !productListedInBatch(product, batch))) {
       unavailable.push({ name: product.name, restaurantName: restaurant.name, reason: "Gak ada di batch yang sama dengan menu lainnya" });
       continue;
     }
@@ -87,5 +88,5 @@ export function planReorder(order: Pick<Order, "items">, catalog: { products: Pr
       priceChanged: product.price !== line.price || fee.amount !== line.fee,
     });
   }
-  return { batchId: available.length ? batch.id : null, available, unavailable };
+  return { batchId: available.length && batch ? batch.id : null, dadakan: dadakan && available.length > 0, available, unavailable };
 }

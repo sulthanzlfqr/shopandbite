@@ -7,6 +7,7 @@ import { Modal } from "@/components/modal";
 import { EmptyState } from "@/components/ui";
 import { errorMessage } from "@/lib/api";
 import { batchLabel } from "@/lib/availability";
+import { dadakanDateFromKey, shoppingKeyLabel } from "@/lib/dadakan";
 import { changeBought, finishShopping, receiptUrl, saveActualTotal, setItemDone, startShopping, stockOut, useOnline, useShoppingState, useWakeLock } from "@/lib/data/shopping";
 import { cn, formatDateTime, ORDER_STATUS_ID, rupiah } from "@/lib/format";
 import { aggregateShopping, groupProgress, itemProgress, mapsUrl, PACKING_STATUS, planStart, suggestShortage, unfinishedItems, type ShoppingGroup, type ShoppingItem } from "@/lib/shopping";
@@ -60,7 +61,9 @@ export function ShoppingMode({ batchId }: { batchId: string }) {
     }
   };
 
-  if (!batch) return <EmptyState title="Batch gak ketemu" body="Pilih batch dari halaman Batches." />;
+  const dadakanDate = dadakanDateFromKey(batchId);
+  const title = batch ? batchLabel(batch) : dadakanDate ? shoppingKeyLabel(batchId, batches) : null;
+  if (!title) return <EmptyState title="Batch gak ketemu" body="Pilih batch dari halaman Batches." />;
 
   return (
     <div className="mx-auto max-w-2xl pb-28">
@@ -68,7 +71,7 @@ export function ShoppingMode({ batchId }: { batchId: string }) {
         <ArrowLeft className="size-4" /> Batches
       </Link>
       <p className="kicker text-pink-deep">Mode belanja</p>
-      <h1 className="display text-3xl sm:text-4xl">{batchLabel(batch)}</h1>
+      <h1 className="display text-3xl sm:text-4xl">{title}</h1>
 
       <div className="mt-3 flex flex-wrap gap-2 text-xs font-bold">
         {!online ? (

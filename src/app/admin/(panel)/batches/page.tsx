@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { CalendarDays, Clock, Pencil, Plus, Printer, ShoppingBasket, Trash2, Users } from "lucide-react";
+import { CalendarDays, Clock, Pencil, Plus, Printer, ShoppingBasket, Trash2, Users, Zap } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { BatchStatusBadge, EmptyState } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
-import { cn, formatDateTime, formatDay } from "@/lib/format";
+import { cn, formatDateTime, formatDay, rupiah } from "@/lib/format";
+import { dadakanDays, shoppingPath } from "@/lib/dadakan";
 import { useStore } from "@/lib/store";
 import { batchHasRestaurant, countProductsInBatch } from "@/lib/batch-availability";
 import type { Batch, BatchStatus, Restaurant } from "@/lib/types";
@@ -19,6 +20,7 @@ export default function BatchesPage() {
   const [confirm, setConfirm] = useState<Batch | null>(null);
   const [filter, setFilter] = useState<BatchStatus | "all">("all");
 
+  const days = dadakanDays(orders);
   const sorted = [...batches]
     .filter((b) => filter === "all" || b.status === filter)
     .sort((a, b) => b.number - a.number);
@@ -112,6 +114,33 @@ export default function BatchesPage() {
           })}
         </div>
       )}
+
+      <section className="mt-10">
+        <h2 className="flex items-center gap-2 font-display text-2xl font-bold"><Zap className="size-5 text-pink-deep" /> Order dadakan per tanggal</h2>
+        <p className="mt-1 text-sm text-ink/60">Order dadakan yang udah diterima, dikelompokkan per tanggal belanja.</p>
+        {days.length === 0 ? (
+          <p className="mt-4 rounded-xl border-2 border-dashed border-ink/40 p-5 text-sm text-ink/60">Belum ada order dadakan yang diterima.</p>
+        ) : (
+          <div className="mt-4 grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+            {days.map((d) => (
+              <article key={d.key} className="rounded-xl border-2 border-ink bg-paper p-5">
+                <p className="kicker text-[10px] text-pink-deep">Dadakan</p>
+                <p className="font-display text-2xl font-bold">{formatDay(d.date)}</p>
+                <p className="mt-2 text-sm">{d.orders} order · {d.paid} lunas{d.unpaid ? ` · ${d.unpaid} belum bayar` : ""}</p>
+                <p className="text-xs text-ink/60">Total lunas {rupiah(d.total)}</p>
+                <div className="mt-4 grid grid-cols-2 gap-2">
+                  <Link href={shoppingPath(d.key)} className="btn-primary btn-sm min-h-11">
+                    <ShoppingBasket className="size-4" /> Mode belanja
+                  </Link>
+                  <Link href={`/admin/print?batch=${encodeURIComponent(d.key)}`} className="btn-ghost btn-sm min-h-11">
+                    <Printer className="size-4" /> Cetak label
+                  </Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
 
       {editing && (
         <BatchForm

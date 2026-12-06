@@ -1,5 +1,6 @@
 import { itemRefundTotal } from "./order-rules";
 import { PACKING_STATUS } from "./shopping";
+import { dadakanDateFromKey, shoppingKeyOf } from "./dadakan";
 import type { Order, OrderItem, Product } from "./types";
 
 export type PrintFormat = "thermal" | "a6" | "a4";
@@ -27,13 +28,14 @@ export function isPrintFilter(value: unknown): value is PrintFilter {
   return typeof value === "string" && value in PRINT_FILTERS;
 }
 
-type PrintOrder = Pick<Order, "id" | "batchId" | "status" | "createdAt"> & Partial<Pick<Order, "printedAt">>;
+type PrintOrder = Pick<Order, "id" | "batchId" | "status" | "createdAt"> & Partial<Pick<Order, "printedAt" | "orderType" | "confirmation" | "paymentStatus">>;
 
 export function printableOrders<T extends PrintOrder>(orders: T[], query: { batchId?: string | null; orderId?: string | null; filter: PrintFilter }) {
   if (query.orderId) return orders.filter((o) => o.id === query.orderId);
   if (!query.batchId) return [];
+  const dadakan = dadakanDateFromKey(query.batchId) !== null;
   return orders
-    .filter((o) => o.batchId === query.batchId && o.status !== "cancelled")
+    .filter((o) => shoppingKeyOf(o) === query.batchId && o.status !== "cancelled" && (!dadakan || o.paymentStatus === "paid"))
     .filter((o) => (query.filter === "packing" ? o.status === PACKING_STATUS : query.filter === "unprinted" ? !o.printedAt : true))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 }

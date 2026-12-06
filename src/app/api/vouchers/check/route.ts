@@ -6,6 +6,8 @@ import { jsonError, readJson, verifyRequest } from "@/lib/server/auth";
 import { takeVoucherAttempt, voucherReads } from "@/lib/server/vouchers";
 import { prepareRedemption } from "@/lib/voucher-redeem";
 import { describeVoucher, normalizeCode } from "@/lib/vouchers";
+import { finalizeExpiredAmong } from "@/lib/server/dadakan";
+import { ACTIVE_ORDER_SCAN } from "@/lib/rate/rules";
 import type { Product, Restaurant } from "@/lib/types";
 
 type Body = { code?: unknown; batchId?: unknown; items?: unknown };
@@ -16,7 +18,8 @@ export async function POST(request: Request) {
   const body = (await readJson<Body>(request)) ?? {};
   const code = normalizeCode(body.code);
   if (!code) return jsonError(400, "Kode voucher gak ditemukan atau udah gak aktif.");
-  if (!isId(body.batchId)) return jsonError(400, "Pilih batch dulu ya.");
+  const batchId = body.batchId === "" || body.batchId === undefined || body.batchId === null ? "" : body.batchId;
+  if (batchId !== "" && !isId(batchId)) return jsonError(400, "Pilih batch dulu ya.");
   if (!Array.isArray(body.items) || !body.items.length || body.items.length > 100) return jsonError(400, "Keranjangmu kosong.");
   const lines: { productId: string; qty: number }[] = [];
   for (const it of body.items) {
@@ -47,7 +50,9 @@ export async function POST(request: Request) {
     items.push({ restaurantId: p.restaurantId, jastipFee: resolveFee(p, r).amount, qty: line.qty });
   }
 
-  const result = await prepareRedemption(voucherReads(db), code, token.uid, { subtotal, batchId: body.batchId, items }, toLocalIso(new Date()));
+  const prior = await db.collection("orders").where("customerId", "==", token.uid).orderBy("createdAt", "desc").limit(ACTIVE_ORDER_SCAN).get();
+  await finalizeExpiredAmong(db, prior.docs.map((d) => ({ id: d.id, data: d.data() })));
+  const result = await prepareRedemption(voucherReads(db), code, token.uid, { subtotal, batchId, items }, toLocalIso(new Date()));
   if ("error" in result) return jsonError(409, result.error);
   return Response.json({ code: result.code, discount: result.discount, label: describeVoucher(result.snapshot) });
 }

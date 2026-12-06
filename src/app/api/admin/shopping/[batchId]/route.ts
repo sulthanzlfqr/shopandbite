@@ -6,6 +6,7 @@ import { deleteObject, headObject, IMAGE_TYPES, presignGet, presignPut, privateB
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { HttpError, normalizeOrderId } from "@/lib/server/orders";
 import { PACKING_STATUS, parseActualTotal, planFinish, planStart, planStockOut, shoppingExpense } from "@/lib/shopping";
+import { dadakanDateFromKey, DADAKAN_KEY_PREFIX, shoppingKeyOf } from "@/lib/dadakan";
 import type { Order, Product } from "@/lib/types";
 
 const ID = /^[A-Za-z0-9_-]{1,100}$/;
@@ -63,11 +64,18 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/shopp
   if (!action) return jsonError(400, "Aksi gak valid.");
 
   const db = adminDb();
-  const batchSnap = await db.collection("batches").doc(batchId).get();
-  if (!batchSnap.exists) return jsonError(404, "Batch gak ketemu.");
-  const batch = { id: batchId, number: batchSnap.data()?.number as number | undefined };
+  const dadakanDate = dadakanDateFromKey(batchId);
+  if (batchId.startsWith(DADAKAN_KEY_PREFIX) && !dadakanDate) return jsonError(404, "Tanggal dadakan gak valid.");
+  let batch: { id: string; number?: number } = { id: batchId };
+  if (!dadakanDate) {
+    const batchSnap = await db.collection("batches").doc(batchId).get();
+    if (!batchSnap.exists) return jsonError(404, "Batch gak ketemu.");
+    batch = { id: batchId, number: batchSnap.data()?.number as number | undefined };
+  }
   const shoppingRef = db.collection("shopping").doc(batchId);
-  const ordersQuery = db.collection("orders").where("batchId", "==", batchId);
+  const ordersQuery = dadakanDate
+    ? db.collection("orders").where("orderType", "==", "dadakan").where("confirmation.scheduledDate", "==", dadakanDate)
+    : db.collection("orders").where("batchId", "==", batchId);
   const now = toLocalIso(new Date());
 
   try {
@@ -110,7 +118,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/shopp
       const result = await db.runTransaction(async (tx) => {
         const refs = (ids as string[]).map((id) => db.collection("orders").doc(id));
         const snaps = await tx.getAll(...refs);
-        const orders = snaps.filter((s) => s.exists && s.data()?.batchId === batchId).map((s) => ({ ...(s.data() as Order), id: s.id }));
+        const orders = snaps.filter((s) => s.exists && shoppingKeyOf(s.data() as Order) === batchId).map((s) => ({ ...(s.data() as Order), id: s.id }));
         const plan = planStockOut(orders, { productId: body.productId, orderIds: ids, action: body.stockAction, replacement }, by, now);
         if ("error" in plan) throw new HttpError(plan.status, plan.error);
         for (const u of plan.updates) tx.update(db.collection("orders").doc(u.orderId), { ...u.patch, updatedAt: FieldValue.serverTimestamp() });

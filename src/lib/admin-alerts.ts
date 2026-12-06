@@ -1,8 +1,9 @@
+import { needsDadakanConfirmation } from "./dadakan";
 import { hasPendingCancel } from "./order-rules";
 import { AWAITING_VERIFICATION } from "./proof/rules";
 import type { Order } from "./types";
 
-type AlertOrder = Pick<Order, "id" | "status" | "paymentStatus"> & Partial<Pick<Order, "cancelRequest" | "proof">>;
+type AlertOrder = Pick<Order, "id" | "status" | "paymentStatus"> & Partial<Pick<Order, "cancelRequest" | "proof" | "orderType" | "confirmation">>;
 
 export const ADMIN_TITLE = "Admin · Shop and Bite";
 export const SOUND_KEY = "shopandbite-admin-sound-v1";
@@ -11,12 +12,12 @@ export function awaitingProof(order: AlertOrder) {
   return order.status !== "cancelled" && AWAITING_VERIFICATION.includes(order.paymentStatus);
 }
 
-export function needsAction(order: AlertOrder) {
-  return awaitingProof(order) || hasPendingCancel(order);
+export function needsAction(order: AlertOrder, nowIso?: string | null) {
+  return awaitingProof(order) || hasPendingCancel(order) || needsDadakanConfirmation(order, nowIso);
 }
 
-export function needsActionCount(orders: AlertOrder[]) {
-  return orders.filter(needsAction).length;
+export function needsActionCount(orders: AlertOrder[], nowIso?: string | null) {
+  return orders.filter((o) => needsAction(o, nowIso)).length;
 }
 
 export function adminTitle(count: number) {

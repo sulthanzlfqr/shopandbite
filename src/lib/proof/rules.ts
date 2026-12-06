@@ -1,3 +1,4 @@
+import { dadakanPaymentOpen } from "../dadakan";
 import type { Order, PaymentStatus } from "../types";
 
 export const MAX_PROOF_UPLOADS = 3;
@@ -7,7 +8,7 @@ export const UPLOAD_LIMIT_MESSAGE = "Kamu udah upload bukti 3 kali. Gagal upload
 
 export const AWAITING_VERIFICATION: PaymentStatus[] = ["proof-submitted", "verification"];
 
-type ProofOrder = Pick<Order, "status" | "paymentStatus"> & Partial<Pick<Order, "proof" | "proofCheck" | "proofUploads" | "proofState">>;
+type ProofOrder = Pick<Order, "status" | "paymentStatus"> & Partial<Pick<Order, "proof" | "proofCheck" | "proofUploads" | "proofState" | "orderType" | "confirmation">>;
 
 export function uploadsUsed(order: ProofOrder) {
   return order.proofUploads ?? 0;
@@ -24,6 +25,7 @@ export function proofNeedsReupload(order: ProofOrder) {
 
 export function proofStageOpen(order: ProofOrder) {
   if (order.status === "cancelled") return false;
+  if (!dadakanPaymentOpen(order)) return false;
   if (order.paymentStatus === "unpaid" || order.paymentStatus === "rejected") return true;
   if (order.paymentStatus === "proof-submitted" && !order.proof) return true;
   return AWAITING_VERIFICATION.includes(order.paymentStatus) && proofNeedsReupload(order);

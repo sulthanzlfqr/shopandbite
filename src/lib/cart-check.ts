@@ -1,4 +1,4 @@
-import { getAvailability, isPurchasable } from "./availability";
+import { canAddToCart, productOrderOption } from "./batch-availability";
 import { boxEligible } from "./fees";
 import type { CartLine } from "./store";
 import type { Batch, Restaurant } from "./types";
@@ -81,9 +81,8 @@ export function cartTotals(lines: Pick<CartLine, "qty" | "product">[]) {
   return sumTotals(lines.map((l) => ({ price: l.product.price, jastipFee: l.product.jastipFee, qty: l.qty })));
 }
 
-export function cartIssues(lines: CartLine[], batches: Batch[], boxRestaurantIds: string[] = []) {
-  const unavailable = lines.filter((l) => !isPurchasable(getAvailability(l.product, batches, l.batchId, l.restaurant)));
-  const batchIds = Array.from(new Set(lines.map((l) => l.batchId)));
+export function cartIssues(lines: CartLine[], batches: Batch[], boxRestaurantIds: string[] = [], acceptDadakan = false, nowIso?: string | null) {
+  const unavailable = lines.filter((l) => !canAddToCart(productOrderOption(l.product, l.restaurant, batches, acceptDadakan, nowIso)));
   const rules = cartRuleIssues(lines, boxRestaurantIds);
-  return { unavailable, batchIds, mixed: batchIds.length > 1, rules };
+  return { unavailable, rules };
 }
