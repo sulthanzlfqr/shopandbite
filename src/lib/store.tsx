@@ -164,6 +164,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await apiFetch(`${path}/check`, "POST", {}).catch(() => null);
   }, []);
 
+  const uploadChargeProof = useCallback(async (id: string, chargeId: string, file: File) => {
+    if (!IMAGE_TYPES.includes(file.type)) throw new Error("Format file harus JPG, PNG, atau WEBP.");
+    if (file.size > 5 * 1024 * 1024) throw new Error("Ukuran file maksimal 5 MB.");
+    const path = `/api/orders/${encodeURIComponent(id)}/charges/${encodeURIComponent(chargeId)}`;
+    const { uploadUrl, key } = await apiFetch<{ uploadUrl: string; key: string }>(`${path}/proof`, "POST", { contentType: file.type, size: file.size });
+    await uploadToSignedUrl(uploadUrl, file);
+    await apiFetch(`${path}/proof`, "PUT", { key });
+    await apiFetch(`${path}/check`, "POST", {}).catch(() => null);
+  }, []);
+
   const logout = useCallback(async () => {
     await session.signOut();
   }, [session]);
@@ -182,6 +192,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     requestCancel,
     editOrder,
     uploadProof,
+    uploadChargeProof,
     refreshClaims: session.refreshClaims,
     signOut: session.signOut,
     logout,
@@ -231,6 +242,10 @@ const ADMIN_DEFAULTS: AdminValue = {
   focusProofCheck: () => undefined,
   adminUploadProof: () => Promise.resolve(null),
   updateOrder: noop,
+  getChargeProofUrl: rejectAdmin,
+  recheckCharge: rejectAdmin,
+  reviewCharge: rejectAdmin,
+  adminUploadChargeProof: () => Promise.resolve(null),
   adminOrderAction: rejectAdmin,
   saveBankAccounts: rejectAdmin,
   uploadQris: rejectAdmin,

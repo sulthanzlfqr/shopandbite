@@ -13,6 +13,7 @@ import { dadakanDateFromKey, isDadakan, scheduledDateOf, shoppingKeyLabel } from
 import { toLocalIso } from "@/lib/data/convert";
 import { markPrinted } from "@/lib/data/shopping";
 import { cn, formatDateTime, ORDER_STATUS_ID, rupiah, shortDate } from "@/lib/format";
+import { CHARGE_STATUS_LABEL, chargeTotals, outstandingCharges } from "@/lib/price-adjust";
 import { adminOrderPath, chunk, FORMAT_STORAGE_KEY, isPrintFormat, labelGroups, notaLines, PRINT_FILTERS, PRINT_FORMATS, printableOrders, type PrintFilter, type PrintFormat } from "@/lib/print";
 import { SHIPPING_NOTE } from "@/lib/config";
 import { useStore } from "@/lib/store";
@@ -255,6 +256,7 @@ function Label({ order, batch, products, qr }: { order: Order; batch?: Batch; pr
         <span className="flex items-center gap-[2mm] font-bold">
           <span className="inline-block size-[4.5mm] border-2 border-black" /> Sudah dicek
         </span>
+        {outstandingCharges(order).length > 0 && <span className="border-2 border-black px-[1mm] font-bold">KURANG BAYAR {rupiah(chargeTotals(order).outstanding)}</span>}
         <span className="opacity-70">{ORDER_STATUS_ID[order.status]}</span>
       </div>
     </div>
@@ -299,11 +301,16 @@ function Nota({ order }: { order: Order }) {
         <Row label="Fee jastip" value={rupiah(n.jastip)} />
         {n.voucher && <Row label={`Voucher ${n.voucher.code}`} value={`-${rupiah(n.voucher.discount)}`} />}
         {n.legacyDelivery > 0 && <Row label="Ongkir (order lama)" value={rupiah(n.legacyDelivery)} />}
-        <Row label="Total dibayar" value={rupiah(n.total)} strong />
+        <Row label={n.charges.length || n.priceDiff ? "Total awal dibayar" : "Total dibayar"} value={rupiah(n.total)} strong />
+        {n.priceDiff !== 0 && <Row label="Selisih ganti varian" value={`${n.priceDiff > 0 ? "+" : "-"}${rupiah(Math.abs(n.priceDiff))}`} />}
+        {n.charges.map((c) => (
+          <Row key={c.id} label={`Tagihan tambahan (${CHARGE_STATUS_LABEL[c.status].toLowerCase()})`} value={c.status === "waived" ? `(${rupiah(c.amount)})` : `+${rupiah(c.amount)}`} />
+        ))}
         {n.refunds.map((r) => (
           <Row key={r.productId} label={`Refund ${r.name}`} value={`-${rupiah(r.amount)}`} />
         ))}
-        {n.refundTotal > 0 && <Row label="Total setelah refund" value={rupiah(n.net)} strong />}
+        {(n.refundTotal > 0 || n.extraPaid > 0) && <Row label="Total akhir" value={rupiah(n.net)} strong />}
+        {n.extraOutstanding > 0 && <Row label="Kurang bayar" value={rupiah(n.extraOutstanding)} strong />}
         <p className="pt-[1.5mm] text-[7.5pt] font-bold">{SHIPPING_NOTE}</p>
         <p className="text-[6.5pt] opacity-60">Dicetak {formatDateTime(toLocalIso(new Date()))} WIB</p>
       </div>

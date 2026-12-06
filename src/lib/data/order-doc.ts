@@ -83,5 +83,6 @@ export function orderFromDoc(id: string, d: OrderDoc): Order {
     printedBy: d.printedBy || undefined,
     voucher: d.voucher ?? null,
     voucherDiscount: d.voucherDiscount ?? 0,
+    extraCharges: Array.isArray(d.extraCharges) ? d.extraCharges : [],
   };
 }

@@ -1,4 +1,5 @@
 import { itemRefundTotal } from "./order-rules";
+import { chargesOf, chargeTotals, cheaperOf, priceDiffTotal } from "./price-adjust";
 import { PACKING_STATUS } from "./shopping";
 import { dadakanDateFromKey, shoppingKeyOf } from "./dadakan";
 import type { Order, OrderItem, Product } from "./types";
@@ -59,9 +60,14 @@ export function labelGroups(order: Pick<Order, "items">, products: Pick<Product,
   return Array.from(groups.entries()).map(([restaurant, items]) => ({ restaurant, items }));
 }
 
-export function notaLines(order: Pick<Order, "items" | "subtotal" | "jastipTotal" | "total" | "deliveryFee"> & Partial<Pick<Order, "voucher">>) {
+export function notaLines(order: Pick<Order, "items" | "subtotal" | "jastipTotal" | "total" | "deliveryFee"> & Partial<Pick<Order, "voucher" | "extraCharges">>) {
   const refunds = order.items.filter((i): i is OrderItem & { stockOut: { action: "refund"; amount: number } } => i.stockOut?.action === "refund");
+  const cheaper = order.items.flatMap((i) => {
+    const adj = cheaperOf(i);
+    return adj?.resolution === "refund" ? [{ productId: `${i.productId}-diff`, name: `selisih ${i.name}`, amount: adj.amount }] : [];
+  });
   const refundTotal = itemRefundTotal(order);
+  const charges = chargeTotals(order);
   return {
     items: order.items.map((i) => ({ productId: i.productId, name: i.name, qty: i.qty, price: i.price, fee: i.jastipFee, refunded: i.stockOut?.action === "refund" })),
     subtotal: order.subtotal,
@@ -69,9 +75,13 @@ export function notaLines(order: Pick<Order, "items" | "subtotal" | "jastipTotal
     voucher: order.voucher ? { code: order.voucher.code, discount: order.voucher.discount } : null,
     legacyDelivery: order.deliveryFee,
     total: order.total,
-    refunds: refunds.map((i) => ({ productId: i.productId, name: i.name, amount: i.stockOut.amount })),
+    refunds: [...refunds.map((i) => ({ productId: i.productId, name: i.name, amount: i.stockOut.amount })), ...cheaper],
     refundTotal,
-    net: order.total - refundTotal,
+    priceDiff: priceDiffTotal(order),
+    charges: chargesOf(order).map((c) => ({ id: c.id, reason: c.reason, amount: c.amount, status: c.status })),
+    extraPaid: charges.paid,
+    extraOutstanding: charges.outstanding,
+    net: order.total + charges.paid - refundTotal,
   };
 }
 

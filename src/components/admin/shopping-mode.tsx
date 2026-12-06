@@ -6,6 +6,7 @@ import { ArrowLeft, Check, ChevronDown, Clock, ExternalLink, Loader2, MapPin, Mi
 import { Modal } from "@/components/modal";
 import { EmptyState } from "@/components/ui";
 import { NumberInput } from "@/components/number-input";
+import { EMPTY_REPLACEMENT, ReplacementPicker, replacementDraftError, type ReplacementDraft } from "@/components/admin/replacement-picker";
 import { errorMessage } from "@/lib/api";
 import { batchLabel } from "@/lib/availability";
 import { dadakanDateFromKey, shoppingKeyLabel } from "@/lib/dadakan";
@@ -408,9 +409,9 @@ function StockOutDialog({ batchId, item, bought, onClose }: { batchId: string; i
   const { products, notify } = useStore();
   const short = Math.max(1, item.qty - bought);
   const [selected, setSelected] = useState<string[]>(() => suggestShortage(item.orders, short));
-  const candidates = products.filter((p) => p.restaurantId === item.restaurantId && p.price === item.price && p.id !== item.productId);
+  const candidates = products.filter((p) => p.restaurantId === item.restaurantId && p.id !== item.productId);
   const [mode, setMode] = useState<"replace" | "refund">(candidates.length ? "replace" : "refund");
-  const [replacementId, setReplacementId] = useState(candidates[0]?.id ?? "");
+  const [draft, setDraft] = useState<ReplacementDraft>(EMPTY_REPLACEMENT);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const affected = item.orders.filter((o) => selected.includes(o.orderId)).reduce((s, o) => s + o.qty, 0);
@@ -421,13 +422,19 @@ function StockOutDialog({ batchId, item, bought, onClose }: { batchId: string; i
       setError("Pilih minimal satu pesanan.");
       return;
     }
-    if (mode === "replace" && !replacementId) {
-      setError("Pilih produk pengganti.");
+    const draftError = mode === "replace" ? replacementDraftError(draft, item.price, candidates) : null;
+    if (draftError) {
+      setError(draftError);
       return;
     }
     setBusy(true);
     try {
-      const res = await stockOut(batchId, { productId: item.productId, orderIds: selected, stockAction: mode, replacementId: mode === "replace" ? replacementId : undefined });
+      const res = await stockOut(batchId, {
+        productId: item.productId,
+        orderIds: selected,
+        stockAction: mode,
+        ...(mode === "replace" ? { replacementId: draft.replacementId, resolution: draft.resolution || undefined, note: draft.note.trim() || undefined } : {}),
+      });
       notify(`${res.updated} pesanan diperbarui`);
       onClose();
     } catch (err) {
@@ -484,18 +491,10 @@ function StockOutDialog({ batchId, item, bought, onClose }: { batchId: string; i
         <legend className="label">Tindakan</legend>
         <label className={cn("flex min-h-12 items-center gap-3 rounded-lg border-2 border-ink px-3", !candidates.length && "opacity-50")}>
           <input type="radio" name="so-mode" className="size-5 accent-[#F28AB8]" checked={mode === "replace"} disabled={!candidates.length} onChange={() => setMode("replace")} />
-          <span className="text-sm font-semibold">Ganti varian (harga sama {rupiah(item.price)})</span>
+          <span className="text-sm font-semibold">Ganti varian (harga awal {rupiah(item.price)})</span>
         </label>
-        {mode === "replace" && (
-          <select className="input min-h-12" value={replacementId} onChange={(e) => setReplacementId(e.target.value)} aria-label="Produk pengganti">
-            {candidates.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        )}
-        {!candidates.length && <p className="text-xs text-ink/60">Gak ada produk lain dari resto ini dengan harga yang sama.</p>}
+        {mode === "replace" && <ReplacementPicker candidates={candidates} itemPrice={item.price} value={draft} onChange={setDraft} />}
+        {!candidates.length && <p className="text-xs text-ink/60">Gak ada produk lain dari resto ini.</p>}
         <label className="flex min-h-12 items-center gap-3 rounded-lg border-2 border-ink px-3">
           <input type="radio" name="so-mode" className="size-5 accent-[#F28AB8]" checked={mode === "refund"} onChange={() => setMode("refund")} />
           <span className="text-sm font-semibold">Refund item (dicatat pending)</span>

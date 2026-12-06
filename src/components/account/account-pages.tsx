@@ -7,6 +7,8 @@ import { ArrowLeft, ChevronRight, Loader2, LogOut, MapPin, MessageCircle, Pencil
 import { AddressCard, AddressForm, blankAddress } from "@/components/account/address-form";
 import { CancelRefundStatus, OrderTimeline } from "@/components/account/order-timeline";
 import { ProofUpload } from "@/components/shop/proof-upload";
+import { ExtraChargePay } from "@/components/shop/extra-charge-pay";
+import { moneySummary } from "@/lib/price-adjust";
 import { ReorderModal } from "@/components/account/reorder-modal";
 import { ReviewForm } from "@/components/shop/review-form";
 import { useOrderReviewed } from "@/lib/data/reviews";
@@ -275,11 +277,36 @@ export function AccountOrdersPage() {
 function ItemChange({ item }: { item: Order["items"][number] }) {
   const so = item.stockOut;
   if (!so) return null;
-  if (so.action === "replace") return <span className="block text-xs font-semibold text-pink-deep">Stok habis, diganti dari {so.from.name} (harga sama)</span>;
+  if (so.action === "replace") {
+    const adj = so.priceAdjustment;
+    return (
+      <span className="block text-xs font-semibold text-pink-deep">
+        Stok habis, diganti dari {so.from.name}
+        {!adj && " (harga sama)"}
+        {adj?.type === "pricier" && ` · lebih mahal ${rupiah(adj.amount)}, jadi kekurangan bayar`}
+        {adj?.type === "cheaper" && adj.resolution === "refund" && ` · lebih murah, selisih ${rupiah(adj.amount)} ${adj.status === "refunded" ? `udah direfund${adj.refundedAt ? ` ${formatDate(adj.refundedAt)}` : ""}` : "direfund"}`}
+        {adj?.type === "cheaper" && adj.resolution === "other" && ` · lebih murah ${rupiah(adj.amount)}, ${adj.note}`}
+      </span>
+    );
+  }
   return (
     <span className="block text-xs font-semibold text-red-700">
       Stok habis · refund {rupiah(so.amount)} {so.status === "refunded" ? `udah ditransfer${so.refundedAt ? ` ${formatDate(so.refundedAt)}` : ""}` : "lagi diproses"}
     </span>
+  );
+}
+
+function CustomerMoneySummary({ order }: { order: Order }) {
+  const m = moneySummary(order);
+  if (!m.hasChanges) return null;
+  return (
+    <div className="mt-3 space-y-1.5 rounded-lg border-2 border-dashed border-ink/50 bg-cream p-3 text-sm">
+      <SummaryRow label="Total awal" value={rupiah(m.total)} />
+      {m.diff !== 0 && <SummaryRow label="Selisih ganti varian" value={`${m.diff > 0 ? "+" : "−"}${rupiah(Math.abs(m.diff))}`} />}
+      {m.extraBilled > 0 && <SummaryRow label={m.extraOutstanding ? `Tagihan tambahan (kurang ${rupiah(m.extraOutstanding)})` : "Tagihan tambahan (lunas)"} value={rupiah(m.extraBilled)} />}
+      {m.extraWaived > 0 && <SummaryRow label="Dibebaskan admin" value={rupiah(m.extraWaived)} />}
+      {m.refunds > 0 && <SummaryRow label="Refund ke kamu" value={`−${rupiah(m.refunds)}`} />}
+    </div>
   );
 }
 
@@ -475,6 +502,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
       )}
 
       {order.status !== "cancelled" && payable && <ProofUpload order={order} className="mt-6" />}
+      <ExtraChargePay order={order} className="mt-6" />
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <section className="space-y-5 rounded-xl border-2 border-ink bg-paper p-5 sm:p-6">
@@ -512,6 +540,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
               {order.deliveryFee > 0 && <SummaryRow label="Ongkir (pesanan lama)" value={rupiah(order.deliveryFee)} />}
               <SummaryRow label="Total bayar" value={rupiah(order.total)} strong />
             </div>
+            <CustomerMoneySummary order={order} />
             <div className="mt-4 flex items-center justify-between gap-2 text-sm">
               <span className="text-ink/60">Metode bayar</span>
               <PaymentMethodBadge value={order.paymentMethod} label={paymentMethodLabel(order.paymentMethod, paymentSettings.bankAccounts)} />

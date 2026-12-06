@@ -152,8 +152,35 @@ export type DeliveryMethod = "courier" | "pickup";
 
 export type RefundStatus = "pending" | "refunded";
 
+export type CheaperAdjustment =
+  | { type: "cheaper"; amount: number; resolution: "refund"; note?: string; status: "pending" | "refunded"; refundedAt?: string; refundNote?: string }
+  | { type: "cheaper"; amount: number; resolution: "other"; note: string; status: "settled" };
+
+export type PriceAdjustment = CheaperAdjustment | { type: "pricier"; amount: number; chargeId: string };
+
+export type ExtraChargeStatus = "unpaid" | "submitted" | "paid" | "waived";
+
+export type ExtraChargeProof = { key: string; uploadedAt: string; contentType: string; uploadedBy: "customer" | "admin" };
+
+export type ExtraCharge = {
+  id: string;
+  reason: string;
+  amount: number;
+  status: ExtraChargeStatus;
+  productId?: string;
+  createdAt: string;
+  createdBy: string;
+  proof?: ExtraChargeProof | null;
+  uploads?: number;
+  rejection?: { reason: string; at: string } | null;
+  check?: { status: ProofCheckStatus; reasons: string[] } | null;
+  decidedAt?: string;
+  decidedBy?: string;
+  note?: string;
+};
+
 export type ItemStockOut =
-  | { action: "replace"; from: { productId: string; name: string }; at: string; by: string }
+  | { action: "replace"; from: { productId: string; name: string; price?: number }; at: string; by: string; priceAdjustment?: PriceAdjustment | null }
   | { action: "refund"; amount: number; status: RefundStatus; at: string; by: string; refundedAt?: string; note?: string };
 
 export type OrderItem = {
@@ -304,6 +331,7 @@ export type Order = {
   printedBy?: string;
   voucher?: OrderVoucher | null;
   voucherDiscount?: number;
+  extraCharges?: ExtraCharge[];
 };
 
 export type Expense = {

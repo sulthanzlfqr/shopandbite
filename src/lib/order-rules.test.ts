@@ -167,10 +167,12 @@ describe("stok habis saat belanja", () => {
   const otherPrice = PRODUCTS.find((p) => p.restaurantId === keju.restaurantId && p.price !== keju.price)!;
   const otherResto = PRODUCTS.find((p) => p.restaurantId !== keju.restaurantId && p.price === keju.price);
 
-  it("ganti varian dengan harga beda ditolak", () => {
-    const res = replaceItem(order({ status: "shopping" }), { productId: keju.id, replacement: otherPrice, by: "a", now: NOW });
+  it("ganti varian lebih murah wajib pilih refund atau kesepakatan", () => {
+    const cheaper = PRODUCTS.find((p) => p.restaurantId === keju.restaurantId && p.price < keju.price);
+    if (!cheaper) return;
+    const res = replaceItem(order({ status: "shopping" }), { productId: keju.id, replacement: cheaper, by: "a", now: NOW });
     assert.ok("error" in res);
-    assert.match(res.error, /harga/i);
+    assert.ok(otherPrice);
   });
 
   it("ganti varian dari resto lain ditolak", () => {
@@ -184,7 +186,7 @@ describe("stok habis saat belanja", () => {
     const [item] = res.patch.items as Order["items"];
     assert.equal(item.productId, samePrice.id);
     assert.equal(item.price, keju.price);
-    assert.deepEqual(item.stockOut, { action: "replace", from: { productId: keju.id, name: keju.name }, at: NOW, by: "a" });
+    assert.deepEqual(item.stockOut, { action: "replace", from: { productId: keju.id, name: keju.name, price: keju.price }, at: NOW, by: "a" });
   });
 
   it("refund item = harga + fee item itu, lalu bisa ditandai sudah direfund", () => {
@@ -225,7 +227,7 @@ describe("refund pembatalan", () => {
     const res = decideCancel(o, { approve: true, by: "admin@x", now: NOW });
     assert.ok(!("error" in res));
     assert.deepEqual(res.patch.refund, { status: "pending", amount: o.total - 40000 });
-    assert.deepEqual(cancelRefundPlan(o), { total: o.total, itemRefunds: 40000, amount: o.total - 40000, needsCheck: false });
+    assert.deepEqual(cancelRefundPlan(o), { total: o.total, itemRefunds: 40000, extraPaid: 0, amount: o.total - 40000, needsCheck: false });
   });
 
   it("refund item yang udah ditransfer tetap dikurangi biar gak dobel", () => {

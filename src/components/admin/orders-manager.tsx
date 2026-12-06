@@ -14,6 +14,9 @@ import { formatFee } from "@/lib/fees";
 import { toLocalIso } from "@/lib/data/convert";
 import { cancelRefundPlan, hasPendingCancel, itemRefundTotal, LOCKED_MESSAGE, orderLocked, REFUND_NEEDS_CHECK_MESSAGE } from "@/lib/order-rules";
 import { useStore, type AdminOrderAction } from "@/lib/store";
+import { chargeTotals, completionNeedsConfirm, moneySummary, OUTSTANDING_COMPLETE_MESSAGE, outstandingCharges, pendingItemRefunds } from "@/lib/price-adjust";
+import { EMPTY_REPLACEMENT, ReplacementPicker, replacementDraftError, type ReplacementDraft } from "@/components/admin/replacement-picker";
+import { ExtraChargesSection } from "@/components/admin/extra-charges-admin";
 import { AWAITING_VERIFICATION, MAX_PROOF_UPLOADS } from "@/lib/proof/rules";
 import { adminProofBlock } from "@/lib/proof/admin-upload";
 import { dadakanStage, isDadakan, needsDadakanConfirmation, orderTypeOf, scheduledDateOf } from "@/lib/dadakan";
@@ -76,10 +79,40 @@ function RefundBadge({ order }: { order: Order }) {
   );
 }
 
-function RefundBreakdown({ total, itemRefunds, amount }: { total: number; itemRefunds: number; amount: number }) {
+function ChargeBadge({ order }: { order: Order }) {
+  const outstanding = outstandingCharges(order);
+  const itemRefunds = pendingItemRefunds(order);
+  return (
+    <>
+      {outstanding.length > 0 && (
+        <span className="inline-flex rounded-full border-2 border-ink bg-yellow px-2 py-0.5 text-[11px] font-bold whitespace-nowrap">
+          {outstanding.some((c) => c.status === "submitted") ? "Cek bukti kekurangan" : "Kurang bayar"}
+        </span>
+      )}
+      {itemRefunds.length > 0 && order.status !== "cancelled" && <span className="inline-flex rounded-full border-2 border-ink bg-pink-soft px-2 py-0.5 text-[11px] font-bold whitespace-nowrap">Refund item pending</span>}
+    </>
+  );
+}
+
+export function MoneySummaryRows({ order }: { order: Order }) {
+  const m = moneySummary(order);
+  if (!m.hasChanges) return null;
+  return (
+    <div className="mt-3 space-y-1 rounded-md border-2 border-dashed border-ink/50 bg-cream p-3 text-sm">
+      <SummaryRow label="Total awal" value={rupiah(m.total)} />
+      {m.diff !== 0 && <SummaryRow label="Selisih ganti varian" value={`${m.diff > 0 ? "+" : "−"}${rupiah(Math.abs(m.diff))}`} />}
+      {m.extraBilled + m.extraWaived > 0 && <SummaryRow label={`Tagihan tambahan${m.extraOutstanding ? ` (belum lunas ${rupiah(m.extraOutstanding)})` : ""}`} value={rupiah(m.extraBilled)} />}
+      {m.extraWaived > 0 && <SummaryRow label="Tagihan dibebaskan" value={rupiah(m.extraWaived)} />}
+      {m.refunds > 0 && <SummaryRow label="Refund ke customer" value={`−${rupiah(m.refunds)}`} />}
+    </div>
+  );
+}
+
+function RefundBreakdown({ total, itemRefunds, amount, extraPaid = 0 }: { total: number; itemRefunds: number; amount: number; extraPaid?: number }) {
   return (
     <dl className="mt-2 space-y-0.5 text-xs">
       <div className="flex justify-between gap-3"><dt>Total pesanan</dt><dd className="tabular-nums">{rupiah(total)}</dd></div>
+      {extraPaid > 0 && <div className="flex justify-between gap-3"><dt>Tagihan tambahan yang udah dibayar</dt><dd className="tabular-nums">+{rupiah(extraPaid)}</dd></div>}
       <div className="flex justify-between gap-3"><dt>Refund item yang udah dicatat</dt><dd className="tabular-nums">−{rupiah(itemRefunds)}</dd></div>
       <div className="flex justify-between gap-3 border-t border-ink/20 pt-0.5 font-bold"><dt>Refund pembatalan</dt><dd className="tabular-nums">{rupiah(amount)}</dd></div>
     </dl>
@@ -305,7 +338,7 @@ export function OrdersManager() {
                       </p>
                     </td>
                     <td className="hidden px-4 py-3 text-xs lg:table-cell"><div className="flex flex-col items-start gap-1"><TypeBadge order={o} /><span>{isDadakan(o) ? formatDay(scheduledDateOf(o)) : `#${batches.find((b) => b.id === o.batchId)?.number ?? "-"}`}</span></div></td>
-                    <td className="px-4 py-3"><div className="flex flex-col items-start gap-1"><ConfirmBadge order={o} nowIso={nowIso} /><OrderStatusBadge value={o.status} /><CancelBadge order={o} /><RefundBadge order={o} /><PrintedBadge order={o} /></div></td>
+                    <td className="px-4 py-3"><div className="flex flex-col items-start gap-1"><ConfirmBadge order={o} nowIso={nowIso} /><OrderStatusBadge value={o.status} /><CancelBadge order={o} /><RefundBadge order={o} /><ChargeBadge order={o} /><PrintedBadge order={o} /></div></td>
                     <td className="px-4 py-3">
                       <div className="flex flex-col items-start gap-1">
                         <PaymentStatusBadge value={o.paymentStatus} />
@@ -337,6 +370,7 @@ export function OrdersManager() {
                     <OrderStatusBadge value={o.status} />
                     <CancelBadge order={o} />
                     <RefundBadge order={o} />
+                    <ChargeBadge order={o} />
                     <PrintedBadge order={o} />
                     <PaymentStatusBadge value={o.paymentStatus} />
                     <ProofCheckBadge check={o.proofCheck} />
@@ -353,9 +387,9 @@ export function OrdersManager() {
         key={selected?.id ?? "none"}
         order={selected}
         onClose={() => setOpenId(null)}
-        onUpdate={(patch) => {
+        onUpdate={(patch, options) => {
           if (!selected) return;
-          updateOrder(selected.id, patch);
+          updateOrder(selected.id, patch, options);
           notify(`${selected.id} diperbarui`);
         }}
         batchName={selected ? (isDadakan(selected) ? `Order dadakan · belanja ${formatDay(scheduledDateOf(selected))}` : batches.find((b) => b.id === selected.batchId) ? batchLabel(batches.find((b) => b.id === selected.batchId)!) : "") : ""}
@@ -372,7 +406,7 @@ function OrderDrawer({
 }: {
   order: Order | null;
   onClose: () => void;
-  onUpdate: (patch: Partial<Order>) => void;
+  onUpdate: (patch: Partial<Order>, options?: { confirmOutstanding?: boolean }) => void;
   batchName: string;
 }) {
   const [tracking, setTracking] = useState(order?.courierTracking ?? "");
@@ -390,6 +424,7 @@ function OrderDrawer({
           <TypeBadge order={order} />
           <OrderStatusBadge value={order.status} />
           <CancelBadge order={order} />
+          <ChargeBadge order={order} />
           <PrintedBadge order={order} />
           <PaymentStatusBadge value={order.paymentStatus} />
           <PaymentMethodBadge value={order.paymentMethod} label={paymentMethodLabel(order.paymentMethod, banks)} />
@@ -402,11 +437,22 @@ function OrderDrawer({
         <DadakanSection order={order} />
         <CancelSection order={order} />
         <RefundSection order={order} />
+        <ExtraChargesSection order={order} />
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="os">Order status</label>
-            <select id="os" className="input" value={order.status} onChange={(e) => onUpdate({ status: e.target.value as OrderStatus })}>
+            <select
+              id="os"
+              className="input"
+              value={order.status}
+              onChange={(e) => {
+                const next = e.target.value as OrderStatus;
+                const needsConfirm = completionNeedsConfirm(order, next);
+                if (needsConfirm && !window.confirm(`${OUTSTANDING_COMPLETE_MESSAGE}\n\nBelum lunas: ${rupiah(chargeTotals(order).outstanding)}`)) return;
+                onUpdate({ status: next }, needsConfirm ? { confirmOutstanding: true } : undefined);
+              }}
+            >
               {ORDER_STATUSES.map((s) => <option key={s} value={s}>{ORDER_STATUS_LABEL[s]}</option>)}
             </select>
           </div>
@@ -454,6 +500,7 @@ function OrderDrawer({
             {order.deliveryFee > 0 && <SummaryRow label="Ongkir (order lama)" value={rupiah(order.deliveryFee)} />}
             <SummaryRow label="Total payment" value={rupiah(order.total)} strong />
           </div>
+          <MoneySummaryRows order={order} />
         </section>
 
         <section className="rounded-lg border-2 border-ink bg-paper p-4">
@@ -595,7 +642,7 @@ function CancelSection({ order }: { order: Order }) {
           {plan && !orderLocked(order) && (
             <div className="rounded-md border-2 border-ink bg-paper p-3 text-ink">
               <p className="text-xs font-semibold">{plan.needsCheck ? "Bukti bayar masih nunggu verifikasi. Refund ini bakal dicatat pending setelah disetujui:" : "Pesanan udah lunas. Refund ini bakal dicatat pending setelah disetujui:"}</p>
-              <RefundBreakdown total={plan.total} itemRefunds={plan.itemRefunds} amount={plan.amount} />
+              <RefundBreakdown total={plan.total} itemRefunds={plan.itemRefunds} extraPaid={plan.extraPaid} amount={plan.amount} />
               {plan.needsCheck && <p className="mt-2 text-xs font-bold text-red-700">{REFUND_NEEDS_CHECK_MESSAGE}</p>}
             </div>
           )}
@@ -646,11 +693,27 @@ function ItemStockOutControls({ order, item }: { order: Order; item: OrderItem }
   const { products } = useStore();
   const { busy, run } = useAdminAction(order.id);
   const [open, setOpen] = useState(false);
-  const [replacementId, setReplacementId] = useState("");
+  const [draft, setDraft] = useState<ReplacementDraft>(EMPTY_REPLACEMENT);
+  const [error, setError] = useState<string | null>(null);
   const so = item.stockOut;
   const closed = order.status === "cancelled" || order.status === "completed";
 
-  if (so?.action === "replace") return <p className="mt-1 text-xs font-semibold text-pink-deep">Habis · diganti dari {so.from.name}</p>;
+  if (so?.action === "replace") {
+    const adj = so.priceAdjustment;
+    return (
+      <div className="mt-1">
+        <p className="text-xs font-semibold text-pink-deep">Habis · diganti dari {so.from.name}{so.from.price !== undefined && so.from.price !== item.price ? ` (${rupiah(so.from.price)} → ${rupiah(item.price)})` : ""}</p>
+        {adj?.type === "pricier" && <p className="text-xs font-semibold">Lebih mahal {rupiah(adj.amount)} · jadi tagihan tambahan</p>}
+        {adj?.type === "cheaper" && adj.resolution === "other" && <p className="text-xs font-semibold">Lebih murah {rupiah(adj.amount)} · sesuai kesepakatan: {adj.note}</p>}
+        {adj?.type === "cheaper" && adj.resolution === "refund" && (
+          <>
+            <p className="text-xs font-semibold text-red-700">Lebih murah · refund selisih {rupiah(adj.amount)} · {adj.status === "refunded" ? `sudah direfund${adj.refundedAt ? ` ${formatDate(adj.refundedAt)}` : ""}${adj.refundNote ? ` · ${adj.refundNote}` : ""}` : "pending"}</p>
+            {adj.status === "pending" && <RefundForm busy={busy === "item-refunded"} onSubmit={(note, refundedAt) => run("item-refunded", { action: "mark-item-refunded", productId: item.productId, note: note || undefined, refundedAt }, "Refund selisih ditandai selesai")} />}
+          </>
+        )}
+      </div>
+    );
+  }
   if (so?.action === "refund") {
     return (
       <div className="mt-1">
@@ -661,7 +724,14 @@ function ItemStockOutControls({ order, item }: { order: Order; item: OrderItem }
   }
   if (closed) return null;
 
-  const options = products.filter((p) => p.restaurantId === item.restaurantId && p.price === item.price && p.id !== item.productId && !order.items.some((i) => i.productId === p.id));
+  const options = products.filter((p) => p.restaurantId === item.restaurantId && p.id !== item.productId && !order.items.some((i) => i.productId === p.id));
+  const replace = async () => {
+    const draftError = replacementDraftError(draft, item.price, options);
+    setError(draftError);
+    if (draftError) return;
+    const ok = await run("replace", { action: "replace-item", productId: item.productId, replacementId: draft.replacementId, resolution: draft.resolution || undefined, note: draft.note.trim() || undefined }, "Item diganti");
+    if (ok) setOpen(false);
+  };
 
   return (
     <div className="mt-1">
@@ -670,16 +740,12 @@ function ItemStockOutControls({ order, item }: { order: Order; item: OrderItem }
       </button>
       {open && (
         <div className="mt-2 space-y-2 rounded-md border-2 border-dashed border-ink p-3">
-          <p className="text-xs font-semibold">Ganti varian (harga sama persis {rupiah(item.price)})</p>
-          <div className="flex gap-2">
-            <select className="input min-h-10 text-sm" aria-label="Produk pengganti" value={replacementId} onChange={(e) => setReplacementId(e.target.value)}>
-              <option value="">{options.length ? "Pilih produk pengganti" : "Gak ada produk dengan harga sama"}</option>
-              {options.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-            <button type="button" disabled={!replacementId || !!busy} className="btn-dark btn-sm min-h-10 shrink-0" onClick={async () => { if (await run("replace", { action: "replace-item", productId: item.productId, replacementId }, "Item diganti")) setOpen(false); }}>
-              {busy === "replace" && <Loader2 className="size-4 animate-spin" />} Ganti
-            </button>
-          </div>
+          <p className="text-xs font-semibold">Ganti varian (harga awal {rupiah(item.price)} × {item.qty})</p>
+          <ReplacementPicker candidates={options} itemPrice={item.price} qty={item.qty} value={draft} onChange={(next) => { setDraft(next); setError(null); }} />
+          {error && <p className="text-xs font-medium text-red-700">{error}</p>}
+          <button type="button" disabled={!draft.replacementId || !!busy} className="btn-dark btn-sm min-h-11" onClick={replace}>
+            {busy === "replace" && <Loader2 className="size-4 animate-spin" />} Ganti varian
+          </button>
           <button type="button" disabled={!!busy} className="btn-ghost btn-sm min-h-10" onClick={async () => { if (await run("refund-item", { action: "refund-item", productId: item.productId }, "Refund item dicatat")) setOpen(false); }}>
             {busy === "refund-item" && <Loader2 className="size-4 animate-spin" />} Refund item {rupiah((item.price + item.jastipFee) * item.qty)}
           </button>

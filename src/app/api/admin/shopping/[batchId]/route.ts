@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { toLocalIso } from "@/lib/data/convert";
@@ -7,6 +7,7 @@ import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/a
 import { HttpError, normalizeOrderId } from "@/lib/server/orders";
 import { PACKING_STATUS, parseActualTotal, planFinish, planStart, planStockOut, shoppingExpense } from "@/lib/shopping";
 import { dadakanDateFromKey, DADAKAN_KEY_PREFIX, shoppingKeyOf } from "@/lib/dadakan";
+import { newChargeId } from "@/lib/extra-charges";
 import type { Order, Product } from "@/lib/types";
 
 const ID = /^[A-Za-z0-9_-]{1,100}$/;
@@ -25,6 +26,8 @@ type Body = {
   size?: unknown;
   amount?: unknown;
   receiptKey?: unknown;
+  resolution?: unknown;
+  note?: unknown;
 };
 
 const receiptPattern = (batchId: string, restaurantId: string) =>
@@ -119,7 +122,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/shopp
         const refs = (ids as string[]).map((id) => db.collection("orders").doc(id));
         const snaps = await tx.getAll(...refs);
         const orders = snaps.filter((s) => s.exists && shoppingKeyOf(s.data() as Order) === batchId).map((s) => ({ ...(s.data() as Order), id: s.id }));
-        const plan = planStockOut(orders, { productId: body.productId, orderIds: ids, action: body.stockAction, replacement }, by, now);
+        const plan = planStockOut(orders, { productId: body.productId, orderIds: ids, action: body.stockAction, replacement, resolution: body.resolution, note: body.note, newChargeId: () => newChargeId(() => randomInt(0, 1_000_000_000) / 1_000_000_000) }, by, now);
         if ("error" in plan) throw new HttpError(plan.status, plan.error);
         for (const u of plan.updates) tx.update(db.collection("orders").doc(u.orderId), { ...u.patch, updatedAt: FieldValue.serverTimestamp() });
         return { updated: plan.updates.length };

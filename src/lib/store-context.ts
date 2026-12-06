@@ -23,7 +23,8 @@ export type AdminOrderAction =
   | { action: "approve-cancel"; note?: string }
   | { action: "reject-cancel"; note: string }
   | { action: "mark-refunded"; note?: string; refundedAt?: string }
-  | { action: "replace-item"; productId: string; replacementId: string }
+  | { action: "replace-item"; productId: string; replacementId: string; resolution?: "refund" | "other"; note?: string }
+  | { action: "waive-extra-charge"; chargeId: string; note: string }
   | { action: "refund-item"; productId: string }
   | { action: "mark-item-refunded"; productId: string; note?: string; refundedAt?: string }
   | { action: "reset-proof-uploads" }
@@ -51,6 +52,7 @@ export type BaseValue = {
   requestCancel: (id: string, reason: string) => Promise<void>;
   editOrder: (id: string, patch: { notes?: string; addressId?: string }) => Promise<void>;
   uploadProof: (id: string, file: File) => Promise<void>;
+  uploadChargeProof: (id: string, chargeId: string, file: File) => Promise<void>;
   refreshClaims: () => Promise<boolean>;
   signOut: () => Promise<void>;
   logout: () => Promise<void>;
@@ -87,7 +89,11 @@ export type AdminValue = {
   orderWindowDays: number;
   lookupOrder: (id: string) => Promise<Order | null>;
   focusProofCheck: (id: string | null) => void;
-  updateOrder: (id: string, patch: Partial<Order>) => void;
+  updateOrder: (id: string, patch: Partial<Order>, options?: { confirmOutstanding?: boolean }) => void;
+  getChargeProofUrl: (id: string, chargeId: string) => Promise<string>;
+  recheckCharge: (id: string, chargeId: string) => Promise<string>;
+  reviewCharge: (id: string, chargeId: string, action: "approve" | "reject", reason?: string) => Promise<void>;
+  adminUploadChargeProof: (id: string, chargeId: string, file: File) => Promise<string | null>;
   adminOrderAction: (id: string, action: AdminOrderAction) => Promise<void>;
   saveBankAccounts: (accounts: BankAccount[]) => Promise<void>;
   uploadQris: (file: File) => Promise<void>;

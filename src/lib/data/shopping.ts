@@ -142,7 +142,7 @@ export function finishShopping(batchId: string) {
   return apiFetch<{ finished: number; status: string }>(path(batchId), "POST", { action: "finish" });
 }
 
-export function stockOut(batchId: string, input: { productId: string; orderIds: string[]; stockAction: "replace" | "refund"; replacementId?: string }) {
+export function stockOut(batchId: string, input: { productId: string; orderIds: string[]; stockAction: "replace" | "refund"; replacementId?: string; resolution?: "refund" | "other"; note?: string }) {
   return apiFetch<{ updated: number }>(path(batchId), "POST", { action: "stock-out", ...input });
 }
 

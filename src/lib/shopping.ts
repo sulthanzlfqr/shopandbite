@@ -120,7 +120,7 @@ export function suggestShortage(orders: ShoppingOrderRef[], shortQty: number) {
   return picked;
 }
 
-export type StockOutInput = { productId: unknown; orderIds: unknown; action: unknown; replacement?: Product };
+export type StockOutInput = { productId: unknown; orderIds: unknown; action: unknown; replacement?: Product; resolution?: unknown; note?: unknown; newChargeId?: () => string };
 
 export type StockOutPlan = { updates: { orderId: string; patch: Record<string, unknown> }[] } | { error: string; status: number };
 
@@ -136,7 +136,7 @@ export function planStockOut(orders: Order[], input: StockOutInput, by: string, 
     if (!order) return { error: `Pesanan ${id} gak ketemu.`, status: 404 };
     const result =
       input.action === "replace"
-        ? replaceItem(order, { productId: input.productId, replacement: input.replacement, by, now })
+        ? replaceItem(order, { productId: input.productId, replacement: input.replacement, resolution: input.resolution, note: input.note, chargeId: input.newChargeId?.(), by, now })
         : refundItem(order, { productId: input.productId, by, now });
     if ("error" in result) return { error: `${id}: ${result.error}`, status: result.status };
     updates.push({ orderId: id, patch: result.patch });

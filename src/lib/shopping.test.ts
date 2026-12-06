@@ -148,13 +148,24 @@ describe("stok habis", () => {
     assert.ok(!("error" in plan));
     const [next] = plan.updates[0].patch.items as OrderItem[];
     assert.equal(next.productId, "p9");
-    assert.deepEqual(next.stockOut, { action: "replace", from: { productId: "p1", name: "p1" }, at: NOW, by: "admin" });
+    assert.deepEqual(next.stockOut, { action: "replace", from: { productId: "p1", name: "p1", price: 20000 }, at: NOW, by: "admin" });
   });
 
-  it("ganti varian beda harga ditolak dan gak ada order yang berubah", () => {
-    const plan = planStockOut(orders, { productId: "p1", orderIds: ["SNB-2", "SNB-3"], action: "replace", replacement: product("p9", { price: 21000 }) }, "admin", NOW);
+  it("ganti varian lebih mahal bikin tagihan tambahan per order", () => {
+    let n = 0;
+    const plan = planStockOut(orders, { productId: "p1", orderIds: ["SNB-2", "SNB-3"], action: "replace", replacement: product("p9", { price: 21000 }), newChargeId: () => `xcabcdef${n++}` }, "admin", NOW);
+    assert.ok(!("error" in plan));
+    assert.equal(plan.updates.length, 2);
+    const charges = plan.updates[0].patch.extraCharges as { id: string; amount: number; status: string }[];
+    assert.equal(charges.length, 1);
+    assert.equal(charges[0].amount, 1000);
+    assert.equal(charges[0].status, "unpaid");
+  });
+
+  it("ganti varian lebih murah tanpa pilihan penyelesaian ditolak dan gak ada order yang berubah", () => {
+    const plan = planStockOut(orders, { productId: "p1", orderIds: ["SNB-2", "SNB-3"], action: "replace", replacement: product("p9", { price: 15000 }) }, "admin", NOW);
     assert.ok("error" in plan);
-    assert.match(plan.error, /harga/i);
+    assert.match(plan.error, /refund|kesepakatan/i);
   });
 
   it("ganti varian dari resto lain ditolak", () => {

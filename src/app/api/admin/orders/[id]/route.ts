@@ -1,4 +1,7 @@
+import { randomInt } from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
+import { newChargeId, waiveCharge } from "@/lib/extra-charges";
+import { completionNeedsConfirm, OUTSTANDING_COMPLETE_MESSAGE } from "@/lib/price-adjust";
 import { adminDb } from "@/lib/firebase/admin";
 import { toLocalIso } from "@/lib/data/convert";
 import { ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/format";
@@ -14,7 +17,7 @@ import { decideDadakanUpdate, expireDadakanUpdate } from "@/lib/dadakan";
 import { confirmationRef } from "@/lib/server/dadakan";
 import type { Order, OrderStatus, PaymentStatus, Product } from "@/lib/types";
 
-const ACTIONS = ["approve-cancel", "reject-cancel", "mark-refunded", "replace-item", "refund-item", "mark-item-refunded", "reset-proof-uploads", "accept-dadakan", "reject-dadakan", "update"] as const;
+const ACTIONS = ["approve-cancel", "reject-cancel", "mark-refunded", "replace-item", "refund-item", "mark-item-refunded", "reset-proof-uploads", "accept-dadakan", "reject-dadakan", "waive-extra-charge", "update"] as const;
 type Action = (typeof ACTIONS)[number];
 
 type Body = {
@@ -28,6 +31,9 @@ type Body = {
   proofUploaded?: unknown;
   courierTracking?: unknown;
   scheduledDate?: unknown;
+  resolution?: unknown;
+  chargeId?: unknown;
+  confirmOutstanding?: unknown;
 };
 
 function parseUpdate(body: Body): { patch: Record<string, unknown>; status?: OrderStatus } | { error: string } {
@@ -99,6 +105,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
         return;
       }
       if (update && !("error" in update)) {
+        if (completionNeedsConfirm(order, update.status) && body.confirmOutstanding !== true) throw new HttpError(409, OUTSTANDING_COMPLETE_MESSAGE);
         const toggled = update.status !== undefined && (order.status === "cancelled") !== (update.status === "cancelled");
         const statusBatch = toggled && order.batchId ? db.collection("batches").doc(order.batchId) : null;
         const statusBatchExists = statusBatch ? (await tx.get(statusBatch)).exists : false;
@@ -109,6 +116,12 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
         const statePatch = nextState && nextState !== order.proofState ? { proofState: nextState } : {};
         tx.update(ref, { ...update.patch, ...voucherPatch, ...refundPatch, ...statePatch, updatedAt: FieldValue.serverTimestamp() });
         if (statusBatch && statusBatchExists) tx.update(statusBatch, { orderCount: FieldValue.increment(update.status === "cancelled" ? -1 : 1) });
+        return;
+      }
+      if (action === "waive-extra-charge") {
+        const waived = waiveCharge(order, body.chargeId, { note: body.note, by, now });
+        if ("error" in waived) throw new HttpError(waived.status, waived.error);
+        tx.update(ref, { extraCharges: waived.extraCharges, updatedAt: FieldValue.serverTimestamp() });
         return;
       }
       if (action === "reset-proof-uploads") {
@@ -128,7 +141,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
           result = markRefunded(order, { note: body.note, refundedAt: body.refundedAt, by, now });
           break;
         case "replace-item":
-          result = replaceItem(order, { productId: body.productId, replacement, by, now });
+          result = replaceItem(order, { productId: body.productId, replacement, resolution: body.resolution, note: body.note, chargeId: newChargeId(() => randomInt(0, 1_000_000_000) / 1_000_000_000), by, now });
           break;
         case "refund-item":
           result = refundItem(order, { productId: body.productId, by, now });

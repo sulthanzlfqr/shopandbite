@@ -42,6 +42,7 @@ export type ProofNotifyEvent = {
   total: number;
   paymentMethod: string;
   check: { status: ProofCheckStatus; reasons: string[] } | null;
+  label?: string;
 };
 
 export type CancelNotifyEvent = {
@@ -187,7 +188,8 @@ export function formatNotifyMessage(event: NotifyEvent, baseUrl?: string) {
       const reasons = check ? check.reasons.filter(Boolean).slice(0, 3).map((r) => `  - ${e(truncate(r, 120))}`) : [];
       return lines(
         `💸 <b>Bukti bayar masuk #${e(event.orderId)}</b>`,
-        `Total: <b>${rupiah(event.total)}</b>`,
+        event.label ? `Jenis: <b>${e(event.label)}</b>` : null,
+        `${event.label ? "Nominal" : "Total"}: <b>${rupiah(event.total)}</b>`,
         `Metode bayar: ${e(event.paymentMethod)}`,
         check ? `Pra-cek: ${CHECK_ICON[check.status]} ${CHECK_TEXT[check.status]}` : null,
         reasons.length ? reasons.join("\n") : null,

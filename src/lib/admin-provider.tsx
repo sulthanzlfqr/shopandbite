@@ -95,8 +95,9 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const updateOrder = useCallback(
-    (id: string, patch: Partial<Order>) => {
+    (id: string, patch: Partial<Order>, options?: { confirmOutstanding?: boolean }) => {
       const body: Record<string, unknown> = { action: "update" };
+      if (options?.confirmOutstanding) body.confirmOutstanding = true;
       if (patch.status) body.status = patch.status;
       if (patch.paymentStatus) body.paymentStatus = patch.paymentStatus;
       if ("proofUploaded" in patch) body.proofUploaded = !!patch.proofUploaded;
@@ -156,6 +157,37 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       return status;
     },
     [recheckProof, refreshExtra],
+  );
+
+  const chargePath = (id: string, chargeId: string) => `/api/orders/${encodeURIComponent(id)}/charges/${encodeURIComponent(chargeId)}`;
+
+  const getChargeProofUrl = useCallback(async (id: string, chargeId: string) => {
+    const { url } = await apiFetch<{ url: string }>(`${chargePath(id, chargeId)}/proof`, "GET");
+    return url;
+  }, []);
+
+  const recheckCharge = useCallback(async (id: string, chargeId: string) => {
+    const { status } = await apiFetch<{ status: string }>(`${chargePath(id, chargeId)}/check`, "POST", {});
+    await refreshExtra(id).catch(() => null);
+    return status;
+  }, [refreshExtra]);
+
+  const reviewCharge = useCallback(async (id: string, chargeId: string, action: "approve" | "reject", reason?: string) => {
+    await apiFetch(`${chargePath(id, chargeId)}/review`, "POST", { action, reason });
+    await refreshExtra(id).catch(() => null);
+  }, [refreshExtra]);
+
+  const adminUploadChargeProof = useCallback(
+    async (id: string, chargeId: string, file: File) => {
+      if (!IMAGE_TYPES.includes(file.type)) throw new Error("Format file harus JPG, PNG, atau WEBP.");
+      if (file.size > 5 * 1024 * 1024) throw new Error("Ukuran file maksimal 5 MB.");
+      const path = `${chargePath(id, chargeId)}/proof`;
+      const { uploadUrl, key } = await apiFetch<{ uploadUrl: string; key: string }>(path, "POST", { contentType: file.type, size: file.size });
+      await uploadToSignedUrl(uploadUrl, file);
+      await apiFetch(path, "PUT", { key });
+      return recheckCharge(id, chargeId).catch(() => null);
+    },
+    [recheckCharge],
   );
 
   const reviewProof = useCallback(async (id: string, action: "approve" | "reject", reason?: string) => {
@@ -350,6 +382,10 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     lookupOrder,
     focusProofCheck: setProofFocus,
     updateOrder,
+    getChargeProofUrl,
+    recheckCharge,
+    reviewCharge,
+    adminUploadChargeProof,
     adminOrderAction,
     saveBankAccounts,
     uploadQris,

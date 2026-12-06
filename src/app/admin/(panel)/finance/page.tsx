@@ -8,6 +8,7 @@ import { batchLabel } from "@/lib/availability";
 import { cn, rupiah } from "@/lib/format";
 import { newId, useStore } from "@/lib/store";
 import { effectiveTotals, itemRefundTotal } from "@/lib/order-rules";
+import { chargesOf, chargeTotals } from "@/lib/price-adjust";
 import { effectiveVoucherDiscount, netJastip } from "@/lib/vouchers";
 import { DADAKAN_KEY_PREFIX, orderTypeOf, shoppingKeyLabel } from "@/lib/dadakan";
 import type { OrderType } from "@/lib/types";
@@ -34,8 +35,12 @@ export default function FinancePage() {
   const voucherTotal = paid.reduce((s, o) => s + effectiveVoucherDiscount(o, effectiveTotals(o).jastip), 0);
   const itemRefunds = paid.reduce((s, o) => s + itemRefundTotal(o), 0);
   const opex = scopedExpenses.reduce((s, e) => s + e.amount, 0);
-  const cashIn = productCost + jastip;
-  const profit = jastip - opex;
+  const extra = paid.reduce((acc, o) => {
+    const t = chargeTotals(o);
+    return { paid: acc.paid + t.paid, outstanding: acc.outstanding + t.outstanding, waived: acc.waived + t.waived, count: acc.count + chargesOf(o).length };
+  }, { paid: 0, outstanding: 0, waived: 0, count: 0 });
+  const cashIn = productCost + jastip - extra.waived - extra.outstanding;
+  const profit = jastip - opex - extra.waived;
   const margin = jastip > 0 ? Math.round((profit / jastip) * 100) : 0;
 
   const perBatch = batches
@@ -90,6 +95,25 @@ export default function FinancePage() {
         <StatCard label="Operational expenses" value={rupiah(opex)} hint={`${scopedExpenses.length} catatan`} tone="yellow" />
         <StatCard label="Estimated profit" value={rupiah(profit)} hint={`margin ${margin}% dari fee`} tone="ink" />
       </div>
+
+      {extra.count > 0 && (
+        <section className="panel mt-6 grid gap-3 p-5 sm:grid-cols-3">
+          <div>
+            <p className="kicker text-[10px] text-pink-deep">Kekurangan bayar lunas</p>
+            <p className="font-display text-xl font-bold tabular-nums">{rupiah(extra.paid)}</p>
+          </div>
+          <div>
+            <p className="kicker text-[10px] text-pink-deep">Belum lunas</p>
+            <p className="font-display text-xl font-bold tabular-nums">{rupiah(extra.outstanding)}</p>
+            <p className="text-xs text-ink/60">masih ditalangin dulu</p>
+          </div>
+          <div>
+            <p className="kicker text-[10px] text-pink-deep">Dibebaskan</p>
+            <p className="font-display text-xl font-bold tabular-nums">{rupiah(extra.waived)}</p>
+            <p className="text-xs text-ink/60">ngurangin profit</p>
+          </div>
+        </section>
+      )}
 
       <section className="panel mt-6 p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
