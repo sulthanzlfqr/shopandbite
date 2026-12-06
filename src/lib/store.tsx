@@ -9,8 +9,11 @@ import { firestoreErrorMessage } from "./data/convert";
 import { useOrders } from "./data/orders";
 import { useSession } from "./data/session";
 import { applyFees, resolveFee } from "./fees";
+import { cartTotals as sumCart } from "./cart-check";
+import { usePaymentSettings } from "./data/payment-settings";
+import { TERMS_VERSION } from "./terms";
 import { firestore } from "./firebase/client";
-import type { Address, Batch, CartItem, Customer, DeliveryMethod, Expense, Order, PaymentMethod, Product, Restaurant } from "./types";
+import type { Address, BankAccount, Batch, CartItem, Customer, DeliveryMethod, Expense, Order, PaymentMethod, PaymentSettings, Product, Restaurant } from "./types";
 
 export type CartLine = CartItem & { product: Product; batch?: Batch; restaurant?: Restaurant };
 
@@ -22,7 +25,16 @@ export type NewOrderInput = {
   batchId: string;
   notes?: string;
   paymentMethod: PaymentMethod;
+  termsAccepted: boolean;
 };
+
+export type AdminOrderAction =
+  | { action: "approve-cancel"; note?: string }
+  | { action: "reject-cancel"; note: string }
+  | { action: "mark-refunded"; note?: string; refundedAt?: string }
+  | { action: "replace-item"; productId: string; replacementId: string }
+  | { action: "refund-item"; productId: string }
+  | { action: "mark-item-refunded"; productId: string; note?: string; refundedAt?: string };
 
 export type ImageKind = "restaurant-cover" | "restaurant-logo" | "product";
 
@@ -41,7 +53,7 @@ type StoreValue = {
   ordersReady: boolean;
   cartLines: CartLine[];
   cartCount: number;
-  cartTotals: { subtotal: number; jastip: number };
+  cartTotals: { subtotal: number; jastip: number; total: number };
   boxRestaurantIds: string[];
   setUseBox: (restaurantId: string, on: boolean) => void;
   addToCart: (productId: string, batchId: string, qty?: number) => void;
@@ -51,7 +63,14 @@ type StoreValue = {
   createOrder: (input: NewOrderInput) => Promise<string>;
   updateOrder: (id: string, patch: Partial<Order>) => void;
   setOrderPayment: (id: string, method: PaymentMethod) => Promise<void>;
-  markProofSent: (id: string) => Promise<void>;
+  requestCancel: (id: string, reason: string) => Promise<void>;
+  editOrder: (id: string, patch: { notes?: string; addressId?: string }) => Promise<void>;
+  adminOrderAction: (id: string, action: AdminOrderAction) => Promise<void>;
+  paymentSettings: PaymentSettings;
+  paymentSettingsReady: boolean;
+  saveBankAccounts: (accounts: BankAccount[]) => Promise<void>;
+  uploadQris: (file: File) => Promise<void>;
+  removeQris: () => Promise<void>;
   uploadProof: (id: string, file: File) => Promise<void>;
   getProofUrl: (id: string) => Promise<string>;
   recheckProof: (id: string) => Promise<string>;
@@ -102,10 +121,7 @@ function deriveCart(cart: CartItem[], products: Product[], batches: Batch[], res
     .filter((l) => l.product);
   return {
     cartLines,
-    cartTotals: {
-      subtotal: cartLines.reduce((s, l) => s + l.product.price * l.qty, 0),
-      jastip: cartLines.reduce((s, l) => s + l.product.jastipFee * l.qty, 0),
-    },
+    cartTotals: sumCart(cartLines),
     cartCount: cartLines.reduce((s, l) => s + l.qty, 0),
   };
 }
@@ -135,6 +151,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const uid = session.user?.uid ?? null;
   const { orders: rawOrders, ordersReady } = useOrders(uid, session.admin, session.authReady, notify);
   const adminData = useAdminData(session.admin, notify);
+  const { paymentSettings, paymentSettingsReady } = usePaymentSettings();
 
   const orders = useMemo(
     () => (Object.keys(paymentOverlay).length ? rawOrders.map((o) => (paymentOverlay[o.id] ? { ...o, paymentMethod: paymentOverlay[o.id] } : o)) : rawOrders),
@@ -219,6 +236,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       batchId: input.batchId,
       notes: input.notes,
       paymentMethod: input.paymentMethod,
+      termsAccepted: input.termsAccepted,
+      termsVersion: TERMS_VERSION,
       items,
       boxRestaurantIds: boxes,
     });
@@ -265,8 +284,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [notify],
   );
 
-  const markProofSent = useCallback(async (id: string) => {
-    await apiFetch(`/api/orders/${encodeURIComponent(id)}/payment`, "PATCH", { proofSent: true });
+  const requestCancel = useCallback(async (id: string, reason: string) => {
+    await apiFetch(`/api/orders/${encodeURIComponent(id)}/cancel`, "POST", { reason });
+  }, []);
+
+  const editOrder = useCallback(async (id: string, patch: { notes?: string; addressId?: string }) => {
+    await apiFetch(`/api/orders/${encodeURIComponent(id)}`, "PATCH", patch);
+  }, []);
+
+  const adminOrderAction = useCallback(async (id: string, action: AdminOrderAction) => {
+    await apiFetch(`/api/admin/orders/${encodeURIComponent(id)}`, "POST", action);
+  }, []);
+
+  const saveBankAccounts = useCallback(async (accounts: BankAccount[]) => {
+    await apiFetch("/api/admin/payment-settings", "PATCH", { bankAccounts: accounts });
+  }, []);
+
+  const uploadQris = useCallback(async (file: File) => {
+    if (!IMAGE_TYPES.includes(file.type)) throw new Error("Format gambar QRIS harus JPG, PNG, atau WEBP.");
+    if (file.size > 3 * 1024 * 1024) throw new Error("Ukuran gambar QRIS maksimal 3 MB.");
+    const { uploadUrl, publicUrl } = await apiFetch<{ uploadUrl: string; publicUrl: string }>("/api/admin/payment-settings", "POST", { contentType: file.type, size: file.size });
+    await uploadToSignedUrl(uploadUrl, file);
+    await apiFetch("/api/admin/payment-settings", "PATCH", { qrisImageUrl: publicUrl });
+  }, []);
+
+  const removeQris = useCallback(async () => {
+    await apiFetch("/api/admin/payment-settings", "PATCH", { qrisImageUrl: null });
   }, []);
 
   const uploadProof = useCallback(async (id: string, file: File) => {
@@ -442,7 +485,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     createOrder,
     updateOrder,
     setOrderPayment,
-    markProofSent,
+    requestCancel,
+    editOrder,
+    adminOrderAction,
+    saveBankAccounts,
+    uploadQris,
+    removeQris,
     uploadProof,
     getProofUrl,
     recheckProof,
@@ -481,6 +529,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     expenses: adminData.expenses,
     checklist: adminData.checklist,
     paymentRecipientNames: adminData.paymentRecipientNames,
+    paymentSettings,
+    paymentSettingsReady,
     admin: session.admin,
     customer: session.customer,
     hydrated,
@@ -502,6 +552,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     expenses: [],
     checklist: {},
     paymentRecipientNames: [],
+    paymentSettings,
+    paymentSettingsReady: false,
     admin: false,
     customer: null,
     hydrated: false,

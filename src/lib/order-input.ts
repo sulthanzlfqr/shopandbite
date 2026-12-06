@@ -1,0 +1,66 @@
+import { normalizePhone } from "./format";
+import { paymentMethodShape } from "./payment-settings";
+import { TERMS_VERSION } from "./terms";
+import type { DeliveryMethod, PaymentMethod } from "./types";
+
+export type CreateOrderInput = {
+  customerName: string;
+  whatsapp: string;
+  delivery: DeliveryMethod;
+  addressId?: string;
+  batchId: string;
+  notes?: string;
+  paymentMethod: PaymentMethod;
+  items: { productId: string; qty: number }[];
+  boxRestaurantIds: string[];
+  termsVersion: string;
+};
+
+export const TERMS_REQUIRED_MESSAGE = "Kamu perlu baca dan setuju ketentuan jastip dulu ya.";
+
+export const isId = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 120 && !v.includes("/");
+
+export function parseNotes(raw: unknown): string | { error: string } {
+  const notes = typeof raw === "string" ? raw.trim() : "";
+  if (notes.length > 300) return { error: "Catatan maksimal 300 karakter." };
+  return notes;
+}
+
+export function parseCreateOrder(raw: unknown): CreateOrderInput | { error: string } {
+  if (!raw || typeof raw !== "object") return { error: "Data pesanan gak valid." };
+  const b = raw as Record<string, unknown>;
+  if (b.termsAccepted !== true || b.termsVersion !== TERMS_VERSION) return { error: TERMS_REQUIRED_MESSAGE };
+  const customerName = typeof b.customerName === "string" ? b.customerName.trim() : "";
+  if (customerName.length < 2 || customerName.length > 80) return { error: "Nama minimal 2 karakter." };
+  const whatsapp = typeof b.whatsapp === "string" ? normalizePhone(b.whatsapp) : "";
+  if (!/^628\d{8,12}$/.test(whatsapp)) return { error: "Nomor WhatsApp belum valid." };
+  if (b.delivery !== "courier" && b.delivery !== "pickup") return { error: "Metode pengiriman gak valid." };
+  if (b.delivery === "courier" && !isId(b.addressId)) return { error: "Pilih atau tambahin alamat pengiriman dulu ya." };
+  if (!isId(b.batchId)) return { error: "Pilih batch yang lagi buka." };
+  const notes = parseNotes(b.notes);
+  if (typeof notes !== "string") return notes;
+  const paymentMethod = paymentMethodShape(b.paymentMethod);
+  if (!paymentMethod) return { error: "Metode pembayaran gak valid. Pilih transfer bank atau QRIS." };
+  if (!Array.isArray(b.items) || b.items.length === 0 || b.items.length > 100) return { error: "Keranjangmu kosong." };
+  const items: { productId: string; qty: number }[] = [];
+  for (const it of b.items) {
+    const { productId, qty } = (it ?? {}) as { productId?: unknown; qty?: unknown };
+    if (!isId(productId) || typeof qty !== "number" || !Number.isInteger(qty) || qty < 1 || qty > 20) return { error: "Isi keranjang gak valid." };
+    if (items.some((x) => x.productId === productId)) return { error: "Isi keranjang gak valid." };
+    items.push({ productId, qty });
+  }
+  const rawBox = b.boxRestaurantIds ?? [];
+  if (!Array.isArray(rawBox) || rawBox.length > 50 || !rawBox.every(isId)) return { error: "Pilihan box gak valid." };
+  return {
+    boxRestaurantIds: Array.from(new Set(rawBox)),
+    customerName,
+    whatsapp,
+    delivery: b.delivery,
+    addressId: b.delivery === "courier" ? (b.addressId as string) : undefined,
+    batchId: b.batchId,
+    notes: notes || undefined,
+    paymentMethod,
+    items,
+    termsVersion: TERMS_VERSION,
+  };
+}

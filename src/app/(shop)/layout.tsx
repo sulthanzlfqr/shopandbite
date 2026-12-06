@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { Navbar, MobileTabBar } from "@/components/shop/navbar";
 import { Footer } from "@/components/shop/footer";
+import { AdminChatButton } from "@/components/shop/admin-chat-button";
 import { Wordmark } from "@/components/brand";
 
 function NavFallback() {
@@ -26,6 +27,9 @@ export default function ShopLayout({ children }: { children: React.ReactNode }) 
       <Footer />
       <Suspense fallback={null}>
         <MobileTabBar />
+      </Suspense>
+      <Suspense fallback={null}>
+        <AdminChatButton />
       </Suspense>
     </>
   );

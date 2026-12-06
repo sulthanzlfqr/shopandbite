@@ -8,11 +8,13 @@ import { FoodImage } from "@/components/food-image";
 import { errorMessage } from "@/lib/api";
 import { EmptyState, OrderStatusBadge, PaymentMethodBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
-import { formatDateTime, ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
+import { cn, formatDate, formatDateTime, ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
 import { formatFee } from "@/lib/fees";
-import { useStore } from "@/lib/store";
+import { toLocalIso } from "@/lib/data/convert";
+import { hasPendingCancel, LOCKED_MESSAGE, orderLocked } from "@/lib/order-rules";
+import { useStore, type AdminOrderAction } from "@/lib/store";
 import { AWAITING_VERIFICATION } from "@/lib/proof/rules";
-import type { Order, OrderProof, OrderStatus, PaymentStatus, PaymentType, ProofCheck, ProofCheckStatus } from "@/lib/types";
+import type { Order, OrderItem, OrderProof, OrderStatus, PaymentStatus, PaymentType, ProofCheck, ProofCheckStatus } from "@/lib/types";
 
 const CHECK_BADGE: Record<ProofCheckStatus, { label: string; className: string }> = {
   match: { label: "✅ Cocok", className: "bg-green/40" },
@@ -28,6 +30,11 @@ function ProofCheckBadge({ check }: { check?: ProofCheck | null }) {
   if (!check) return null;
   const b = CHECK_BADGE[check.status];
   return <span className={`inline-flex rounded-full border-2 border-ink px-2 py-0.5 text-[11px] font-bold whitespace-nowrap ${b.className}`}>{b.label}</span>;
+}
+
+function CancelBadge({ order }: { order: Order }) {
+  if (!hasPendingCancel(order)) return null;
+  return <span className="inline-flex rounded-full border-2 border-ink bg-red-100 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap">Minta batal</span>;
 }
 
 const isAwaiting = (o: Order) => AWAITING_VERIFICATION.includes(o.paymentStatus) && o.status !== "cancelled";
@@ -74,9 +81,10 @@ const PAYMENT_STATUSES = Object.keys(PAYMENT_STATUS_LABEL) as PaymentStatus[];
 
 export function OrdersManager() {
   const params = useSearchParams();
-  const { orders, batches, updateOrder, notify } = useStore();
+  const { orders, batches, updateOrder, notify, paymentSettings } = useStore();
+  const banks = paymentSettings.bankAccounts;
   const [q, setQ] = useState("");
-  const [status, setStatus] = useState<OrderStatus | "all">("all");
+  const [status, setStatus] = useState<OrderStatus | "all" | "cancel-request">("all");
   const [payment, setPayment] = useState<PaymentStatus | "all" | "awaiting">("all");
   const [batchId, setBatchId] = useState("all");
   const [method, setMethod] = useState<PaymentType | "all">("all");
@@ -94,7 +102,7 @@ export function OrdersManager() {
     const rank = (o: Order) => (o.proofCheck ? CHECK_RANK[o.proofCheck.status] : 5);
     return [...orders]
       .sort((a, b) => (payment === "awaiting" ? rank(a) - rank(b) : 0) || b.createdAt.localeCompare(a.createdAt))
-      .filter((o) => status === "all" || o.status === status)
+      .filter((o) => status === "all" || (status === "cancel-request" ? hasPendingCancel(o) : o.status === status))
       .filter((o) => payment === "all" || (payment === "awaiting" ? isAwaiting(o) : o.paymentStatus === payment))
       .filter((o) => batchId === "all" || o.batchId === batchId)
       .filter((o) => method === "all" || o.paymentMethod?.type === method)
@@ -103,6 +111,7 @@ export function OrdersManager() {
 
   const selected = orders.find((o) => o.id === openId) ?? null;
   const needsAction = orders.filter(isAwaiting).length;
+  const cancelRequests = orders.filter(hasPendingCancel).length;
 
   return (
     <>
@@ -119,13 +128,25 @@ export function OrdersManager() {
         </button>
       )}
 
+      {cancelRequests > 0 && (
+        <button
+          type="button"
+          onClick={() => { setStatus("cancel-request"); setPayment("all"); }}
+          className="mb-5 flex w-full items-center justify-between gap-3 rounded-lg border-2 border-ink bg-red-100 px-4 py-3 text-left text-sm font-semibold"
+        >
+          <span>{cancelRequests} pesanan minta batal</span>
+          <ChevronRight className="size-4" />
+        </button>
+      )}
+
       <div className="panel mb-5 grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]">
         <div className="relative sm:col-span-2 xl:col-span-1">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink/50" />
           <input className="input pl-10" placeholder="Cari order ID, nama, WA, kota" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Cari order" />
         </div>
-        <select className="input" value={status} onChange={(e) => setStatus(e.target.value as OrderStatus | "all")} aria-label="Filter status order">
+        <select className="input" value={status} onChange={(e) => setStatus(e.target.value as OrderStatus | "all" | "cancel-request")} aria-label="Filter status order">
           <option value="all">Semua status order</option>
+          <option value="cancel-request">Minta batal</option>
           {ORDER_STATUSES.map((s) => <option key={s} value={s}>{ORDER_STATUS_LABEL[s]}</option>)}
         </select>
         <select className="input" value={payment} onChange={(e) => setPayment(e.target.value as PaymentStatus | "all" | "awaiting")} aria-label="Filter status pembayaran">
@@ -140,7 +161,7 @@ export function OrdersManager() {
         <select className="input" value={method} onChange={(e) => setMethod(e.target.value as PaymentType | "all")} aria-label="Filter metode bayar">
           <option value="all">Semua metode bayar</option>
           <option value="qris">QRIS</option>
-          <option value="ewallet">E-Wallet</option>
+          <option value="ewallet">E-Wallet (lama)</option>
           <option value="bank">Transfer Bank</option>
         </select>
       </div>
@@ -178,12 +199,12 @@ export function OrdersManager() {
                       </p>
                     </td>
                     <td className="hidden px-4 py-3 text-xs lg:table-cell">#{batches.find((b) => b.id === o.batchId)?.number ?? "-"}</td>
-                    <td className="px-4 py-3"><OrderStatusBadge value={o.status} /></td>
+                    <td className="px-4 py-3"><div className="flex flex-col items-start gap-1"><OrderStatusBadge value={o.status} /><CancelBadge order={o} /></div></td>
                     <td className="px-4 py-3">
                       <div className="flex flex-col items-start gap-1">
                         <PaymentStatusBadge value={o.paymentStatus} />
                         <ProofCheckBadge check={o.proofCheck} />
-                        <span className="text-[11px] text-ink/55">{paymentMethodLabel(o.paymentMethod)}</span>
+                        <span className="text-[11px] text-ink/55">{paymentMethodLabel(o.paymentMethod, banks)}</span>
                       </div>
                     </td>
                     <td className="px-4 py-3 text-right font-display font-bold tabular-nums">{rupiah(o.total)}</td>
@@ -206,9 +227,10 @@ export function OrdersManager() {
                   </div>
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     <OrderStatusBadge value={o.status} />
+                    <CancelBadge order={o} />
                     <PaymentStatusBadge value={o.paymentStatus} />
                     <ProofCheckBadge check={o.proofCheck} />
-                    <PaymentMethodBadge value={o.paymentMethod} />
+                    <PaymentMethodBadge value={o.paymentMethod} label={paymentMethodLabel(o.paymentMethod, banks)} />
                   </div>
                 </button>
               </li>
@@ -244,6 +266,8 @@ function OrderDrawer({
   batchName: string;
 }) {
   const [tracking, setTracking] = useState(order?.courierTracking ?? "");
+  const { paymentSettings } = useStore();
+  const banks = paymentSettings.bankAccounts;
 
   if (!order) return null;
 
@@ -254,9 +278,13 @@ function OrderDrawer({
       <div className="space-y-5">
         <div className="flex flex-wrap gap-2">
           <OrderStatusBadge value={order.status} />
+          <CancelBadge order={order} />
           <PaymentStatusBadge value={order.paymentStatus} />
-          <PaymentMethodBadge value={order.paymentMethod} />
+          <PaymentMethodBadge value={order.paymentMethod} label={paymentMethodLabel(order.paymentMethod, banks)} />
         </div>
+
+        <CancelSection order={order} />
+        <RefundSection order={order} />
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
@@ -293,9 +321,10 @@ function OrderDrawer({
           <ul className="mt-2 divide-y divide-ink/10 text-sm">
             {order.items.map((i) => (
               <li key={i.productId} className="flex justify-between gap-3 py-2">
-                <div>
-                  <p className="font-semibold">{i.name} <span className="text-ink/50">×{i.qty}</span></p>
+                <div className="min-w-0">
+                  <p className={cn("font-semibold", i.stockOut?.action === "refund" && "line-through")}>{i.name} <span className="text-ink/50">×{i.qty}</span></p>
                   <p className="text-xs text-ink/50">{i.restaurantName}{order.boxRestaurantIds?.includes(i.restaurantId) ? " (pakai box)" : ""} · {rupiah(i.price)} + jastip {i.feeUnit ? formatFee(i.jastipFee, i.feeUnit) : rupiah(i.jastipFee)}</p>
+                  <ItemStockOutControls order={order} item={i} />
                 </div>
                 <p className="tabular-nums">{rupiah((i.price + i.jastipFee) * i.qty)}</p>
               </li>
@@ -304,21 +333,21 @@ function OrderDrawer({
           <div className="mt-3 space-y-1.5 border-t-2 border-dashed border-ink pt-3">
             <SummaryRow label="Product cost" value={rupiah(order.subtotal)} />
             <SummaryRow label="Jastip fee" value={rupiah(order.jastipTotal)} />
-            <SummaryRow label="Ongkir" value={rupiah(order.deliveryFee)} />
+            {order.deliveryFee > 0 && <SummaryRow label="Ongkir (order lama)" value={rupiah(order.deliveryFee)} />}
             <SummaryRow label="Total payment" value={rupiah(order.total)} strong />
           </div>
         </section>
 
         <section className="rounded-lg border-2 border-ink bg-paper p-4">
-          <p className="kicker text-[10px] text-pink-deep">Payment proof · {paymentMethodLabel(order.paymentMethod)}</p>
+          <p className="kicker text-[10px] text-pink-deep">Payment proof · {paymentMethodLabel(order.paymentMethod, banks)}</p>
           {order.proof ? (
             <p className="mt-2 text-sm text-ink/60">Bukti terupload, lihat panel verifikasi di atas. Upload ke-{order.proofUploads ?? 1} dari 3.</p>
           ) : order.proofUploaded ? (
             <div className="mt-2 grid aspect-[4/3] place-items-center rounded-md border-2 border-dashed border-ink bg-cream stripe-bg text-center text-sm">
               <div>
                 <ImageIcon className="mx-auto size-8" />
-                <p className="mt-2 font-semibold">Bukti dikirim via WhatsApp</p>
-                <p className="text-xs text-ink/60">Belum ada file yang diupload. Cek chat WhatsApp customer.</p>
+                <p className="mt-2 font-semibold">Bukti dikirim via WhatsApp (cadangan)</p>
+                <p className="text-xs text-ink/60">Customer gagal upload di website. Cek chat WhatsApp customer.</p>
               </div>
             </div>
           ) : (
@@ -345,6 +374,142 @@ function OrderDrawer({
         </section>
       </div>
     </Modal>
+  );
+}
+
+function useAdminAction(orderId: string) {
+  const { adminOrderAction, notify } = useStore();
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = async (key: string, action: AdminOrderAction, done: string) => {
+    setBusy(key);
+    try {
+      await adminOrderAction(orderId, action);
+      notify(done);
+      return true;
+    } catch (err) {
+      notify(errorMessage(err, "Gagal, coba lagi ya"));
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  };
+  return { busy, run };
+}
+
+const today = () => toLocalIso(new Date()).slice(0, 10);
+
+function CancelSection({ order }: { order: Order }) {
+  const { busy, run } = useAdminAction(order.id);
+  const [note, setNote] = useState("");
+  const [rejecting, setRejecting] = useState(false);
+  const req = order.cancelRequest;
+  if (!req) return null;
+  const pending = req.status === "pending" && order.status !== "cancelled";
+
+  return (
+    <section className={cn("rounded-lg border-2 border-ink p-4", pending ? "bg-red-100" : "bg-paper")}>
+      <p className="kicker text-[10px] text-pink-deep">Pengajuan pembatalan · {req.status === "pending" ? "menunggu" : req.status === "approved" ? "disetujui" : "ditolak"}</p>
+      <p className="mt-2 text-sm"><strong>Alasan:</strong> {req.reason}</p>
+      <p className="text-xs text-ink/60">Diajukan {formatDateTime(req.requestedAt)}</p>
+      {req.decidedAt && <p className="mt-1 text-xs text-ink/60">Diputuskan {req.decidedBy} · {formatDateTime(req.decidedAt)}{req.note ? ` · ${req.note}` : ""}</p>}
+      {pending && orderLocked(order) && <p className="mt-2 text-xs font-semibold text-red-700">{LOCKED_MESSAGE} Tolak pengajuannya dengan catatan.</p>}
+      {pending && (
+        <div className="mt-3 space-y-2">
+          <div className="flex flex-wrap gap-2">
+            {!orderLocked(order) && (
+              <button type="button" disabled={!!busy} className="btn-primary btn-sm min-h-10 !bg-red-600 !text-white" onClick={() => run("approve", { action: "approve-cancel", note: note.trim() || undefined }, `${order.id} dibatalkan`)}>
+                {busy === "approve" ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Setujui pembatalan
+              </button>
+            )}
+            <button type="button" disabled={!!busy} className="btn-ghost btn-sm min-h-10" onClick={() => setRejecting((v) => !v)}>
+              <X className="size-4" /> Tolak
+            </button>
+          </div>
+          {order.paymentStatus === "paid" && !orderLocked(order) && <p className="text-xs text-ink/60">Pesanan udah lunas, refund {rupiah(order.total)} bakal dicatat pending setelah disetujui.</p>}
+          <textarea rows={2} maxLength={300} className="input py-2" aria-label="Catatan keputusan" value={note} onChange={(e) => setNote(e.target.value)} placeholder={rejecting ? "Catatan penolakan (wajib, dilihat customer)" : "Catatan (opsional)"} />
+          {rejecting && (
+            <button type="button" disabled={!!busy || note.trim().length < 3} className="btn-dark btn-sm min-h-10" onClick={async () => { if (await run("reject", { action: "reject-cancel", note: note.trim() }, "Pengajuan pembatalan ditolak")) setRejecting(false); }}>
+              {busy === "reject" && <Loader2 className="size-4 animate-spin" />} Kirim penolakan
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function RefundForm({ busy, onSubmit }: { busy: boolean; onSubmit: (note: string, date: string) => void }) {
+  const [note, setNote] = useState("");
+  const [date, setDate] = useState(today);
+  return (
+    <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_160px_auto] sm:items-end">
+      <input className="input" aria-label="Catatan refund" placeholder="Catatan, mis. transfer BCA" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
+      <input type="date" className="input" aria-label="Tanggal refund" value={date} onChange={(e) => setDate(e.target.value)} />
+      <button type="button" disabled={busy || !date} className="btn-dark btn-sm min-h-12" onClick={() => onSubmit(note.trim(), date)}>
+        {busy && <Loader2 className="size-4 animate-spin" />} Sudah direfund
+      </button>
+    </div>
+  );
+}
+
+function RefundSection({ order }: { order: Order }) {
+  const { busy, run } = useAdminAction(order.id);
+  const refund = order.refund;
+  if (!refund) return null;
+  return (
+    <section className={cn("rounded-lg border-2 border-ink p-4", refund.status === "pending" ? "bg-yellow" : "bg-green/25")}>
+      <p className="kicker text-[10px] text-pink-deep">Refund pesanan · {refund.status === "pending" ? "pending" : "sudah direfund"}</p>
+      <p className="mt-1 font-display text-xl font-bold tabular-nums">{rupiah(refund.amount)}</p>
+      {refund.refundedAt && <p className="text-xs text-ink/60">Direfund {formatDate(refund.refundedAt)}{refund.refundedBy ? ` oleh ${refund.refundedBy}` : ""}{refund.note ? ` · ${refund.note}` : ""}</p>}
+      {refund.status === "pending" && <RefundForm busy={busy === "refund"} onSubmit={(note, refundedAt) => run("refund", { action: "mark-refunded", note: note || undefined, refundedAt }, "Refund ditandai selesai")} />}
+    </section>
+  );
+}
+
+function ItemStockOutControls({ order, item }: { order: Order; item: OrderItem }) {
+  const { products } = useStore();
+  const { busy, run } = useAdminAction(order.id);
+  const [open, setOpen] = useState(false);
+  const [replacementId, setReplacementId] = useState("");
+  const so = item.stockOut;
+  const closed = order.status === "cancelled" || order.status === "completed";
+
+  if (so?.action === "replace") return <p className="mt-1 text-xs font-semibold text-pink-deep">Habis · diganti dari {so.from.name}</p>;
+  if (so?.action === "refund") {
+    return (
+      <div className="mt-1">
+        <p className="text-xs font-semibold text-red-700">Habis · refund item {rupiah(so.amount)} · {so.status === "refunded" ? `sudah direfund${so.refundedAt ? ` ${formatDate(so.refundedAt)}` : ""}${so.note ? ` · ${so.note}` : ""}` : "pending"}</p>
+        {so.status === "pending" && <RefundForm busy={busy === "item-refunded"} onSubmit={(note, refundedAt) => run("item-refunded", { action: "mark-item-refunded", productId: item.productId, note: note || undefined, refundedAt }, "Refund item ditandai selesai")} />}
+      </div>
+    );
+  }
+  if (closed) return null;
+
+  const options = products.filter((p) => p.restaurantId === item.restaurantId && p.price === item.price && p.id !== item.productId && !order.items.some((i) => i.productId === p.id));
+
+  return (
+    <div className="mt-1">
+      <button type="button" className="text-xs font-semibold underline underline-offset-4" onClick={() => setOpen((v) => !v)}>
+        {open ? "Batal" : "Tandai habis"}
+      </button>
+      {open && (
+        <div className="mt-2 space-y-2 rounded-md border-2 border-dashed border-ink p-3">
+          <p className="text-xs font-semibold">Ganti varian (harga sama persis {rupiah(item.price)})</p>
+          <div className="flex gap-2">
+            <select className="input min-h-10 text-sm" aria-label="Produk pengganti" value={replacementId} onChange={(e) => setReplacementId(e.target.value)}>
+              <option value="">{options.length ? "Pilih produk pengganti" : "Gak ada produk dengan harga sama"}</option>
+              {options.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+            <button type="button" disabled={!replacementId || !!busy} className="btn-dark btn-sm min-h-10 shrink-0" onClick={async () => { if (await run("replace", { action: "replace-item", productId: item.productId, replacementId }, "Item diganti")) setOpen(false); }}>
+              {busy === "replace" && <Loader2 className="size-4 animate-spin" />} Ganti
+            </button>
+          </div>
+          <button type="button" disabled={!!busy} className="btn-ghost btn-sm min-h-10" onClick={async () => { if (await run("refund-item", { action: "refund-item", productId: item.productId }, "Refund item dicatat")) setOpen(false); }}>
+            {busy === "refund-item" && <Loader2 className="size-4 animate-spin" />} Refund item {rupiah((item.price + item.jastipFee) * item.qty)}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 

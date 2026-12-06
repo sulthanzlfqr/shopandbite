@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ArrowUpRight, Clock, MapPin, Minus, Plus } from "lucide-react";
+import { InstagramIcon } from "@/components/brand";
 import { FoodImage } from "@/components/food-image";
 import { AvailabilityBadge } from "@/components/ui";
 import { getAvailability, isPurchasable, nextBatchFor, openBatchesFor } from "@/lib/availability";
@@ -86,6 +87,11 @@ export function RestaurantCard({ restaurant, compact }: { restaurant: Restaurant
           {restaurant.isAvailable ? (buyable > 0 ? `${buyable} menu bisa dipesan` : "Batch berikutnya") : "Lagi tutup"}
         </span>
         {!compact && <p className="mt-3 line-clamp-2 text-sm text-ink/70">{restaurant.description}</p>}
+        {restaurant.instagram && (
+          <p className="mt-2 flex items-center gap-1.5 text-xs text-ink/65">
+            <InstagramIcon className="size-3.5 shrink-0 text-pink-deep" /> <span className="truncate">Foto lengkap di IG @{restaurant.instagram}</span>
+          </p>
+        )}
         {preview.length > 0 && (
           <div className="mt-auto pt-4">
             <p className="text-[10px] font-bold tracking-wider text-ink/50 uppercase">Menu pilihan</p>
@@ -111,12 +117,7 @@ export function MenuItemCard({ product, restaurant, layout = "row" }: { product:
   const target = openBatchesFor(product, batches)[0];
   const upcoming = nextBatchFor(product, batches);
   const inCart = cart.find((c) => c.productId === product.id);
-  const storeOnly = product.batchIds.length === 0;
-  const badge = storeOnly ? (
-    <span className="inline-flex items-center rounded-sm border-2 border-dashed border-ink/50 bg-paper px-2 py-0.5 font-display text-[10px] font-bold tracking-wider whitespace-nowrap text-ink/60 uppercase">Menu toko</span>
-  ) : (
-    <AvailabilityBadge value={availability} />
-  );
+  const badge = <AvailabilityBadge value={availability} />;
 
   const control =
     canBuy && target ? (
@@ -138,7 +139,7 @@ export function MenuItemCard({ product, restaurant, layout = "row" }: { product:
     ) : (
       <span className="inline-flex min-h-10 items-center gap-1.5 rounded-md border-2 border-dashed border-ink/40 px-2.5 text-[11px] font-semibold text-ink/60">
         <Clock className="size-3.5 shrink-0" />
-        {storeOnly ? "Gak ikut jastip" : availability === "sold-out" ? "Lagi habis" : upcoming ? `Batch #${upcoming.number} · ${formatDay(upcoming.shoppingDate)}` : "Belum ada jadwal"}
+        {availability === "sold-out" ? "Lagi habis" : upcoming ? `Batch #${upcoming.number} · ${formatDay(upcoming.shoppingDate)}` : "Belum ada jadwal"}
       </span>
     );
 
@@ -154,7 +155,7 @@ export function MenuItemCard({ product, restaurant, layout = "row" }: { product:
           <h3 className="mt-0.5 font-display text-base leading-tight font-bold">{product.name}</h3>
           <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2">
             <span className="font-display text-lg font-bold tabular-nums">{rupiah(product.price)}</span>
-            <span className="text-xs text-ink/60">{storeOnly ? "Gak ikut jastip" : feeLabel(product)}</span>
+            <span className="text-xs text-ink/60">{feeLabel(product)}</span>
           </p>
           <div className="mt-auto pt-3 [&>*]:w-full [&>div]:justify-between">{control}</div>
         </div>
@@ -174,7 +175,7 @@ export function MenuItemCard({ product, restaurant, layout = "row" }: { product:
         <p className="mt-1 line-clamp-2 text-sm text-ink/65">{product.description}</p>
         <p className="mt-2 flex flex-wrap items-baseline gap-x-2">
           <span className="font-display text-lg font-bold tabular-nums">{rupiah(product.price)}</span>
-          <span className="text-xs text-ink/60">{storeOnly ? "Gak ikut jastip" : feeLabel(product)}{product.unit ? ` · ${product.unit}` : ""}</span>
+          <span className="text-xs text-ink/60">{feeLabel(product)}{product.unit ? ` · ${product.unit}` : ""}</span>
         </p>
       </div>
       <div className="flex w-28 shrink-0 flex-col items-end gap-2 sm:w-36">

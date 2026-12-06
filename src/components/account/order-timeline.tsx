@@ -1,5 +1,5 @@
-import { Check, X } from "lucide-react";
-import { cn, formatDay } from "@/lib/format";
+import { Check, RotateCcw, X } from "lucide-react";
+import { cn, formatDate, formatDateTime, formatDay, rupiah } from "@/lib/format";
 import type { Batch, Order } from "@/lib/types";
 
 type StepState = "done" | "current" | "todo" | "error";
@@ -26,7 +26,7 @@ export function timelineSteps(order: Order, batch?: Batch) {
     { title: "Pesanan dibuat", state: "done" },
     {
       title: "Menunggu pembayaran",
-      note: rejected ? "Bukti bayar ditolak. Kirim ulang lewat WhatsApp ya." : proof ? "Bukti udah dikirim, lagi dicek admin." : !paid ? "Bayar dan kirim bukti lewat WhatsApp." : undefined,
+      note: rejected ? "Bukti bayar ditolak. Upload ulang bukti bayar di halaman pesanan ya." : proof ? "Bukti udah di-upload, menunggu verifikasi admin." : !paid ? "Bayar, terus upload bukti bayar di halaman pesanan." : undefined,
       state: rejected ? "error" : paid || r > 0 ? "done" : "current",
     },
     { title: "Pembayaran diverifikasi", state: paid ? "done" : proof ? "current" : "todo" },
@@ -42,6 +42,35 @@ export function timelineSteps(order: Order, batch?: Batch) {
   return steps;
 }
 
+const CANCEL_LABEL = { pending: "Pengajuan pembatalan lagi dicek admin", approved: "Pembatalan disetujui admin", rejected: "Pengajuan pembatalan ditolak admin" } as const;
+
+export function CancelRefundStatus({ order }: { order: Order }) {
+  const req = order.cancelRequest;
+  const refund = order.refund;
+  if (!req && !refund) return null;
+  return (
+    <div className="space-y-3">
+      {req && (
+        <div className={cn("rounded-xl border-2 border-ink p-4 text-sm", req.status === "pending" ? "bg-yellow" : req.status === "approved" ? "bg-pink-soft" : "bg-paper")}>
+          <p className="font-display font-bold">{CANCEL_LABEL[req.status]}</p>
+          <p className="mt-1 text-ink/70">Diajukan {formatDateTime(req.requestedAt)} · alasan: {req.reason}</p>
+          {req.decidedAt && <p className="mt-1 text-ink/70">Diputuskan {formatDateTime(req.decidedAt)}{req.note ? ` · catatan admin: ${req.note}` : ""}</p>}
+        </div>
+      )}
+      {refund && (
+        <div className={cn("flex items-start gap-3 rounded-xl border-2 border-ink p-4 text-sm", refund.status === "refunded" ? "bg-green/25" : "bg-paper")}>
+          <RotateCcw className="mt-0.5 size-4 shrink-0 text-pink-deep" />
+          <div>
+            <p className="font-display font-bold">{refund.status === "refunded" ? "Refund udah ditransfer" : "Refund lagi diproses admin"} · {rupiah(refund.amount)}</p>
+            {refund.refundedAt && <p className="mt-0.5 text-ink/70">Tanggal refund {formatDate(refund.refundedAt)}</p>}
+            {refund.note && <p className="mt-0.5 text-ink/70">Catatan: {refund.note}</p>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function OrderTimeline({ order, batch }: { order: Order; batch?: Batch }) {
   if (order.status === "cancelled") {
     return (
@@ -51,7 +80,7 @@ export function OrderTimeline({ order, batch }: { order: Order; batch?: Batch })
         </span>
         <div>
           <p className="font-display font-bold">Pesanan dibatalkan</p>
-          <p className="mt-0.5 text-ink/70">{order.paymentStatus === "refunded" ? "Dana kamu udah dikembalikan." : "Hubungi admin kalau ada pertanyaan."} {order.notes}</p>
+          <p className="mt-0.5 text-ink/70">{order.paymentStatus === "refunded" ? "Dana kamu udah dikembalikan." : "Hubungi admin kalau ada pertanyaan."}</p>
         </div>
       </div>
     );

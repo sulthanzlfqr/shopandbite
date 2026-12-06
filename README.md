@@ -53,8 +53,10 @@ State seluruh app ada di `src/lib/store.tsx` dan disimpan di localStorage key `s
 ## Catatan
 
 - Foto produk dari Unsplash. Kalau gagal load (offline), otomatis diganti placeholder bergaris dengan nama produk.
-- QRIS dan bukti bayar hanya placeholder. Verifikasi pembayaran manual via WhatsApp.
-- Kontak (WA admin, Instagram) dan detail rekening/e-wallet placeholder ada di `src/lib/config.ts`.
+- Pembayaran cuma transfer bank atau QRIS. Rekening dan gambar QRIS diatur di `/admin/payments` (Firestore `settings/public.bankAccounts` dan `qrisImageUrl`, gambar QRIS di R2 bucket publik). Rekening default untuk seed ada di `src/lib/config.ts`.
+- Bukti bayar wajib di-upload di website (R2 private). WhatsApp cuma buat konfirmasi pesanan dan cadangan kalau upload gagal.
+- Ongkir gak masuk total, dibayar customer langsung ke kurir.
+- Teks ketentuan jastip ada di `src/lib/terms.ts` (`TERMS_VERSION`). Order baru wajib setuju ketentuan versi terbaru.
 - Login Google masih mock di `src/lib/auth.ts` (interface `AuthProvider`), tinggal diganti implementasi Firebase Auth.
 - Menu resto masih contoh (`isDemo: true`) dan ditandai di UI. Ganti lewat `/admin/menu`.
 
@@ -80,3 +82,12 @@ Pindah ke paid tier: aktifkan billing di project Google Cloud, buat API key dari
 Daftar nama penerima (merchant GoPay/DANA Bisnis, nama rekening) diatur di `/admin/settings` dan disimpan di Firestore `settings/payment.paymentRecipientNames`.
 
 Koleksi Firestore yang dipakai server (gak bisa diakses dari client): `paymentRefs` (klaim nomor referensi), `proofHashes` (klaim hash gambar), `rateLimits`.
+
+## Migrasi v1.3
+
+`scripts/migrate-v1-3.ts` menyesuaikan data Firestore dengan aturan v1.3: fee per resto (`feeRule`, `bundleFee`), Instagram resto, minuman (fee Rp5.000/cup dan masuk batch aktif), menu Rochi dan Salt, serta rekening di `settings/public`. Script ini idempotent dan gak menyentuh order.
+
+```bash
+npm run migrate:v1-3 -- --dry-run
+npm run migrate:v1-3
+```

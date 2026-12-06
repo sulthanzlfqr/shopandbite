@@ -28,6 +28,7 @@ export function Footer() {
               <li><Link className="hover:text-pink-deep" href="/#jadwal">Jadwal Jastip</Link></li>
               <li><Link className="hover:text-pink-deep" href="/account/orders">Cek Pesanan</Link></li>
               <li><Link className="hover:text-pink-deep" href="/account">Akun Saya</Link></li>
+              <li><Link className="hover:text-pink-deep" href="/ketentuan">Ketentuan Jastip</Link></li>
             </ul>
           </div>
           <div>

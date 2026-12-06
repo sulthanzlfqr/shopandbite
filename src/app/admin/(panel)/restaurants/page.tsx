@@ -8,10 +8,10 @@ import { ImageUploadButton } from "@/components/admin/image-upload";
 import { RestaurantCover, RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { EmptyState } from "@/components/ui";
 import { FOOD_CATEGORIES } from "@/lib/mock-data";
-import { DEFAULT_FEE_RULE, FEE_MATCH_LABEL, FEE_UNITS, feeRuleSummary } from "@/lib/fees";
+import { DEFAULT_FEE_RULE, DRINK_FEE, FEE_UNITS, feeRuleSummary, formatFee } from "@/lib/fees";
 import { cn, slugify } from "@/lib/format";
 import { newId, useStore } from "@/lib/store";
-import type { FeeOverride, FeeOverrideMatch, FeeRule, FeeUnit, FoodCategory, Restaurant } from "@/lib/types";
+import type { FeeRule, FeeUnit, FoodCategory, Restaurant } from "@/lib/types";
 
 const TONES = ["#FFE08A", "#E47AB5", "#F28AB8", "#65B77C", "#3D2E36", "#F5C7DE"];
 
@@ -30,10 +30,8 @@ const blank: Restaurant = {
   featured: true,
   createdAt: "",
   feeRule: { ...DEFAULT_FEE_RULE },
-  feeOverrides: [],
+  bundleFee: null,
 };
-
-const MATCHES: FeeOverrideMatch[] = ["bundle", "drink"];
 
 export default function RestaurantsAdminPage() {
   const { restaurants, products, saveRestaurant, deleteRestaurant, notify } = useStore();
@@ -85,7 +83,7 @@ export default function RestaurantsAdminPage() {
                   </div>
                   <p className="mt-2 line-clamp-2 text-sm text-ink/70">{r.description}</p>
                   <p className="mt-2 text-xs text-ink/60">{menuCount} menu · kategori: {r.menuCategories.join(", ")}</p>
-                  <p className="mt-1 text-xs font-semibold text-pink-deep">{feeRuleSummary(r) || "Fee jastip belum diatur"}</p>
+                  <p className="mt-1 text-xs font-semibold text-pink-deep">{feeRuleSummary(r, { hasDrinks: products.some((p) => p.restaurantId === r.id && p.isDrink) }) || "Fee jastip belum diatur"}</p>
                   <div className="mt-auto flex flex-wrap gap-2 pt-4">
                     <Link href={`/admin/menu?restaurant=${r.id}`} className="btn-dark btn-sm min-h-10"><UtensilsCrossed className="size-4" /> Kelola menu</Link>
                     <button type="button" onClick={() => setEditing(r)} className="btn-ghost btn-sm min-h-10"><Pencil className="size-4" /> Edit</button>
@@ -138,7 +136,7 @@ export default function RestaurantsAdminPage() {
 
 function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onClose: () => void; onSave: (r: Restaurant) => void }) {
   const { uploadImage } = useStore();
-  const [form, setForm] = useState<Restaurant>({ ...initial, feeRule: initial.feeRule ?? { ...DEFAULT_FEE_RULE }, feeOverrides: initial.feeOverrides ?? [] });
+  const [form, setForm] = useState<Restaurant>({ ...initial, feeRule: initial.feeRule ?? { ...DEFAULT_FEE_RULE }, bundleFee: initial.bundleFee ?? null });
   const [cats, setCats] = useState(initial.menuCategories.join(", "));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = <K extends keyof Restaurant>(k: K, v: Restaurant[K]) => setForm((f) => ({ ...f, [k]: v }));
@@ -154,20 +152,17 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
     if (!(rule.amount >= 0)) e.fee = "Fee tidak boleh negatif";
     if (rule.minQty !== undefined && !(Number.isInteger(rule.minQty) && rule.minQty >= 1)) e.fee = "Minimal qty harus bilangan bulat ≥ 1";
     if (rule.boxMultiple !== undefined && !(Number.isInteger(rule.boxMultiple) && rule.boxMultiple >= 2)) e.fee = "Isi box harus bilangan bulat ≥ 2";
-    if ((form.feeOverrides ?? []).some((o) => !(o.amount >= 0))) e.fee = "Fee khusus tidak boleh negatif";
+    if (form.bundleFee !== null && form.bundleFee !== undefined && !(form.bundleFee > 0)) e.fee = "Fee bundling harus lebih dari 0";
     setErrors(e);
     if (Object.keys(e).length) return;
     const feeRule: FeeRule = { amount: rule.amount, unit: rule.unit };
     if (rule.minQty && rule.minQty > 1) feeRule.minQty = rule.minQty;
     if (rule.boxMultiple && rule.boxMultiple > 1) feeRule.boxMultiple = rule.boxMultiple;
-    onSave({ ...form, name: form.name.trim(), description: form.description.trim(), location: form.location.trim(), menuCategories, feeRule, feeOverrides: form.feeOverrides ?? [] });
+    onSave({ ...form, name: form.name.trim(), description: form.description.trim(), location: form.location.trim(), menuCategories, feeRule, bundleFee: form.bundleFee ?? null });
   };
   const err = (k: string) => errors[k] && <p className="mt-1 text-xs font-medium text-red-700">{errors[k]}</p>;
   const setRule = (patch: Partial<FeeRule>) => setForm((f) => ({ ...f, feeRule: { ...f.feeRule, ...patch } }));
   const optionalInt = (v: string) => (v.trim() === "" ? undefined : Number(v));
-  const overrideOf = (m: FeeOverrideMatch) => (form.feeOverrides ?? []).find((o) => o.match === m);
-  const setOverride = (m: FeeOverrideMatch, next: FeeOverride | null) =>
-    setForm((f) => ({ ...f, feeOverrides: [...(f.feeOverrides ?? []).filter((o) => o.match !== m), ...(next ? [next] : [])] }));
   const upload = (kind: "restaurant-cover" | "restaurant-logo", field: "coverImage" | "logo") => async (file: File) => {
     const id = form.id || newId("r-");
     if (!form.id) set("id", id);
@@ -242,27 +237,16 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
             </div>
           </div>
           <p className="mt-1 text-xs text-ink/55">Min. qty dihitung dari total pcs resto ini dalam satu order. Isi box memunculkan opsi &quot;Pakai box&quot; di keranjang, totalnya wajib kelipatan angka ini.</p>
-          <div className="mt-4 space-y-3">
-            {MATCHES.map((m) => {
-              const o = overrideOf(m);
-              return (
-                <div key={m} className="grid items-end gap-3 sm:grid-cols-[1fr_140px_120px]">
-                  <label className="flex min-h-11 items-center gap-2 rounded-md border-2 border-ink bg-paper px-3 text-sm font-semibold">
-                    <input type="checkbox" className="size-4 accent-[#F28AB8]" checked={!!o} onChange={(e) => setOverride(m, e.target.checked ? { match: m, amount: form.feeRule.amount, unit: m === "drink" ? "cup" : "bundling" } : null)} />
-                    Fee khusus {FEE_MATCH_LABEL[m].toLowerCase()}
-                  </label>
-                  {o && (
-                    <>
-                      <input type="number" inputMode="numeric" min={0} step={1000} aria-label={"Nominal fee " + FEE_MATCH_LABEL[m]} className="input" value={o.amount} onChange={(e) => setOverride(m, { ...o, amount: Number(e.target.value) })} />
-                      <select aria-label={"Satuan fee " + FEE_MATCH_LABEL[m]} className="input" value={o.unit} onChange={(e) => setOverride(m, { ...o, unit: e.target.value as FeeUnit })}>
-                        {FEE_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-                      </select>
-                    </>
-                  )}
-                </div>
-              );
-            })}
+          <div className="mt-4 grid items-end gap-3 sm:grid-cols-[1fr_180px]">
+            <label className="flex min-h-11 items-center gap-2 rounded-md border-2 border-ink bg-paper px-3 text-sm font-semibold">
+              <input type="checkbox" className="size-4 accent-[#F28AB8]" checked={form.bundleFee !== null && form.bundleFee !== undefined} onChange={(e) => set("bundleFee", e.target.checked ? 35000 : null)} />
+              Fee bundling (produk paket)
+            </label>
+            {form.bundleFee !== null && form.bundleFee !== undefined && (
+              <input type="number" inputMode="numeric" min={0} step={1000} aria-label="Nominal fee bundling per bundling" className="input" value={form.bundleFee} onChange={(e) => set("bundleFee", Number(e.target.value))} />
+            )}
           </div>
+          <p className="mt-1 text-xs text-ink/55">Fee bundling dipakai produk yang ditandai bundling, satuannya per bundling. Minuman selalu {formatFee(DRINK_FEE.amount, DRINK_FEE.unit)}.</p>
           {err("fee")}
         </fieldset>
         <div>

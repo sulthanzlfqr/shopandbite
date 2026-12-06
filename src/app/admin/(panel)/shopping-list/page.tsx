@@ -8,6 +8,7 @@ import { Wordmark } from "@/components/brand";
 import { batchLabel, openBatches } from "@/lib/availability";
 import { cn, formatDay, rupiah } from "@/lib/format";
 import { useStore } from "@/lib/store";
+import { activeItems } from "@/lib/order-rules";
 
 type Row = { productId: string; name: string; price: number; qty: number; orders: number };
 
@@ -27,7 +28,7 @@ export default function ShoppingListPage() {
       const name = o.items.find((i) => i.restaurantId === rid)?.restaurantName;
       if (name) boxOrders.set(name, (boxOrders.get(name) ?? 0) + 1);
     }
-    for (const i of o.items) {
+    for (const i of activeItems(o)) {
       const store = byStore.get(i.restaurantName) ?? new Map<string, Row>();
       const row = store.get(i.productId) ?? { productId: i.productId, name: i.name, price: i.price, qty: 0, orders: 0 };
       row.qty += i.qty;
@@ -70,7 +71,7 @@ export default function ShoppingListPage() {
             {batches.map((b) => <option key={b.id} value={b.id}>{batchLabel(b)} ({b.status})</option>)}
           </select>
         </div>
-        <p className="text-xs text-ink/60 sm:max-w-64">Hanya dari order dengan payment <strong>Paid</strong>. {pendingCount > 0 && `${pendingCount} order lain belum lunas & tidak dihitung.`}</p>
+        <p className="text-xs text-ink/60 sm:max-w-64">Hanya dari order dengan payment <strong>Paid</strong>. {pendingCount > 0 && `${pendingCount} order lain belum lunas & tidak dihitung.`} Item yang habis ditandai lewat detail order (ganti varian atau refund), item refund gak masuk daftar.</p>
       </div>
 
       <div className="mb-6 hidden print:block">

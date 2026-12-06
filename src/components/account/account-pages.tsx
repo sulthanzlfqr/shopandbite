@@ -3,14 +3,18 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ArrowLeft, ChevronRight, LogOut, MapPin, MessageCircle, Plus, ReceiptText, Settings, Store, Truck } from "lucide-react";
+import { ArrowLeft, ChevronRight, Loader2, LogOut, MapPin, MessageCircle, Pencil, Plus, ReceiptText, Settings, Store, Truck, XCircle } from "lucide-react";
 import { AddressCard, AddressForm, blankAddress } from "@/components/account/address-form";
-import { OrderTimeline } from "@/components/account/order-timeline";
+import { CancelRefundStatus, OrderTimeline } from "@/components/account/order-timeline";
+import { ProofUpload } from "@/components/shop/proof-upload";
 import { Modal } from "@/components/modal";
 import { Avatar } from "@/components/shop/navbar";
 import { EmptyState, OrderStatusBadge, PaymentMethodBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
-import { cn, formatDate, formatDateTime, normalizePhone, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
+import { errorMessage } from "@/lib/api";
+import { SHIPPING_NOTE } from "@/lib/config";
+import { adminChatMessage, cancelChatMessage, cn, formatDate, formatDateTime, normalizePhone, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
+import { canEditOrder, canRequestCancel, LOCKED_MESSAGE, orderLocked } from "@/lib/order-rules";
 import { useStore } from "@/lib/store";
 import type { Address, Order } from "@/lib/types";
 
@@ -251,8 +255,134 @@ export function AccountOrdersPage() {
   );
 }
 
+function ItemChange({ item }: { item: Order["items"][number] }) {
+  const so = item.stockOut;
+  if (!so) return null;
+  if (so.action === "replace") return <span className="block text-xs font-semibold text-pink-deep">Stok habis, diganti dari {so.from.name} (harga sama)</span>;
+  return (
+    <span className="block text-xs font-semibold text-red-700">
+      Stok habis · refund {rupiah(so.amount)} {so.status === "refunded" ? `udah ditransfer${so.refundedAt ? ` ${formatDate(so.refundedAt)}` : ""}` : "lagi diproses"}
+    </span>
+  );
+}
+
+function CancelRequestModal({ order, onClose }: { order: Order; onClose: () => void }) {
+  const { requestCancel, notify } = useStore();
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async () => {
+    setError(null);
+    if (reason.trim().length < 5) return setError("Tulis alasan pembatalan minimal 5 karakter ya.");
+    setBusy(true);
+    try {
+      await requestCancel(order.id, reason.trim());
+      notify("Pengajuan pembatalan terkirim");
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err, "Gagal mengirim pengajuan. Coba lagi ya."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Ajukan pembatalan"
+      footer={
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-ghost btn-sm min-h-11" onClick={onClose}>Batal</button>
+          <button type="button" className="btn-primary btn-sm min-h-11" disabled={busy} onClick={submit}>
+            {busy && <Loader2 className="size-4 animate-spin" />} Kirim pengajuan
+          </button>
+        </div>
+      }
+    >
+      <div className="space-y-4 text-sm">
+        <p className="font-semibold">Chat admin dulu ya buat konfirmasi pembatalan</p>
+        <a href={waLink(cancelChatMessage(order.id))} target="_blank" rel="noreferrer" className="btn-primary btn-sm min-h-11 !bg-green">
+          <MessageCircle className="size-4" /> Chat admin via WhatsApp
+        </a>
+        <div>
+          <label htmlFor="cancel-reason" className="label">Alasan pembatalan</label>
+          <textarea id="cancel-reason" rows={3} maxLength={300} className="input py-3" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Contoh: salah pilih menu" />
+        </div>
+        <p className="text-xs text-ink/60">Status pesanan belum berubah sampai admin setuju. Kalau udah bayar, refund diproses manual setelah disetujui.</p>
+        {error && <p className="font-medium text-red-700">{error}</p>}
+      </div>
+    </Modal>
+  );
+}
+
+function EditOrderModal({ order, addresses, onClose }: { order: Order; addresses: Address[]; onClose: () => void }) {
+  const { editOrder, notify } = useStore();
+  const [notes, setNotes] = useState(order.notes ?? "");
+  const [addressId, setAddressId] = useState(order.addressId ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async () => {
+    setError(null);
+    const patch: { notes?: string; addressId?: string } = {};
+    if (notes.trim() !== (order.notes ?? "")) patch.notes = notes.trim();
+    if (order.delivery === "courier" && addressId && addressId !== order.addressId) patch.addressId = addressId;
+    if (!Object.keys(patch).length) return onClose();
+    setBusy(true);
+    try {
+      await editOrder(order.id, patch);
+      notify("Pesanan diperbarui");
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err, "Gagal menyimpan perubahan. Coba lagi ya."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Ubah pesanan"
+      footer={
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-ghost btn-sm min-h-11" onClick={onClose}>Batal</button>
+          <button type="button" className="btn-primary btn-sm min-h-11" disabled={busy} onClick={submit}>
+            {busy && <Loader2 className="size-4 animate-spin" />} Simpan
+          </button>
+        </div>
+      }
+    >
+      <div className="space-y-4 text-sm">
+        {order.delivery === "courier" && (
+          <div>
+            <label htmlFor="edit-address" className="label">Alamat pengiriman</label>
+            <select id="edit-address" className="input" value={addressId} onChange={(e) => setAddressId(e.target.value)}>
+              {!addresses.some((a) => a.id === addressId) && <option value={addressId}>{order.addressLabel ?? "Alamat saat ini"}</option>}
+              {addresses.map((a) => (
+                <option key={a.id} value={a.id}>{a.label} · {a.address}</option>
+              ))}
+            </select>
+          </div>
+        )}
+        <div>
+          <label htmlFor="edit-notes" className="label">Catatan</label>
+          <textarea id="edit-notes" rows={3} maxLength={300} className="input py-3" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </div>
+        <p className="text-xs text-ink/60">Mau nambah menu? Buat pesanan baru terpisah, terus konfirmasi ke admin ya. Setelah pesanan masuk tahap belanja, pesanan gak bisa diubah lagi.</p>
+        {error && <p className="font-medium text-red-700">{error}</p>}
+      </div>
+    </Modal>
+  );
+}
+
 export function AccountOrderDetail({ id }: { id: string }) {
-  const { customer, hydrated, ordersReady, orders, batches } = useStore();
+  const { customer, hydrated, ordersReady, orders, batches, paymentSettings } = useStore();
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   if (!hydrated || !ordersReady) return <div className="h-[70vh]" />;
   if (!customer) return <LoginGate next={`/account/orders/${id}`} />;
   const order = orders.find((o) => o.id === id && o.customerId === customer.id);
@@ -266,6 +396,8 @@ export function AccountOrderDetail({ id }: { id: string }) {
   const batch = batches.find((b) => b.id === order.batchId);
   const groups = Array.from(order.items.reduce((m, i) => m.set(i.restaurantName, [...(m.get(i.restaurantName) ?? []), i]), new Map<string, Order["items"]>()));
   const unpaid = order.paymentStatus === "unpaid" || order.paymentStatus === "rejected";
+  const editable = canEditOrder(order);
+  const cancellable = canRequestCancel(order);
 
   return (
     <div className="mx-auto max-w-5xl px-4 pt-8 pb-28 sm:px-6 md:pb-20 lg:px-8">
@@ -285,14 +417,17 @@ export function AccountOrderDetail({ id }: { id: string }) {
 
       {unpaid && order.status !== "cancelled" && (
         <div className="mt-6 flex flex-col gap-3 rounded-xl border-2 border-ink bg-yellow p-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm font-semibold">{order.paymentStatus === "rejected" ? "Bukti bayar kamu ditolak. Cek lagi dan kirim ulang ya." : "Pesanan ini belum dibayar."}</p>
+          <p className="text-sm font-semibold">{order.paymentStatus === "rejected" ? "Bukti bayar kamu ditolak. Cek lagi dan upload ulang ya." : "Pesanan ini belum dibayar."}</p>
           <Link href={`/payment?order=${order.id}`} className="btn-primary btn-sm min-h-11">Bayar sekarang</Link>
         </div>
       )}
 
+      {order.status !== "cancelled" && <ProofUpload order={order} className="mt-6" />}
+
       <div className="mt-8 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
-        <section className="rounded-xl border-2 border-ink bg-paper p-5 sm:p-6">
-          <h2 className="mb-5 font-display text-xl font-bold">Status pesanan</h2>
+        <section className="space-y-5 rounded-xl border-2 border-ink bg-paper p-5 sm:p-6">
+          <h2 className="font-display text-xl font-bold">Status pesanan</h2>
+          <CancelRefundStatus order={order} />
           <OrderTimeline order={order} batch={batch} />
         </section>
 
@@ -303,10 +438,13 @@ export function AccountOrderDetail({ id }: { id: string }) {
               {groups.map(([rest, items]) => (
                 <div key={rest}>
                   <p className="text-xs font-bold tracking-wider text-pink-deep uppercase">{rest}</p>
-                  <ul className="mt-1 space-y-1 text-sm">
+                  <ul className="mt-1 space-y-1.5 text-sm">
                     {items.map((i) => (
                       <li key={i.productId} className="flex justify-between gap-3">
-                        <span>{i.qty}× {i.name}</span>
+                        <span className="min-w-0">
+                          <span className={cn(i.stockOut?.action === "refund" && "line-through")}>{i.qty}× {i.name}</span>
+                          <ItemChange item={i} />
+                        </span>
                         <span className="shrink-0 tabular-nums">{rupiah((i.price + i.jastipFee) * i.qty)}</span>
                       </li>
                     ))}
@@ -318,34 +456,54 @@ export function AccountOrderDetail({ id }: { id: string }) {
             <div className="space-y-2">
               <SummaryRow label="Subtotal produk" value={rupiah(order.subtotal)} />
               <SummaryRow label="Fee jastip" value={rupiah(order.jastipTotal)} />
-              <SummaryRow label="Ongkir" value={rupiah(order.deliveryFee)} />
+              {order.deliveryFee > 0 && <SummaryRow label="Ongkir (pesanan lama)" value={rupiah(order.deliveryFee)} />}
               <SummaryRow label="Total bayar" value={rupiah(order.total)} strong />
             </div>
             <div className="mt-4 flex items-center justify-between gap-2 text-sm">
               <span className="text-ink/60">Metode bayar</span>
-              <PaymentMethodBadge value={order.paymentMethod} />
+              <PaymentMethodBadge value={order.paymentMethod} label={paymentMethodLabel(order.paymentMethod, paymentSettings.bankAccounts)} />
             </div>
           </section>
 
           <section className="rounded-xl border-2 border-ink bg-yellow-soft p-5 text-ink">
             <p className="flex items-center gap-2 font-display font-bold"><Truck className="size-4 text-pink-deep" /> {order.delivery === "courier" ? "Dikirim" : "Ambil sendiri"}</p>
             {order.delivery === "courier" ? (
-              <p className="mt-2 text-sm text-ink/80">
-                {order.addressLabel && <strong className="text-ink">{order.addressLabel} · </strong>}
-                {order.address}, {order.city}
-              </p>
+              <>
+                <p className="mt-2 text-sm text-ink/80">
+                  {order.addressLabel && <strong className="text-ink">{order.addressLabel} · </strong>}
+                  {order.address}, {order.city}
+                </p>
+                <p className="mt-2 text-xs text-ink/70">{SHIPPING_NOTE}</p>
+              </>
             ) : (
               <p className="mt-2 text-sm text-ink/80">Titik dan jam ambil di Bandung dikonfirmasi admin via WhatsApp.</p>
             )}
+            {order.notes && <p className="mt-2 text-sm text-ink/80">Catatan: {order.notes}</p>}
             {order.courierTracking && <p className="mt-2 text-xs text-ink/60">Resi: {order.courierTracking}</p>}
           </section>
 
-          <a href={waLink(`Halo admin Shop and Bite, aku mau tanya soal pesanan ${order.id}.`)} target="_blank" rel="noreferrer" className="btn-ghost w-full">
-            <MessageCircle className="size-4" /> Tanya admin
-          </a>
+          <div className="space-y-2">
+            {editable && (
+              <button type="button" onClick={() => setEditOpen(true)} className="btn-ghost w-full">
+                <Pencil className="size-4" /> Ubah alamat atau catatan
+              </button>
+            )}
+            {cancellable && (
+              <button type="button" onClick={() => setCancelOpen(true)} className="btn-ghost w-full hover:!bg-red-100">
+                <XCircle className="size-4" /> Ajukan pembatalan
+              </button>
+            )}
+            {orderLocked(order) && <p className="text-center text-xs text-ink/55">{LOCKED_MESSAGE}</p>}
+            <a href={waLink(adminChatMessage(order.id))} target="_blank" rel="noreferrer" className="btn-ghost w-full">
+              <MessageCircle className="size-4" /> Tanya admin
+            </a>
+          </div>
           <p className="text-center text-xs text-ink/50">Dipesan {formatDate(order.createdAt)}</p>
         </div>
       </div>
+
+      {cancelOpen && <CancelRequestModal order={order} onClose={() => setCancelOpen(false)} />}
+      {editOpen && <EditOrderModal order={order} addresses={customer.addresses} onClose={() => setEditOpen(false)} />}
     </div>
   );
 }

@@ -1,9 +1,9 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
-import { COURIER_FEE } from "@/lib/config";
 import { jsonError, readJson, verifyRequest } from "@/lib/server/auth";
-import { orderCode, parseCreateOrder } from "@/lib/server/orders";
+import { loadPaymentSettings, orderCode, parseCreateOrder } from "@/lib/server/orders";
 import { priceOrder } from "@/lib/order-pricing";
+import { paymentMethodAllowed } from "@/lib/payment-settings";
 import type { Address, Batch, OrderAddressSnapshot, Product, Restaurant } from "@/lib/types";
 
 export async function POST(request: Request) {
@@ -13,6 +13,8 @@ export async function POST(request: Request) {
   if ("error" in input) return jsonError(400, input.error);
 
   const db = adminDb();
+  const settings = await loadPaymentSettings(db);
+  if (!paymentMethodAllowed(input.paymentMethod, settings)) return jsonError(400, "Metode pembayaran ini lagi gak tersedia. Pilih transfer bank atau QRIS yang ada ya.");
   const batchRef = db.collection("batches").doc(input.batchId);
   const batchSnap = await batchRef.get();
   if (!batchSnap.exists) return jsonError(409, "Batch ini gak ditemukan. Pilih batch lain ya.");
@@ -61,8 +63,7 @@ export async function POST(request: Request) {
 
   const priced = priceOrder(input.items, new Map(products.map((p) => [p.id, p])), restaurants, input.boxRestaurantIds);
   if ("error" in priced) return jsonError(400, priced.error);
-  const { items, subtotal, jastipTotal, boxRestaurantIds } = priced;
-  const deliveryFee = input.delivery === "courier" ? COURIER_FEE : 0;
+  const { items, subtotal, jastipTotal, boxRestaurantIds, deliveryFee, total } = priced;
 
   const data = {
     customerId: token.uid,
@@ -83,7 +84,11 @@ export async function POST(request: Request) {
     subtotal,
     jastipTotal,
     deliveryFee,
-    total: subtotal + jastipTotal + deliveryFee,
+    total,
+    termsAcceptedAt: FieldValue.serverTimestamp(),
+    termsVersion: input.termsVersion,
+    cancelRequest: null,
+    refund: null,
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
   };

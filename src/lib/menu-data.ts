@@ -13,7 +13,7 @@ export const RESTAURANTS: Restaurant[] = [
   R({
     id: "r-roti-macan",
     feeRule: { amount: 10000, unit: "pcs" },
-    feeOverrides: [{ match: "bundle", amount: 35000, unit: "bundling" }],
+    bundleFee: 35000,
     instagram: "rotimacan",
     slug: "roti-macan",
     name: "Roti Macan",
@@ -24,7 +24,7 @@ export const RESTAURANTS: Restaurant[] = [
     address: "Buah Batu 129, Bandung",
     hours: "Minggu–Kamis 07.00–18.00 · Jumat 13.00–18.00",
     menuCategories: ["Roti Macan", "Pastry", "Salt Bread", "Paket"],
-    notes: "Beberapa paket di toko termasuk bonus 1 minuman. Minuman gak ikut dijastip.",
+    notes: "Beberapa paket di toko termasuk bonus 1 minuman.",
     featured: true,
     popular: true,
     createdAt: "2026-10-01",
@@ -63,7 +63,6 @@ export const RESTAURANTS: Restaurant[] = [
   R({
     id: "r-tji-laki-9",
     feeRule: { amount: 20000, unit: "box" },
-    feeOverrides: [{ match: "drink", amount: 5000, unit: "cup" }],
     instagram: "tjilaki9",
     slug: "tji-laki-9",
     name: "Tji Laki 9",
@@ -150,7 +149,7 @@ export const RESTAURANTS: Restaurant[] = [
   }),
   R({
     id: "r-batagor-kahuripan",
-    feeRule: { amount: 20000, unit: "box" },
+    feeRule: { amount: 20000, unit: "porsi" },
     instagram: "batagorkahuripan",
     slug: "batagor-kahuripan",
     name: "Batagor Kahuripan",
@@ -204,7 +203,7 @@ export const RESTAURANTS: Restaurant[] = [
   }),
 ];
 
-type Item = [name: string, price: number, unit?: string, description?: string, opts?: { popular?: boolean; noBatch?: boolean; stock?: Product["stock"] }];
+type Item = [name: string, price: number, unit?: string, description?: string, opts?: { popular?: boolean; stock?: Product["stock"] }];
 
 const ALL_BATCHES = ["b14", "b15"];
 const counters: Record<string, number> = {};
@@ -217,14 +216,13 @@ const slug = (t: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "");
 
-type MenuDefaults = { noBatch?: boolean; isDrink?: boolean; isBundle?: boolean };
+type MenuDefaults = { isDrink?: boolean; isBundle?: boolean };
 
 function menu(restaurantId: string, category: string, items: Item[], defaults: MenuDefaults = {}) {
   const restaurant = RESTAURANTS.find((r) => r.id === restaurantId);
   for (const [name, price, unit, description, opts = {}] of items) {
     counters[restaurantId] = (counters[restaurantId] ?? 0) + 1;
     const n = counters[restaurantId];
-    const noBatch = opts.noBatch ?? defaults.noBatch;
     const stock = opts.stock ?? "in-stock";
     const flags = { isBundle: !!defaults.isBundle, isDrink: !!defaults.isDrink, feeOverride: null };
     const fee = resolveFee(flags, restaurant);
@@ -242,15 +240,14 @@ function menu(restaurantId: string, category: string, items: Item[], defaults: M
       category,
       stock,
       isAvailable: stock !== "sold-out",
-      batchIds: noBatch ? [] : ALL_BATCHES,
+      batchIds: ALL_BATCHES,
       popular: opts.popular,
       unit,
     });
   }
 }
 
-const drink: MenuDefaults = { isDrink: true, noBatch: true };
-const drinkJastip: MenuDefaults = { isDrink: true };
+const drink: MenuDefaults = { isDrink: true };
 const bundle: MenuDefaults = { isBundle: true };
 
 menu("r-roti-macan", "Roti Macan", [
@@ -352,13 +349,13 @@ menu("r-tji-laki-9", "Minuman Khas", [
   ["Creamy Teh Strawberry", 25000],
   ["Teh Kayu Manis", 25000],
   ["Cincau Tji Laki", 25000],
-], drinkJastip);
+], drink);
 menu("r-tji-laki-9", "Kopi Klasik", [
   ["Espresso", 25000],
   ["Americano (Hot/Ice)", 25000],
   ["Cappuccino (Hot/Ice)", 25000],
   ["Latte (Hot/Ice)", 25000],
-], drinkJastip);
+], drink);
 
 menu("r-sepotong-warisan", "Kue Warisan", [
   ["Kue Warisan Original", 139000, "1 loaf", "Kue marmer resep Warisan dengan cokelat vanila."],
@@ -385,7 +382,7 @@ menu("r-salt", "Saltbread", [
   ["Saltbread Ham & Cheese", 18000, "1 pcs"],
   ["Saltbread Garlic Cream Cheese", 19000, "1 pcs"],
   ["Saltbread Floss Mayo", 19000, "1 pcs"],
-  ["Saltbread Egg Mayo Truffle", 21000, "1 pcs"],
+  ["Saltbread Egg Potato Truffle", 21000, "1 pcs"],
   ["Saltbread Truffle Butter", 21000, "1 pcs"],
   ["Saltbread Strawberry Cream Cheese", 21000, "1 pcs"],
   ["Saltbread Cheesecake", 29000, "1 pcs"],
@@ -602,9 +599,3 @@ menu("r-subur-jaya", "Seasonal", [
 ]);
 
 export const PRODUCTS: Product[] = out;
-
-export function pid(restaurantId: string, name: string) {
-  const p = out.find((x) => x.restaurantId === restaurantId && x.name === name);
-  if (!p) throw new Error(`menu not found: ${name}`);
-  return p.id;
-}

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 let client: S3Client | undefined;
@@ -60,4 +60,13 @@ export async function getObjectBuffer(bucket: string, key: string, maxBytes: num
   const bytes = await res.Body.transformToByteArray();
   if (bytes.byteLength > maxBytes) return null;
   return Buffer.from(bytes);
+}
+
+export async function deleteObject(bucket: string, key: string) {
+  try {
+    await r2().send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    return true;
+  } catch {
+    return false;
+  }
 }

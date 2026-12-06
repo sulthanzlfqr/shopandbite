@@ -8,14 +8,15 @@ import { EmptyState, QtyStepper, SummaryRow } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
 import { cartIssues } from "@/lib/cart-check";
 import { boxEligible, feeLabel } from "@/lib/fees";
-import { COURIER_FEE, rupiah } from "@/lib/format";
+import { SHIPPING_NOTE } from "@/lib/config";
+import { rupiah } from "@/lib/format";
 import { useStore } from "@/lib/store";
 
 export default function CartPage() {
   const { cartLines, cartTotals, cartCount, setQty, removeFromCart, batches, hydrated, boxRestaurantIds, setUseBox } = useStore();
   const { unavailable, mixed, batchIds, rules } = cartIssues(cartLines, batches, boxRestaurantIds);
   const blocked = unavailable.length > 0 || mixed || rules.length > 0;
-  const grand = cartTotals.subtotal + cartTotals.jastip + COURIER_FEE;
+  const grand = cartTotals.total;
   const batch = batches.find((b) => b.id === batchIds[0]);
 
   const groups = Array.from(
@@ -141,11 +142,10 @@ export default function CartPage() {
               <div className="space-y-2.5">
                 <SummaryRow label="Subtotal produk" value={rupiah(cartTotals.subtotal)} />
                 <SummaryRow label="Total fee jastip" value={rupiah(cartTotals.jastip)} />
-                <SummaryRow label="Estimasi ongkir (courier)" value={rupiah(COURIER_FEE)} muted />
               </div>
               <div className="my-4 border-t-2 border-dashed border-ink" />
               <SummaryRow label="Total" value={rupiah(grand)} strong />
-              <p className="mt-2 text-xs text-ink/60">Ongkir Rp0 kalau ambil sendiri di Bandung. Totalnya final di checkout.</p>
+              <p className="mt-2 text-xs text-ink/60">{SHIPPING_NOTE}</p>
               <Link
                 href={blocked ? "#" : "/checkout"}
                 aria-disabled={blocked}
@@ -162,7 +162,7 @@ export default function CartPage() {
       {cartLines.length > 0 && (
         <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 flex items-center gap-3 border-t-2 border-ink bg-cream px-4 py-3 md:hidden">
           <div className="flex-1">
-            <p className="text-[11px] font-bold text-ink/60 uppercase">Estimasi total</p>
+            <p className="text-[11px] font-bold text-ink/60 uppercase">Total</p>
             <p className="font-display text-lg leading-tight font-bold tabular-nums">{rupiah(grand)}</p>
           </div>
           <Link href={blocked ? "#" : "/checkout"} onClick={(e) => blocked && e.preventDefault()} className={`btn-primary min-h-12 ${blocked ? "pointer-events-none opacity-40" : ""}`}>

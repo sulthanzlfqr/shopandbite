@@ -3,7 +3,7 @@ import { loadEnvConfig } from "@next/env";
 import { cert, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore, type WriteBatch } from "firebase-admin/firestore";
 import { BATCHES, PRODUCTS, RESTAURANTS } from "../src/lib/mock-data";
-import { CONTACT, COURIER_FEE } from "../src/lib/config";
+import { CONTACT, DEFAULT_BANK_ACCOUNTS } from "../src/lib/config";
 
 loadEnvConfig(path.resolve(__dirname, ".."), true, { info() {}, error: console.error });
 
@@ -45,7 +45,11 @@ async function main() {
     ...RESTAURANTS.map((r, position) => ({ collection: "restaurants", id: r.id, data: { ...r, position } })),
     ...PRODUCTS.map((p, position) => ({ collection: "products", id: p.id, data: { ...p, position } })),
     ...BATCHES.map((b, position) => ({ collection: "batches", id: b.id, data: { ...b, position } })),
-    { collection: "settings", id: "public", data: { courierFee: COURIER_FEE, contact: { ...CONTACT }, updatedAt: FieldValue.serverTimestamp() } },
+    {
+      collection: "settings",
+      id: "public",
+      data: { contact: { ...CONTACT }, bankAccounts: DEFAULT_BANK_ACCOUNTS, courierFee: FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() },
+    },
   ];
   await commitAll(writes);
 

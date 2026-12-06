@@ -53,7 +53,7 @@ export default function DashboardPage() {
   const pendingPay = live.filter((o) => ["unpaid", "proof-submitted", "verification", "rejected"].includes(o.paymentStatus));
   const inProgress = live.filter((o) => ["processing", "shopping", "ready-to-ship", "shipping"].includes(o.status));
   const completed = orders.filter((o) => o.status === "completed");
-  const revenue = paid.reduce((s, o) => s + o.jastipTotal + o.deliveryFee, 0);
+  const revenue = paid.reduce((s, o) => s + o.jastipTotal, 0);
   const gmv = paid.reduce((s, o) => s + o.total, 0);
 
   const weeks = weeklyRevenue(orders, paid);
@@ -95,7 +95,7 @@ export default function DashboardPage() {
         <StatCard label="Pending payments" value={String(pendingPay.length)} hint="perlu dicek / ditagih" tone="yellow" icon={Hourglass} />
         <StatCard label="Being processed" value={String(inProgress.length)} hint="processing → shipping" icon={PackageCheck} />
         <StatCard label="Completed" value={String(completed.length)} hint="sudah diterima" icon={CheckCircle2} />
-        <StatCard label="Revenue" value={compactRupiah(revenue)} hint={`jastip + ongkir · GMV ${compactRupiah(gmv)}`} tone="pink" icon={Wallet} />
+        <StatCard label="Revenue" value={compactRupiah(revenue)} hint={`fee jastip · GMV ${compactRupiah(gmv)}`} tone="pink" icon={Wallet} />
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3 [&>*]:min-w-0">

@@ -218,7 +218,7 @@ function feeSourceLabel(p: Product, restaurant: Restaurant | undefined) {
   const source = resolveFee(p, restaurant).source;
   if (source === "product") return "override produk";
   if (source === "bundle") return "fee bundling resto";
-  if (source === "drink") return "fee minuman resto";
+  if (source === "drink") return "fee minuman";
   if (source === "restaurant") return "ikut resto";
   return "fee lama";
 }
@@ -352,7 +352,7 @@ function MenuForm({
             </div>
           )}
           {err("jastipFee")}
-          <p className="mt-2 text-xs text-ink/55">Tanpa override, fee ngikutin aturan resto dan otomatis berubah kalau fee resto diubah.</p>
+          <p className="mt-2 text-xs text-ink/55">Urutan fee: override produk, lalu minuman (Rp5.000/cup), lalu fee bundling resto, lalu fee resto. Tanpa override, fee otomatis ikut berubah kalau fee resto diubah. Minuman ikut jastip, jadi pastikan masuk batch.</p>
         </fieldset>
         <div className="sm:col-span-2">
           <p className="label">Batch availability</p>

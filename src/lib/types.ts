@@ -2,21 +2,13 @@ export type FoodCategory = "Roti & Bakery" | "Dessert" | "Snack" | "Minuman" | "
 
 export type StockLevel = "in-stock" | "limited" | "sold-out";
 
-export type FeeUnit = "pcs" | "box" | "bundling" | "cup" | "roti";
+export type FeeUnit = "pcs" | "box" | "porsi" | "bundling" | "cup" | "roti";
 
 export type FeeRule = {
   amount: number;
   unit: FeeUnit;
   minQty?: number;
   boxMultiple?: number;
-};
-
-export type FeeOverrideMatch = "bundle" | "drink";
-
-export type FeeOverride = {
-  match: FeeOverrideMatch;
-  amount: number;
-  unit: FeeUnit;
 };
 
 export type ProductFee = {
@@ -46,7 +38,7 @@ export type Restaurant = {
   infoVerified?: boolean;
   position?: number;
   feeRule: FeeRule;
-  feeOverrides?: FeeOverride[];
+  bundleFee?: number | null;
 };
 
 export type Product = {
@@ -139,6 +131,12 @@ export type PaymentMethod = {
 
 export type DeliveryMethod = "courier" | "pickup";
 
+export type RefundStatus = "pending" | "refunded";
+
+export type ItemStockOut =
+  | { action: "replace"; from: { productId: string; name: string }; at: string; by: string }
+  | { action: "refund"; amount: number; status: RefundStatus; at: string; by: string; refundedAt?: string; note?: string };
+
 export type OrderItem = {
   productId: string;
   restaurantId: string;
@@ -148,6 +146,38 @@ export type OrderItem = {
   jastipFee: number;
   feeUnit?: FeeUnit;
   qty: number;
+  stockOut?: ItemStockOut | null;
+};
+
+export type CancelRequestStatus = "pending" | "approved" | "rejected";
+
+export type CancelRequest = {
+  reason: string;
+  requestedAt: string;
+  status: CancelRequestStatus;
+  decidedBy?: string;
+  decidedAt?: string;
+  note?: string;
+};
+
+export type OrderRefund = {
+  status: RefundStatus;
+  amount: number;
+  note?: string;
+  refundedAt?: string;
+  refundedBy?: string;
+};
+
+export type BankAccount = {
+  code: string;
+  name: string;
+  accountNumber: string;
+  accountName: string;
+};
+
+export type PaymentSettings = {
+  bankAccounts: BankAccount[];
+  qrisImageUrl: string | null;
 };
 
 export type OrderProof = {
@@ -217,6 +247,10 @@ export type Order = {
   proofRejection?: ProofRejection | null;
   verifiedBy?: string;
   verifiedAt?: string;
+  termsAcceptedAt?: string;
+  termsVersion?: string;
+  cancelRequest?: CancelRequest | null;
+  refund?: OrderRefund | null;
 };
 
 export type Expense = {

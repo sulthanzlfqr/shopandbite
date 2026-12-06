@@ -6,6 +6,7 @@ import { PageHeader, StatCard } from "@/components/admin/admin-shell";
 import { batchLabel } from "@/lib/availability";
 import { cn, rupiah } from "@/lib/format";
 import { newId, useStore } from "@/lib/store";
+import { effectiveTotals, itemRefundTotal } from "@/lib/order-rules";
 
 export default function FinancePage() {
   const { orders, batches, expenses, addExpense, removeExpense, notify } = useStore();
@@ -18,21 +19,20 @@ export default function FinancePage() {
   const paid = orders.filter((o) => o.paymentStatus === "paid" && o.status !== "cancelled" && inScope(o));
   const scopedExpenses = expenses.filter(inScope);
 
-  const productCost = paid.reduce((s, o) => s + o.subtotal, 0);
-  const jastip = paid.reduce((s, o) => s + o.jastipTotal, 0);
-  const delivery = paid.reduce((s, o) => s + o.deliveryFee, 0);
+  const productCost = paid.reduce((s, o) => s + effectiveTotals(o).subtotal, 0);
+  const jastip = paid.reduce((s, o) => s + effectiveTotals(o).jastip, 0);
+  const itemRefunds = paid.reduce((s, o) => s + itemRefundTotal(o), 0);
   const opex = scopedExpenses.reduce((s, e) => s + e.amount, 0);
-  const cashIn = productCost + jastip + delivery;
-  const profit = jastip + delivery - opex;
-  const margin = jastip + delivery > 0 ? Math.round((profit / (jastip + delivery)) * 100) : 0;
+  const cashIn = productCost + jastip;
+  const profit = jastip - opex;
+  const margin = jastip > 0 ? Math.round((profit / jastip) * 100) : 0;
 
   const perBatch = batches
     .map((b) => {
       const os = orders.filter((o) => o.batchId === b.id && o.paymentStatus === "paid" && o.status !== "cancelled");
-      const j = os.reduce((s, o) => s + o.jastipTotal, 0);
-      const d = os.reduce((s, o) => s + o.deliveryFee, 0);
+      const j = os.reduce((s, o) => s + effectiveTotals(o).jastip, 0);
       const e = expenses.filter((x) => x.batchId === b.id).reduce((s, x) => s + x.amount, 0);
-      return { b, orders: os.length, cost: os.reduce((s, o) => s + o.subtotal, 0), j, d, e, profit: j + d - e };
+      return { b, orders: os.length, cost: os.reduce((s, o) => s + effectiveTotals(o).subtotal, 0), j, e, profit: j - e };
     })
     .sort((a, b) => b.b.number - a.b.number);
 
@@ -66,7 +66,7 @@ export default function FinancePage() {
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5 [&>*:last-child]:col-span-2 xl:[&>*:last-child]:col-span-1">
         <StatCard label="Total product cost" value={rupiah(productCost)} hint="uang titipan, dibelanjakan" />
         <StatCard label="Jastip revenue" value={rupiah(jastip)} hint="pendapatan inti" tone="pink" />
-        <StatCard label="Delivery revenue" value={rupiah(delivery)} hint="ongkir dari customer" />
+        <StatCard label="Refund item" value={rupiah(itemRefunds)} hint="stok habis, dikembalikan" />
         <StatCard label="Operational expenses" value={rupiah(opex)} hint={`${scopedExpenses.length} catatan`} tone="yellow" />
         <StatCard label="Estimated profit" value={rupiah(profit)} hint={`margin ${margin}% dari fee`} tone="ink" />
       </div>
@@ -79,10 +79,9 @@ export default function FinancePage() {
         <div className="mt-5 flex h-10 overflow-hidden rounded-md border-2 border-ink text-[11px] font-bold">
           <div className="flex items-center overflow-hidden bg-cream-dark px-2 whitespace-nowrap" style={{ width: share(productCost) }}>Product cost</div>
           <div className="flex items-center overflow-hidden border-l-2 border-ink bg-pink-strong px-2 whitespace-nowrap text-ink" style={{ width: share(jastip) }}>Jastip</div>
-          <div className="flex items-center overflow-hidden border-l-2 border-ink bg-ink px-2 whitespace-nowrap text-cream" style={{ width: share(delivery) }}>Ongkir</div>
         </div>
         <p className="mt-3 text-sm text-ink/70">
-          Product cost adalah uang customer yang dipakai belanja di toko, <strong>bukan pendapatan</strong>. Profit dihitung dari fee jastip + ongkir dikurangi biaya operasional.
+          Product cost adalah uang customer yang dipakai belanja di toko, <strong>bukan pendapatan</strong>. Ongkir dibayar customer langsung ke kurir, jadi gak masuk sini. Profit dihitung dari fee jastip dikurangi biaya operasional. Item yang direfund karena stok habis udah dikurangi.
         </p>
       </section>
 
@@ -97,7 +96,6 @@ export default function FinancePage() {
                   <th className="px-4 py-3">Order</th>
                   <th className="px-4 py-3">Product cost</th>
                   <th className="px-4 py-3">Jastip</th>
-                  <th className="px-4 py-3">Ongkir</th>
                   <th className="px-4 py-3">Opex</th>
                   <th className="px-4 py-3">Profit</th>
                 </tr>
@@ -109,7 +107,6 @@ export default function FinancePage() {
                     <td className="px-4 py-3">{r.orders}</td>
                     <td className="px-4 py-3 text-ink/60">{rupiah(r.cost)}</td>
                     <td className="px-4 py-3 text-pink-deep">{rupiah(r.j)}</td>
-                    <td className="px-4 py-3">{rupiah(r.d)}</td>
                     <td className="px-4 py-3">-{rupiah(r.e)}</td>
                     <td className={cn("px-4 py-3 font-display font-bold", r.profit < 0 && "text-red-700")}>{rupiah(r.profit)}</td>
                   </tr>

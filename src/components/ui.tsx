@@ -56,8 +56,8 @@ export function PaymentStatusBadge({ value, id }: { value: PaymentStatus; id?: b
   return <span className={cn(pill, paymentTone[value])}>{id ? PAYMENT_STATUS_ID[value] : PAYMENT_STATUS_LABEL[value]}</span>;
 }
 
-export function PaymentMethodBadge({ value }: { value?: PaymentMethod }) {
-  return <span className={cn(pill, "border-dashed bg-paper text-ink")}>{paymentMethodLabel(value)}</span>;
+export function PaymentMethodBadge({ value, label }: { value?: PaymentMethod; label?: string }) {
+  return <span className={cn(pill, "border-dashed bg-paper text-ink")}>{label ?? paymentMethodLabel(value)}</span>;
 }
 
 const batchTone: Record<BatchStatus, string> = {

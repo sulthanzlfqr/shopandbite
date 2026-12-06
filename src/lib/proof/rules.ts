@@ -3,7 +3,7 @@ import type { Order, PaymentStatus } from "../types";
 export const MAX_PROOF_UPLOADS = 3;
 export const MAX_PROOF_SIZE = 5 * 1024 * 1024;
 export const PROOF_TYPES = ["image/jpeg", "image/png", "image/webp"];
-export const UPLOAD_LIMIT_MESSAGE = "Kamu udah upload bukti 3 kali. Hubungi admin via WhatsApp ya.";
+export const UPLOAD_LIMIT_MESSAGE = "Kamu udah upload bukti 3 kali. Kirim buktinya lewat WhatsApp ke admin ya.";
 
 export const AWAITING_VERIFICATION: PaymentStatus[] = ["proof-submitted", "verification"];
 

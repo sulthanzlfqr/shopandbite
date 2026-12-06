@@ -15,6 +15,7 @@ import {
   Settings,
   Store,
   Wallet,
+  Landmark,
   X,
 } from "lucide-react";
 import { Wordmark } from "@/components/brand";
@@ -29,6 +30,7 @@ const nav = [
   { href: "/admin/batches", label: "Batches", icon: CalendarRange },
   { href: "/admin/shopping-list", label: "Shopping List", icon: ClipboardList },
   { href: "/admin/finance", label: "Finance", icon: Wallet },
+  { href: "/admin/payments", label: "Pembayaran", icon: Landmark },
   { href: "/admin/settings", label: "Settings", icon: Settings },
 ];
 

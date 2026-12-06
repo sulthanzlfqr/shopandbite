@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, CalendarDays, Clock, Info, MapPin, Search, ShoppingBag, Tag } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays, Clock, Info, MapPin, Search, ShoppingBag, Tag } from "lucide-react";
 import { InstagramIcon } from "@/components/brand";
 import { instagramUrl } from "@/lib/config";
 import { feeRuleSummary } from "@/lib/fees";
@@ -39,7 +39,7 @@ export function RestaurantDetail({ slug }: { slug: string }) {
   const allCount = cartLines.reduce((s, l) => s + l.qty, 0);
   const allTotal = cartLines.reduce((s, l) => s + (l.product.price + l.product.jastipFee) * l.qty, 0);
   const hasDemo = menu.some((p) => p.isDemo);
-  const feeSummary = feeRuleSummary(restaurant);
+  const feeSummary = feeRuleSummary(restaurant, { hasDrinks: menu.some((p) => p.isDrink) });
 
   return (
     <div className="pb-40 md:pb-0">
@@ -67,17 +67,10 @@ export function RestaurantDetail({ slug }: { slug: string }) {
                   </span>
                 </p>
                 <p className="mt-3 max-w-2xl text-ink/75">{restaurant.description}</p>
-                {(restaurant.address || restaurant.hours || restaurant.instagram) && (
+                {(restaurant.address || restaurant.hours) && (
                   <ul className="mt-3 space-y-1 text-sm text-ink/70">
                     {restaurant.address && <li className="flex items-start gap-2"><MapPin className="mt-0.5 size-4 shrink-0 text-pink-deep" /> {restaurant.address}</li>}
                     {restaurant.hours && <li className="flex items-start gap-2"><Clock className="mt-0.5 size-4 shrink-0 text-pink-deep" /> Jam toko: {restaurant.hours}</li>}
-                    {restaurant.instagram && (
-                      <li>
-                        <a href={instagramUrl(restaurant.instagram)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 font-semibold hover:text-pink-deep">
-                          <InstagramIcon className="size-4 text-pink-deep" /> @{restaurant.instagram}
-                        </a>
-                      </li>
-                    )}
                   </ul>
                 )}
               </div>
@@ -95,6 +88,16 @@ export function RestaurantDetail({ slug }: { slug: string }) {
               )}
             </div>
           </div>
+          {restaurant.instagram && (
+            <div className="mt-5 flex flex-col gap-3 rounded-lg border-2 border-ink bg-paper px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="flex items-start gap-2 text-sm font-semibold">
+                <InstagramIcon className="mt-0.5 size-4 shrink-0 text-pink-deep" /> Foto produk lengkap cek langsung di Instagram @{restaurant.instagram} ya
+              </p>
+              <a href={instagramUrl(restaurant.instagram)} target="_blank" rel="noreferrer" className="btn-ghost btn-sm min-h-10 shrink-0">
+                Buka Instagram <ArrowUpRight className="size-4" />
+              </a>
+            </div>
+          )}
           {feeSummary && (
             <p className="mt-5 flex items-start gap-2 rounded-lg border-2 border-ink bg-pink-soft px-3 py-2 text-sm font-semibold">
               <Tag className="mt-0.5 size-4 shrink-0 text-pink-deep" /> {feeSummary}

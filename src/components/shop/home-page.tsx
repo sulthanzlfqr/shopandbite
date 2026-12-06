@@ -9,13 +9,14 @@ import {
   CalendarDays,
   Clock,
   CreditCard,
-  MessageCircle,
   Search,
   ShoppingBag,
   Store,
   Truck,
   ClipboardCheck,
+  Upload,
 } from "lucide-react";
+import { UrgentOrderNote } from "@/components/shop/urgent-order-note";
 import { InstagramIcon, StampBadge } from "@/components/brand";
 import { MenuItemCard, RestaurantCard, RestaurantCover, RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { BatchStatusBadge, SectionHeading, Sticker } from "@/components/ui";
@@ -28,10 +29,10 @@ import { useStore } from "@/lib/store";
 const steps = [
   { icon: Store, title: "Pilih resto", body: "Jelajahi tempat jajan favorit di Bandung yang lagi masuk batch." },
   { icon: ShoppingBag, title: "Pilih menu", body: "Masukin menu ke keranjang. Harga produk dan fee jastip ditulis terpisah." },
-  { icon: ClipboardCheck, title: "Checkout", body: "Pilih alamat tersimpan atau ambil sendiri di Bandung." },
-  { icon: CreditCard, title: "Bayar", body: "Bisa QRIS, e-wallet, atau transfer bank. Semua dicek manual sama admin." },
-  { icon: MessageCircle, title: "Konfirmasi via WA", body: "Kirim bukti bayar ke admin lewat WhatsApp, pesan udah kami siapin." },
-  { icon: Truck, title: "Terima pesanan", body: "Kami belanja di hari H, packing rapi, terus kirim ke kotamu." },
+  { icon: ClipboardCheck, title: "Checkout", body: "Baca ketentuan jastip, terus pilih alamat atau ambil sendiri." },
+  { icon: CreditCard, title: "Bayar", body: "Transfer bank atau QRIS. Ongkir gak termasuk ya." },
+  { icon: Upload, title: "Upload bukti", body: "Upload bukti bayar di halaman pesanan, terus konfirmasi ke admin via WhatsApp." },
+  { icon: Truck, title: "Terima pesanan", body: "Kami belanja di hari H, packing rapi, terus kirim ke kamu." },
 ];
 
 export function HomePage() {
@@ -135,6 +136,7 @@ export function HomePage() {
                 </div>
               </Link>
             )}
+            <UrgentOrderNote compact className="mt-4 shadow-hard-sm" />
           </div>
 
           <div className="relative hidden sm:block lg:col-span-5">
@@ -250,7 +252,7 @@ export function HomePage() {
             ))}
           </ol>
           <p className="mt-6 max-w-2xl rounded-lg bg-cream/90 px-4 py-3 text-sm text-ink/80">
-            Pembayaran dicek manual sama admin ya. Status baru jadi <strong>Lunas</strong> setelah bukti bayarmu kami verifikasi.
+            Upload bukti bayar di website ya. Status baru jadi <strong>Lunas</strong> setelah admin verifikasi.
           </p>
         </div>
       </section>
@@ -303,6 +305,7 @@ export function HomePage() {
                   Belum ada batch yang buka. Follow @{CONTACT.instagram} biar gak ketinggalan info batch berikutnya.
                 </div>
               )}
+              <UrgentOrderNote />
               {upcoming && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-dashed border-ink/40 p-5">
                   <div>

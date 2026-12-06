@@ -1,0 +1,63 @@
+import { FieldValue } from "firebase-admin/firestore";
+import { adminDb } from "@/lib/firebase/admin";
+import { validateBankAccounts } from "@/lib/payment-settings";
+import { deleteObject, IMAGE_TYPES, presignPut, publicBucket, publicUrlFor } from "@/lib/r2";
+import { isAdmin, jsonError, readJson, verifyRequest } from "@/lib/server/auth";
+
+const MAX_SIZE = 3 * 1024 * 1024;
+const QRIS_KEY = /^settings\/qris-\d{13}\.(jpg|png|webp)$/;
+
+function qrisKeyFromUrl(url: string) {
+  const base = publicUrlFor("");
+  if (!url.startsWith(base)) return null;
+  const key = url.slice(base.length);
+  return QRIS_KEY.test(key) ? key : null;
+}
+
+async function authorize(request: Request) {
+  const token = await verifyRequest(request);
+  if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
+  if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
+  return null;
+}
+
+export async function POST(request: Request) {
+  const denied = await authorize(request);
+  if (denied) return denied;
+  const body = (await readJson<{ contentType?: unknown; size?: unknown }>(request)) ?? {};
+  const ext = typeof body.contentType === "string" ? IMAGE_TYPES[body.contentType] : undefined;
+  if (!ext) return jsonError(400, "Format gambar QRIS harus JPG, PNG, atau WEBP.");
+  if (typeof body.size !== "number" || !Number.isInteger(body.size) || body.size <= 0) return jsonError(400, "Ukuran file gak valid.");
+  if (body.size > MAX_SIZE) return jsonError(400, "Ukuran gambar QRIS maksimal 3 MB.");
+  const key = `settings/qris-${Date.now()}.${ext}`;
+  const uploadUrl = await presignPut(publicBucket(), key, body.contentType as string, body.size, 300);
+  return Response.json({ uploadUrl, publicUrl: publicUrlFor(key) });
+}
+
+export async function PATCH(request: Request) {
+  const denied = await authorize(request);
+  if (denied) return denied;
+  const body = (await readJson<{ bankAccounts?: unknown; qrisImageUrl?: unknown }>(request)) ?? {};
+  const patch: Record<string, unknown> = {};
+
+  if (body.bankAccounts !== undefined) {
+    const accounts = validateBankAccounts(body.bankAccounts);
+    if ("error" in accounts) return jsonError(400, accounts.error);
+    patch.bankAccounts = accounts;
+  }
+  if (body.qrisImageUrl !== undefined) {
+    if (body.qrisImageUrl === null) patch.qrisImageUrl = null;
+    else if (typeof body.qrisImageUrl === "string" && qrisKeyFromUrl(body.qrisImageUrl)) patch.qrisImageUrl = body.qrisImageUrl;
+    else return jsonError(400, "Gambar QRIS gak valid. Upload ulang ya.");
+  }
+  if (!Object.keys(patch).length) return jsonError(400, "Gak ada perubahan yang dikirim.");
+
+  const ref = adminDb().collection("settings").doc("public");
+  const before = (await ref.get()).data()?.qrisImageUrl;
+  await ref.set({ ...patch, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  if ("qrisImageUrl" in patch && typeof before === "string" && before !== patch.qrisImageUrl) {
+    const oldKey = qrisKeyFromUrl(before);
+    if (oldKey) await deleteObject(publicBucket(), oldKey);
+  }
+  return Response.json({ ok: true });
+}

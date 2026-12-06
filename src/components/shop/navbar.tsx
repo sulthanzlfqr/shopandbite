@@ -64,7 +64,7 @@ export function Navbar() {
               )}
               <span>Your cravings. Our mission.</span>
               <span>Kirim ke seluruh Indonesia</span>
-              <span>Bayar via QRIS, e-wallet, atau transfer</span>
+              <span>Bayar via transfer bank atau QRIS</span>
               <span>Biar kami yang antri</span>
             </div>
           ))}

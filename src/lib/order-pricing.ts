@@ -1,4 +1,5 @@
-import { boxEligible, checkRestaurantRules, resolveFee } from "./fees";
+import { checkRestaurantRules, sumTotals, validBoxIds } from "./cart-check";
+import { resolveFee } from "./fees";
 import type { OrderItem, Product, Restaurant } from "./types";
 
 export type PricedOrder = {
@@ -7,6 +8,8 @@ export type PricedOrder = {
   boxRestaurantIds: string[];
   subtotal: number;
   jastipTotal: number;
+  deliveryFee: number;
+  total: number;
 };
 
 export function priceOrder(
@@ -16,12 +19,14 @@ export function priceOrder(
   requestedBoxIds: string[] = [],
 ): PricedOrder | { error: string } {
   const items: OrderItem[] = [];
+  const drinks = new Set<string>();
   for (const line of lines) {
     const p = products.get(line.productId);
     if (!p) return { error: "Ada menu yang udah gak tersedia. Cek keranjangmu ya." };
     const r = restaurants.get(p.restaurantId);
     if (!r) return { error: "Ada resto yang udah gak tersedia. Cek keranjangmu ya." };
     const fee = resolveFee(p, r);
+    if (p.isDrink) drinks.add(p.id);
     items.push({
       productId: p.id,
       restaurantId: p.restaurantId,
@@ -35,15 +40,22 @@ export function priceOrder(
   }
 
   const restaurantIds = Array.from(new Set(items.map((i) => i.restaurantId)));
-  const boxRestaurantIds = Array.from(new Set(requestedBoxIds)).filter((id) => restaurantIds.includes(id) && boxEligible(restaurants.get(id)));
-  const issues = checkRestaurantRules(items, restaurants, boxRestaurantIds);
+  const boxRestaurantIds = validBoxIds(restaurantIds, restaurants, requestedBoxIds);
+  const issues = checkRestaurantRules(
+    items.map((i) => ({ restaurantId: i.restaurantId, qty: i.qty, isDrink: drinks.has(i.productId) })),
+    restaurants,
+    boxRestaurantIds,
+  );
   if (issues.length) return { error: issues.map((i) => i.message).join(". ") + "." };
 
+  const totals = sumTotals(items);
   return {
     items,
     restaurantIds,
     boxRestaurantIds,
-    subtotal: items.reduce((s, i) => s + i.price * i.qty, 0),
-    jastipTotal: items.reduce((s, i) => s + i.jastipFee * i.qty, 0),
+    subtotal: totals.subtotal,
+    jastipTotal: totals.jastip,
+    deliveryFee: 0,
+    total: totals.total,
   };
 }

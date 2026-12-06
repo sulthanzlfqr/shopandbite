@@ -1,7 +1,6 @@
-import { BANKS, CONTACT, EWALLETS, instagramUrl } from "./config";
-import type { OrderStatus, PaymentMethod, PaymentStatus } from "./types";
+import { CONTACT, DEFAULT_BANK_ACCOUNTS, instagramUrl, LEGACY_EWALLET_NAMES } from "./config";
+import type { BankAccount, OrderStatus, PaymentMethod, PaymentStatus } from "./types";
 
-export { COURIER_FEE } from "./config";
 export const OWNER_WHATSAPP = CONTACT.whatsapp;
 export const INSTAGRAM_URL = instagramUrl(CONTACT.instagram);
 export const OWNER_INSTAGRAM_URL = instagramUrl(CONTACT.ownerInstagram);
@@ -53,6 +52,21 @@ export function waLink(message: string, phone = OWNER_WHATSAPP) {
   return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 }
 
+export function adminChatMessage(orderId?: string | null) {
+  return orderId ? `Halo admin Shop and Bite, aku mau tanya soal pesanan #${orderId}` : "Halo admin Shop and Bite, aku mau tanya dong";
+}
+
+export function orderIdFromLocation(pathname: string, search: URLSearchParams | null) {
+  const detail = pathname.match(/^\/account\/orders\/([^/]+)\/?$/);
+  if (detail) return decodeURIComponent(detail[1]);
+  if (pathname === "/payment") return search?.get("order") || null;
+  return null;
+}
+
+export function cancelChatMessage(orderId: string) {
+  return `Halo admin Shop and Bite, aku mau ngajuin pembatalan pesanan #${orderId}`;
+}
+
 export function normalizePhone(raw: string) {
   const digits = raw.replace(/\D/g, "");
   if (digits.startsWith("62")) return digits;
@@ -94,18 +108,19 @@ export const ORDER_STATUS_ID: Record<OrderStatus, string> = {
 
 export const PAYMENT_STATUS_ID: Record<PaymentStatus, string> = {
   unpaid: "Belum bayar",
-  "proof-submitted": "Bukti terkirim",
+  "proof-submitted": "Menunggu verifikasi",
   verification: "Sedang dicek",
   paid: "Lunas",
   rejected: "Bukti ditolak",
   refunded: "Dana dikembalikan",
 };
 
-export function paymentMethodLabel(m?: PaymentMethod) {
+export function paymentMethodLabel(m?: PaymentMethod, banks: BankAccount[] = DEFAULT_BANK_ACCOUNTS) {
   if (!m) return "-";
   if (m.type === "qris") return "QRIS";
-  if (m.type === "ewallet") return `E-Wallet · ${EWALLETS.find((e) => e.code === m.provider)?.name ?? "-"}`;
-  return `Transfer ${BANKS.find((b) => b.code === m.provider)?.name ?? "Bank"}`;
+  if (m.type === "ewallet") return `E-Wallet · ${(m.provider && LEGACY_EWALLET_NAMES[m.provider]) ?? m.provider ?? "-"}`;
+  const bank = banks.find((b) => b.code === m.provider) ?? DEFAULT_BANK_ACCOUNTS.find((b) => b.code === m.provider);
+  return `Transfer ${bank?.name ?? (m.provider ? m.provider.toUpperCase() : "Bank")}`;
 }
 
 export function initials(name: string) {

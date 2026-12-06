@@ -1,7 +1,8 @@
 import { tsToLocal } from "@/lib/data/convert";
 import type { Order, OrderAddressSnapshot, OrderItem, ProofCheck } from "@/lib/types";
 
-export type OrderDoc = Omit<Order, "id" | "createdAt" | "addressId" | "addressLabel" | "address" | "city" | "proof" | "notes" | "proofCheck" | "proofRejection" | "verifiedAt"> & {
+export type OrderDoc = Omit<Order, "id" | "createdAt" | "addressId" | "addressLabel" | "address" | "city" | "proof" | "notes" | "proofCheck" | "proofRejection" | "verifiedAt" | "termsAcceptedAt"> & {
+  termsAcceptedAt?: unknown;
   proofCheck?: (Omit<ProofCheck, "checkedAt"> & { checkedAt: unknown }) | null;
   proofRejection?: { reason: string; at: unknown } | null;
   verifiedAt?: unknown;
@@ -40,7 +41,7 @@ export function orderFromDoc(id: string, d: OrderDoc): Order {
     boxRestaurantIds: d.boxRestaurantIds ?? [],
     subtotal: d.subtotal,
     jastipTotal: d.jastipTotal,
-    deliveryFee: d.deliveryFee,
+    deliveryFee: d.deliveryFee ?? 0,
     total: d.total,
     paymentMethod: d.paymentMethod,
     status: d.status,
@@ -53,5 +54,9 @@ export function orderFromDoc(id: string, d: OrderDoc): Order {
     proofRejection: d.proofRejection ? { reason: d.proofRejection.reason, at: tsToLocal(d.proofRejection.at) } : null,
     verifiedBy: d.verifiedBy || undefined,
     verifiedAt: d.verifiedAt ? tsToLocal(d.verifiedAt) : undefined,
+    termsAcceptedAt: d.termsAcceptedAt ? tsToLocal(d.termsAcceptedAt) : undefined,
+    termsVersion: d.termsVersion || undefined,
+    cancelRequest: d.cancelRequest ?? null,
+    refund: d.refund ?? null,
   };
 }

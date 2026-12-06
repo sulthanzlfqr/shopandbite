@@ -6,27 +6,31 @@ import { useState } from "react";
 import { AlertCircle, ArrowLeft, Lock, MapPin, Plus, Store, Truck } from "lucide-react";
 import { AddressCard, AddressForm, blankAddress } from "@/components/account/address-form";
 import { PaymentPicker } from "@/components/payment-picker";
+import { TermsModal } from "@/components/terms-modal";
 import { EmptyState, SummaryRow } from "@/components/ui";
 import { batchLabel, openBatches } from "@/lib/availability";
 import { cartIssues } from "@/lib/cart-check";
 import { formatFee } from "@/lib/fees";
-import { cn, COURIER_FEE, formatDateTime, formatDay, normalizePhone, rupiah } from "@/lib/format";
+import { SHIPPING_NOTE } from "@/lib/config";
+import { cn, formatDateTime, formatDay, normalizePhone, rupiah } from "@/lib/format";
+import { defaultPaymentMethod, paymentMethodAllowed } from "@/lib/payment-settings";
 import { errorMessage } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import type { Address, DeliveryMethod, PaymentMethod } from "@/lib/types";
 
-type Errors = Partial<Record<"name" | "whatsapp" | "address" | "batch" | "cart", string>>;
+type Errors = Partial<Record<"name" | "whatsapp" | "address" | "batch" | "cart" | "payment", string>>;
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { cartLines, cartTotals, batches, createOrder, hydrated, customer, saveAddress, updateProfile, boxRestaurantIds } = useStore();
+  const { cartLines, cartTotals, batches, createOrder, hydrated, customer, saveAddress, updateProfile, boxRestaurantIds, paymentSettings } = useStore();
   const [name, setName] = useState<string | null>(null);
   const [whatsapp, setWhatsapp] = useState<string | null>(null);
   const [delivery, setDelivery] = useState<DeliveryMethod>("courier");
   const [addressId, setAddressId] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [batchChoice, setBatchChoice] = useState<string | null>(null);
-  const [payment, setPayment] = useState<PaymentMethod>({ type: "qris" });
+  const [paymentChoice, setPayment] = useState<PaymentMethod | null>(null);
+  const [termsOpen, setTermsOpen] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
   const [editing, setEditing] = useState<Address | null>(null);
@@ -70,8 +74,8 @@ export default function CheckoutPage() {
   const { unavailable, batchIds, mixed, rules } = cartIssues(cartLines, batches, boxRestaurantIds);
   const batchId = batchChoice ?? batchIds[0] ?? open[0]?.id ?? "";
   const batch = batches.find((b) => b.id === batchId);
-  const deliveryFee = delivery === "courier" ? COURIER_FEE : 0;
-  const total = cartTotals.subtotal + cartTotals.jastip + deliveryFee;
+  const total = cartTotals.total;
+  const payment = paymentChoice && paymentMethodAllowed(paymentChoice, paymentSettings) ? paymentChoice : defaultPaymentMethod(paymentSettings);
 
   const groups = Array.from(
     cartLines.reduce((m, l) => m.set(l.product.restaurantId, [...(m.get(l.product.restaurantId) ?? []), l]), new Map<string, typeof cartLines>()),
@@ -86,16 +90,23 @@ export default function CheckoutPage() {
     else if (cartLines.some((l) => !l.product.batchIds.includes(batch.id))) e.batch = "Ada menu yang gak tersedia di batch ini.";
     if (unavailable.length > 0 || mixed) e.cart = "Cek keranjang, ada menu yang gak bisa dipesan.";
     else if (rules.length > 0) e.cart = rules.map((r) => r.message).join(". ") + ".";
+    if (!payment) e.payment = "Metode pembayaran belum tersedia. Chat admin dulu ya.";
     setErrors(e);
     return Object.keys(e).length === 0;
   };
 
-  const submit = async (ev: React.FormEvent) => {
+  const submit = (ev: React.FormEvent) => {
     ev.preventDefault();
     if (!validate()) {
       requestAnimationFrame(() => document.querySelector("[data-error='true']")?.scrollIntoView({ behavior: "smooth", block: "center" }));
       return;
     }
+    setTermsOpen(true);
+  };
+
+  const placeOrder = async () => {
+    setTermsOpen(false);
+    if (!validate() || !payment) return;
     setSubmitting(true);
     const phone = normalizePhone(waValue);
     if (!customer.phone) updateProfile({ phone });
@@ -108,6 +119,7 @@ export default function CheckoutPage() {
         batchId,
         notes: notes.trim() || undefined,
         paymentMethod: payment,
+        termsAccepted: true,
       });
       router.push(`/payment?order=${id}&new=1`);
     } catch (err) {
@@ -154,7 +166,7 @@ export default function CheckoutPage() {
             <legend className="kicker -ml-1 bg-paper px-1 text-pink-deep">02 · Pengiriman</legend>
             <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Metode pengiriman">
               {[
-                { v: "courier" as const, icon: Truck, title: "Dikirim", body: `Estimasi ${rupiah(COURIER_FEE)}` },
+                { v: "courier" as const, icon: Truck, title: "Dikirim", body: "Ongkir bayar langsung ke kurir" },
                 { v: "pickup" as const, icon: Store, title: "Ambil sendiri", body: "Di Bandung, gratis" },
               ].map((o) => (
                 <button
@@ -173,6 +185,9 @@ export default function CheckoutPage() {
             </div>
             {delivery === "courier" ? (
               <div className="mt-5">
+                <p className="mb-4 flex items-start gap-2 rounded-lg border-2 border-dashed border-ink px-3 py-2 text-sm">
+                  <Truck className="mt-0.5 size-4 shrink-0 text-pink-deep" /> {SHIPPING_NOTE}
+                </p>
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <p className="label mb-0">Kirim ke alamat</p>
                   <Link href="/account#alamat" className="text-xs font-semibold underline underline-offset-4">Kelola alamat</Link>
@@ -219,8 +234,9 @@ export default function CheckoutPage() {
 
           <fieldset className="rounded-xl border-2 border-ink bg-paper p-5 sm:p-6">
             <legend className="kicker -ml-1 bg-paper px-1 text-pink-deep">04 · Metode pembayaran</legend>
-            <PaymentPicker value={payment} onChange={setPayment} />
-            <p className="mt-3 text-xs text-ink/60">Semua pembayaran dicek manual sama admin. Instruksi lengkap muncul setelah pesanan dibuat.</p>
+            <PaymentPicker value={payment ?? { type: "bank", provider: "" }} settings={paymentSettings} onChange={setPayment} />
+            {fieldError("payment")}
+            <p className="mt-3 text-xs text-ink/60">Transfer bank atau QRIS. Setelah bayar, upload bukti bayar di halaman pesanan ya.</p>
           </fieldset>
         </div>
 
@@ -252,18 +268,20 @@ export default function CheckoutPage() {
             <div className="space-y-2.5">
               <SummaryRow label="Subtotal produk" value={rupiah(cartTotals.subtotal)} />
               <SummaryRow label="Total fee jastip" value={rupiah(cartTotals.jastip)} />
-              <SummaryRow label={delivery === "courier" ? "Estimasi ongkir" : "Ambil sendiri"} value={rupiah(deliveryFee)} />
             </div>
             <div className="my-4 border-t-2 border-ink" />
             <SummaryRow label="Total bayar" value={rupiah(total)} strong />
+            {delivery === "courier" && <p className="mt-2 text-xs text-ink/60">{SHIPPING_NOTE}</p>}
             {fieldError("cart")}
             <button type="submit" className="btn-primary mt-5 min-h-14 w-full text-base">
               <Lock className="size-4" /> Buat pesanan
             </button>
-            <p className="mt-3 text-center text-xs text-ink/60">Pembayaran diverifikasi manual sama admin, bukan otomatis.</p>
+            <p className="mt-3 text-center text-xs text-ink/60">Sebelum pesanan dibuat, kamu perlu baca dan setuju <Link href="/ketentuan" target="_blank" className="underline underline-offset-4">ketentuan jastip</Link>.</p>
           </div>
         </aside>
       </form>
+
+      {termsOpen && <TermsModal open onClose={() => setTermsOpen(false)} onAccept={placeOrder} />}
 
       {editing && (
         <AddressForm
