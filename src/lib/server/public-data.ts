@@ -19,7 +19,7 @@ const MAX_PUBLIC_REVIEWS = 1000;
 export async function getCatalog(): Promise<CatalogData> {
   "use cache";
   cacheTag(CATALOG_TAG);
-  cacheLife({ stale: 60, revalidate: 300, expire: 86400 });
+  cacheLife({ stale: 300, revalidate: 3600, expire: 86400 });
   const db = adminDb();
   const [restaurants, products, batches, settings] = await Promise.all([
     db.collection("restaurants").get(),
@@ -43,7 +43,7 @@ export async function getShopShell() {
 export async function getPublishedReviews(): Promise<{ reviews: Review[]; stats: ReviewStats }> {
   "use cache";
   cacheTag(REVIEWS_TAG);
-  cacheLife({ stale: 60, revalidate: 3600, expire: 86400 });
+  cacheLife({ stale: 300, revalidate: 21600, expire: 86400 });
   const db = adminDb();
   const [snap, stats] = await Promise.all([
     db.collection("reviews").where("status", "==", "published").orderBy("publishedAt", "desc").limit(MAX_PUBLIC_REVIEWS).get(),
@@ -55,7 +55,7 @@ export async function getPublishedReviews(): Promise<{ reviews: Review[]; stats:
 export async function getPublicRequests(): Promise<RequestRow[]> {
   "use cache";
   cacheTag(REQUESTS_TAG);
-  cacheLife({ stale: 60, revalidate: 600, expire: 86400 });
+  cacheLife({ stale: 300, revalidate: 3600, expire: 86400 });
   const snap = await adminDb().collection("restaurantRequests").where("status", "in", PUBLIC_REQUEST_STATUSES).get();
   return snap.docs.map((d) => publicRequest(requestFromDoc(d.id, d.data())));
 }
