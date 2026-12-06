@@ -63,8 +63,8 @@ describe("ketentuan jastip wajib", () => {
     assert.equal(res.termsVersion, TERMS_VERSION);
   });
 
-  it("ketentuan punya 11 poin", () => {
-    assert.equal(TERMS.length, 11);
+  it("ketentuan punya 13 poin", () => {
+    assert.equal(TERMS.length, 13);
     assert.equal(TERMS[1].title, "Ongkir gak termasuk.");
   });
 });

@@ -1,4 +1,4 @@
-export const TERMS_VERSION = "2026-12-06-dadakan";
+export const TERMS_VERSION = "2026-12-07-prioritas-varian";
 
 export const TERMS_TITLE = "Ketentuan Jastip Shop and Bite";
 
@@ -22,12 +22,20 @@ export const TERMS: { title: string; body: string }[] = [
     body: "Bukti bayar wajib di-upload di halaman pesanan. WhatsApp cuma buat konfirmasi pesanan, atau kalau ada kendala waktu upload.",
   },
   {
-    title: "Batch atau dadakan.",
-    body: "Kamu bisa ikut batch yang lagi buka, atau pilih order dadakan di tanggal yang kamu mau. Order dadakan dicek dulu kesediaannya sama admin, dan kamu baru bayar setelah dikonfirmasi.",
+    title: "Batch, dadakan, atau prioritas.",
+    body: "Kamu bisa ikut batch yang lagi buka, atau pilih order dadakan di tanggal yang kamu mau. Order dadakan dan prioritas dicek dulu kesediaannya sama admin, dan kamu baru bayar setelah dikonfirmasi.",
+  },
+  {
+    title: "Order prioritas.",
+    body: "Mau diantar di jam tertentu? Pilih order prioritas. Ada biaya tambahan Rp15.000 per order, selama restonya masih buka dan admin sudah konfirmasi.",
   },
   {
     title: "Stok resto.",
-    body: "Ketersediaan produk tergantung stok resto di hari belanja. Kalau ada yang habis, kamu bisa pilih ganti varian dengan harga yang sama, atau refund untuk item itu.",
+    body: "Ketersediaan produk tergantung stok resto di hari belanja. Kalau ada yang habis, kamu bisa pilih ganti varian atau refund untuk item itu.",
+  },
+  {
+    title: "Ganti varian.",
+    body: "Kalau varian pengganti lebih mahal, kamu transfer kekurangannya. Kalau lebih murah, selisihnya direfund atau sesuai kesepakatan.",
   },
   {
     title: "Tambah pesanan.",

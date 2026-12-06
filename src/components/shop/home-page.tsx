@@ -33,10 +33,10 @@ import type { Review, ReviewStats } from "@/lib/types";
 const steps = [
   { icon: Store, title: "Pilih resto", body: "Jelajahi tempat jajan favorit di Bandung." },
   { icon: ShoppingBag, title: "Pilih menu", body: "Masukin menu ke keranjang. Harga produk dan fee jastip ditulis terpisah." },
-  { icon: ClipboardCheck, title: "Checkout", body: "Pilih ikut batch yang lagi buka atau order dadakan di tanggal yang kamu mau. Baca ketentuan, terus pilih alamat atau ambil sendiri." },
-  { icon: CreditCard, title: "Bayar", body: "Transfer bank atau QRIS. Order dadakan baru dibayar setelah dikonfirmasi admin. Ongkir gak termasuk ya." },
+  { icon: ClipboardCheck, title: "Checkout", body: "Pilih ikut batch yang lagi buka, order dadakan di tanggal yang kamu mau, atau order prioritas kalau mau diantar di jam tertentu. Baca ketentuan, terus pilih alamat atau ambil sendiri." },
+  { icon: CreditCard, title: "Bayar", body: "Transfer bank atau QRIS. Order dadakan dan prioritas baru dibayar setelah dikonfirmasi admin. Ongkir gak termasuk ya." },
   { icon: Upload, title: "Upload bukti", body: "Upload bukti bayar di halaman pesanan. WhatsApp buat konfirmasi atau kalau ada kendala." },
-  { icon: Truck, title: "Terima pesanan", body: "Kami belanja di hari belanja batch atau tanggal dadakan yang dikonfirmasi, packing rapi, terus kirim ke kamu." },
+  { icon: Truck, title: "Terima pesanan", body: "Kami belanja di hari belanja batch, tanggal dadakan, atau sebelum jam antar prioritas yang dikonfirmasi, packing rapi, terus kirim ke kamu. Kalau ada item habis dan diganti varian beda harga, selisihnya ditagih atau direfund." },
 ];
 
 export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewStats: ReviewStats }) {

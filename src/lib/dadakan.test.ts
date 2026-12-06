@@ -399,8 +399,25 @@ describe("notif telegram order dadakan", () => {
 });
 
 describe("ketentuan baru", () => {
-  it("poin 5 soal batch atau dadakan", () => {
-    assert.equal(TERMS[4].title, "Batch atau dadakan.");
+  it("poin 5 soal batch, dadakan, atau prioritas", () => {
+    assert.equal(TERMS[4].title, "Batch, dadakan, atau prioritas.");
     assert.match(TERMS[4].body, /baru bayar setelah dikonfirmasi/);
+  });
+
+  it("ada poin order prioritas dengan biaya Rp15.000", () => {
+    const p = TERMS.find((t) => t.title === "Order prioritas.");
+    assert.ok(p);
+    assert.equal(p.body, "Mau diantar di jam tertentu? Pilih order prioritas. Ada biaya tambahan Rp15.000 per order, selama restonya masih buka dan admin sudah konfirmasi.");
+  });
+
+  it("ganti varian gak lagi wajib harga sama", () => {
+    const v = TERMS.find((t) => t.title === "Ganti varian.");
+    assert.ok(v);
+    assert.equal(v.body, "Kalau varian pengganti lebih mahal, kamu transfer kekurangannya. Kalau lebih murah, selisihnya direfund atau sesuai kesepakatan.");
+    assert.ok(TERMS.every((t) => !/harga yang sama/.test(t.body)));
+  });
+
+  it("versi ketentuan naik biar order lama gak bisa pakai versi lama", () => {
+    assert.notEqual(TERMS_VERSION, "2026-12-06-dadakan");
   });
 });
