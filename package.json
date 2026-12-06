@@ -15,7 +15,8 @@
     "test": "tsx --test \"src/**/*.test.ts\"",
     "migrate:v1-3": "tsx scripts/migrate-v1-3.ts",
     "revoke-admin": "tsx scripts/revoke-admin.ts",
-    "migrate:proofcheck": "tsx scripts/migrate-proofcheck-internal.ts"
+    "migrate:proofcheck": "tsx scripts/migrate-proofcheck-internal.ts",
+    "migrate:batch-restaurants": "tsx scripts/migrate-batch-restaurants.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1185.0",
