@@ -1,3 +1,5 @@
+import type { OpeningHours } from "./opening-hours";
+
 export type FoodCategory = "Roti & Bakery" | "Dessert" | "Snack" | "Minuman" | "Makanan Berat" | "Viral Food";
 
 export type StockLevel = "in-stock" | "limited" | "sold-out";
@@ -41,7 +43,8 @@ export type Restaurant = {
   location: string;
   address?: string;
   hours?: string;
-  instagram?: string;
+  instagram?: string | null;
+  openingHours?: OpeningHours | null;
   notes?: string;
   isAvailable: boolean;
   menuCategories: string[];

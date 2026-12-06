@@ -11,9 +11,12 @@ import { EmptyState } from "@/components/ui";
 import { batchLabel, openBatches } from "@/lib/availability";
 import { cn, formatDateTime, formatDay, rupiah } from "@/lib/format";
 import { useStore } from "@/lib/store";
+import { useNowIso } from "@/lib/use-mounted";
+import { dayKeyOf, hoursRows, parseOpeningHours, summarizeHours } from "@/lib/opening-hours";
 
 export function RestaurantDetail({ slug }: { slug: string }) {
   const { restaurants, products, batches, cartLines, hydrated } = useStore();
+  const nowIso = useNowIso();
   const restaurant = restaurants.find((r) => r.slug === slug);
   const [tab, setTab] = useState("Semua");
   const [q, setQ] = useState("");
@@ -40,6 +43,8 @@ export function RestaurantDetail({ slug }: { slug: string }) {
   const allTotal = cartLines.reduce((s, l) => s + (l.product.price + l.product.jastipFee) * l.qty, 0);
   const hasDemo = menu.some((p) => p.isDemo);
   const feeSummary = feeRuleSummary(restaurant, { hasDrinks: menu.some((p) => p.isDrink) });
+  const openingHours = parseOpeningHours(restaurant.openingHours);
+  const today = nowIso ? dayKeyOf(nowIso.slice(0, 10)) : null;
 
   return (
     <div className="pb-40 md:pb-0">
@@ -67,10 +72,29 @@ export function RestaurantDetail({ slug }: { slug: string }) {
                   </span>
                 </p>
                 <p className="mt-3 max-w-2xl text-ink/75">{restaurant.description}</p>
-                {(restaurant.address || restaurant.hours) && (
+                {(restaurant.address || restaurant.hours || openingHours) && (
                   <ul className="mt-3 space-y-1 text-sm text-ink/70">
                     {restaurant.address && <li className="flex items-start gap-2"><MapPin className="mt-0.5 size-4 shrink-0 text-pink-deep" /> {restaurant.address}</li>}
-                    {restaurant.hours && <li className="flex items-start gap-2"><Clock className="mt-0.5 size-4 shrink-0 text-pink-deep" /> Jam toko: {restaurant.hours}</li>}
+                    {openingHours ? (
+                      <li>
+                        <details className="group">
+                          <summary className="flex min-h-11 cursor-pointer list-none items-start gap-2 py-1">
+                            <Clock className="mt-0.5 size-4 shrink-0 text-pink-deep" />
+                            <span><span className="font-semibold text-ink">Jam buka</span> · {summarizeHours(openingHours)} <span className="text-xs underline underline-offset-2 group-open:hidden">lihat</span></span>
+                          </summary>
+                          <dl className="mt-1 ml-6 grid max-w-xs grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-xs">
+                            {hoursRows(openingHours).map((row) => (
+                              <div key={row.key} className={cn("contents", today === row.key && "font-bold text-ink")}>
+                                <dt>{row.label}</dt>
+                                <dd className="tabular-nums">{row.text}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                        </details>
+                      </li>
+                    ) : (
+                      restaurant.hours && <li className="flex items-start gap-2"><Clock className="mt-0.5 size-4 shrink-0 text-pink-deep" /> Jam toko: {restaurant.hours}</li>
+                    )}
                   </ul>
                 )}
               </div>

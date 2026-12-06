@@ -6,6 +6,9 @@ import { ExternalLink, Pencil, Plus, Search, Trash2, UtensilsCrossed } from "luc
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { ImageCropUpload, useImageSession } from "@/components/admin/image-crop-upload";
 import { NumberInput } from "@/components/number-input";
+import { OpeningHoursEditor } from "@/components/admin/opening-hours-editor";
+import { parseOpeningHours, type OpeningHours } from "@/lib/opening-hours";
+import { applyRestaurantInfo } from "@/lib/restaurant-info";
 import { numberError } from "@/lib/number-input";
 import { RestaurantCover, RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { EmptyState } from "@/components/ui";
@@ -154,6 +157,8 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
   const [minQty, setMinQty] = useState<number | null>(initial.feeRule?.minQty ?? null);
   const [boxMultiple, setBoxMultiple] = useState<number | null>(initial.feeRule?.boxMultiple ?? null);
   const [bundleAmount, setBundleAmount] = useState<number | null>(initial.bundleFee ?? null);
+  const [instagram, setInstagram] = useState(initial.instagram ?? "");
+  const [openingHours, setOpeningHours] = useState<OpeningHours | null>(parseOpeningHours(initial.openingHours));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = <K extends keyof Restaurant>(k: K, v: Restaurant[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -173,12 +178,14 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
     if (boxError) e.boxMultiple = boxError;
     const bundleError = bundleOn ? numberError(bundleAmount, { min: 1 }, true) : null;
     if (bundleError) e.bundleFee = bundleError;
+    const info = applyRestaurantInfo(form, { instagram, openingHours });
+    if ("errors" in info) Object.assign(e, info.errors);
     setErrors(e);
-    if (Object.keys(e).length) return;
+    if (Object.keys(e).length || "errors" in info) return;
     const feeRule: FeeRule = { amount: feeAmount ?? 0, unit: form.feeRule.unit };
     if (minQty && minQty > 1) feeRule.minQty = minQty;
     if (boxMultiple && boxMultiple > 1) feeRule.boxMultiple = boxMultiple;
-    const next = { ...form, name: form.name.trim(), description: form.description.trim(), location: form.location.trim(), menuCategories, feeRule, bundleFee: bundleOn ? bundleAmount : null };
+    const next = { ...info.restaurant, name: form.name.trim(), description: form.description.trim(), location: form.location.trim(), menuCategories, feeRule, bundleFee: bundleOn ? bundleAmount : null };
     onSave(next, images.staleAfter(restaurantImageUrls(next)));
   };
   const cancel = () => {
@@ -235,6 +242,22 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
             </select>
           </div>
         </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="label" htmlFor="rf-ig">Instagram</label>
+            <div className="relative">
+              <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-sm font-semibold text-ink/55">@</span>
+              <input id="rf-ig" className="input pl-8" value={instagram} maxLength={80} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="namaresto" onChange={(e) => setInstagram(e.target.value)} aria-invalid={!!errors.instagram} />
+            </div>
+            <p className="mt-1 text-xs text-ink/55">Tanpa @. Huruf, angka, titik, dan underscore. Link profil juga boleh ditempel.</p>
+            {err("instagram")}
+          </div>
+          <div>
+            <label className="label" htmlFor="rf-address">Alamat (opsional)</label>
+            <input id="rf-address" className="input" value={form.address ?? ""} maxLength={200} onChange={(e) => set("address", e.target.value)} placeholder="Jl. ..." />
+          </div>
+        </div>
+        <OpeningHoursEditor value={openingHours} onChange={setOpeningHours} mapsQuery={{ name: form.name, location: form.location }} error={errors.openingHours} />
         <div>
           <label className="label" htmlFor="rf-desc">Deskripsi</label>
           <textarea id="rf-desc" rows={3} className="input py-3" value={form.description} onChange={(e) => set("description", e.target.value)} />
