@@ -26,6 +26,11 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    match /queuePlaces/{placeId} {
+      allow read: if resource.data.active == true || isAdmin();
+      allow write: if false;
+    }
+
     match /products/{productId} {
       allow read: if true;
       allow write: if isAdmin();

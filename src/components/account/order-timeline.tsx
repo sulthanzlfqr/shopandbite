@@ -1,7 +1,8 @@
 import { Check, RotateCcw, X } from "lucide-react";
 import { cn, formatDate, formatDateTime, formatDay, rupiah } from "@/lib/format";
 import { confirmCopy, dadakanStage, isConfirmable, scheduledDateOf, scheduleText } from "@/lib/dadakan";
-import type { Batch, Order } from "@/lib/types";
+import { QUEUE_STATUS_LABEL } from "@/lib/antri";
+import type { Batch, Order, QueueStatus } from "@/lib/types";
 
 type StepState = "done" | "current" | "todo" | "error";
 
@@ -16,7 +17,27 @@ const RANK: Record<Order["status"], number> = {
   cancelled: -1,
 };
 
+function queueSteps(order: Order, nowIso?: string | null) {
+  const paid = order.paymentStatus === "paid";
+  const proof = ["proof-submitted", "verification"].includes(order.paymentStatus);
+  const stage = dadakanStage(order, nowIso);
+  const q = order.queue!;
+  const order5: QueueStatus[] = ["scheduled", "queueing", "called", "done"];
+  const at = q.status === "forfeited" ? -1 : order5.indexOf(q.status);
+  const step = (i: number): StepState => (!paid ? "todo" : at > i ? "done" : at === i ? (i === 3 ? "done" : "current") : "todo");
+  return [
+    { title: "Pesanan dibuat", state: "done" as StepState },
+    { title: "Konfirmasi admin", note: stage === "accepted" ? undefined : "Nunggu konfirmasi admin. Kamu baru bayar setelah dikonfirmasi.", state: (stage === "accepted" ? "done" : stage === "pending" ? "current" : "error") as StepState },
+    { title: "Pembayaran", note: proof ? "Bukti udah di-upload, menunggu verifikasi admin." : undefined, state: (paid ? "done" : stage === "accepted" ? "current" : "todo") as StepState },
+    { title: QUEUE_STATUS_LABEL.scheduled, note: `${formatDay(q.date)} · datang ${q.arrivalTime}`, state: step(0) },
+    { title: QUEUE_STATUS_LABEL.queueing, state: step(1) },
+    { title: QUEUE_STATUS_LABEL.called, note: at === 2 ? "Segera datang ya, antrian bisa hangus kalau kamu belum ada." : undefined, state: step(2) },
+    q.status === "forfeited" ? { title: QUEUE_STATUS_LABEL.forfeited, note: "Antrian hangus dan gak bisa direfund.", state: "error" as StepState } : { title: QUEUE_STATUS_LABEL.done, state: step(3) },
+  ];
+}
+
 export function timelineSteps(order: Order, batch?: Batch, nowIso?: string | null) {
+  if (order.queue) return queueSteps(order, nowIso);
   const paid = order.paymentStatus === "paid";
   const rejected = order.paymentStatus === "rejected";
   const proof = ["proof-submitted", "verification"].includes(order.paymentStatus);

@@ -14,16 +14,18 @@ import { HttpError, normalizeOrderId } from "@/lib/server/orders";
 import { voucherWrites } from "@/lib/server/vouchers";
 import { releaseOnStatusChange } from "@/lib/voucher-redeem";
 import { decideDadakanUpdate, expireDadakanUpdate } from "@/lib/dadakan";
+import { ANTRI_LOCKED_MESSAGE, queueStarted, queueStatusUpdate } from "@/lib/antri";
 import { confirmationRef } from "@/lib/server/dadakan";
 import type { Order, OrderStatus, PaymentStatus, Product } from "@/lib/types";
 
-const ACTIONS = ["approve-cancel", "reject-cancel", "mark-refunded", "replace-item", "refund-item", "mark-item-refunded", "reset-proof-uploads", "accept-dadakan", "reject-dadakan", "waive-extra-charge", "update"] as const;
+const ACTIONS = ["approve-cancel", "reject-cancel", "mark-refunded", "replace-item", "refund-item", "mark-item-refunded", "reset-proof-uploads", "accept-dadakan", "reject-dadakan", "waive-extra-charge", "queue-status", "update"] as const;
 type Action = (typeof ACTIONS)[number];
 
 type Body = {
   action?: unknown;
   note?: unknown;
   deliverBy?: unknown;
+  queueStatus?: unknown;
   refundedAt?: unknown;
   productId?: unknown;
   replacementId?: unknown;
@@ -105,7 +107,14 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
         tx.set(confirmationRef(db, id), { ...decided.internal, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
         return;
       }
+      if (action === "queue-status") {
+        const res = queueStatusUpdate(order, body.queueStatus, { by, now });
+        if ("error" in res) throw new HttpError(res.status, res.error);
+        tx.update(ref, { ...res.patch, updatedAt: FieldValue.serverTimestamp() });
+        return;
+      }
       if (update && !("error" in update)) {
+        if (update.status === "cancelled" && order.status !== "cancelled" && queueStarted(order)) throw new HttpError(409, ANTRI_LOCKED_MESSAGE);
         if (completionNeedsConfirm(order, update.status) && body.confirmOutstanding !== true) throw new HttpError(409, OUTSTANDING_COMPLETE_MESSAGE);
         const toggled = update.status !== undefined && (order.status === "cancelled") !== (update.status === "cancelled");
         const statusBatch = toggled && order.batchId ? db.collection("batches").doc(order.batchId) : null;

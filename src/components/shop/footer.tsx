@@ -24,6 +24,7 @@ export function Footer() {
             <p className="kicker mb-4 text-pink-deep">Jelajahi</p>
             <ul className="space-y-2.5 text-sm">
               <li><Link className="hover:text-pink-deep" href="/restaurants">Jelajahi Resto</Link></li>
+              <li><Link className="hover:text-pink-deep" href="/jasa-antri">Jasa Antri</Link></li>
               <li><Link className="hover:text-pink-deep" href="/#cara-pesan">Cara Pesan</Link></li>
               <li><Link className="hover:text-pink-deep" href="/#jadwal">Jadwal Jastip</Link></li>
               <li><Link className="hover:text-pink-deep" href="/request">Request Resto</Link></li>

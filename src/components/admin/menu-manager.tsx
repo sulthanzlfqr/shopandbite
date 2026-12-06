@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { ModifierEditor } from "@/components/admin/modifier-editor";
+import { validateModifierGroups } from "@/lib/modifiers";
 import { useSearchParams } from "next/navigation";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
@@ -272,9 +274,11 @@ function MenuForm({
     const feeError = form.feeOverride ? numberError(feeAmount, { min: 0 }, true) : null;
     if (feeError) e.jastipFee = feeError;
     if (form.description.trim().length < 5) e.description = "Deskripsi minimal 5 karakter";
+    const modifiers = validateModifierGroups(form.modifiers ?? []);
+    if ("error" in modifiers) e.modifiers = modifiers.error;
     setErrors(e);
-    if (Object.keys(e).length) return;
-    const next = { ...form, price: price ?? 0, feeOverride: form.feeOverride ? { ...form.feeOverride, amount: feeAmount ?? 0 } : null, name: form.name.trim(), description: form.description.trim() };
+    if (Object.keys(e).length || "error" in modifiers) return;
+    const next = { ...form, modifiers, price: price ?? 0, feeOverride: form.feeOverride ? { ...form.feeOverride, amount: feeAmount ?? 0 } : null, name: form.name.trim(), description: form.description.trim() };
     onSave(next, images.staleAfter(productImageUrls(next)));
   };
   const err = (k: string) => errors[k] && <p className="mt-1 text-xs font-medium text-red-700">{errors[k]}</p>;
@@ -404,6 +408,12 @@ function MenuForm({
           <textarea id="mf-desc" rows={3} className="input py-3" value={form.description} onChange={(e) => set("description", e.target.value)} />
           {err("description")}
         </div>
+        <details className="rounded-lg border-2 border-ink bg-paper p-3 sm:col-span-2" open={(form.modifiers?.length ?? 0) > 0}>
+          <summary className="min-h-11 cursor-pointer content-center font-semibold">Pilihan varian ({form.modifiers?.length ?? 0} grup, opsional)</summary>
+          <p className="mb-3 text-xs text-ink/60">Dipakai buat pre-order jasa antri, mis. Suhu: Panas/Dingin, Es: Normal/Less ice (tampil kalau Dingin).</p>
+          <ModifierEditor value={form.modifiers ?? []} onChange={(mods) => set("modifiers", mods)} />
+          {err("modifiers")}
+        </details>
         {form.isDemo && (
           <label className="flex min-h-11 items-center gap-3 rounded-md border-2 border-dashed border-ink bg-yellow/40 px-4 text-sm font-semibold sm:col-span-2">
             <input type="checkbox" className="size-5" checked={!form.isDemo} onChange={() => set("isDemo", false)} />

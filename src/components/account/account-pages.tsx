@@ -9,6 +9,8 @@ import { CancelRefundStatus, OrderTimeline } from "@/components/account/order-ti
 import { ProofUpload } from "@/components/shop/proof-upload";
 import { ExtraChargePay } from "@/components/shop/extra-charge-pay";
 import { moneySummary } from "@/lib/price-adjust";
+import { QUEUE_STATUS_LABEL } from "@/lib/antri";
+import { modifierLabel } from "@/lib/modifiers";
 import { ReorderModal } from "@/components/account/reorder-modal";
 import { ReviewForm } from "@/components/shop/review-form";
 import { useOrderReviewed } from "@/lib/data/reviews";
@@ -39,8 +41,11 @@ function LoginGate({ next }: { next: string }) {
 }
 
 function OrderCard({ order, onReorder }: { order: Order; onReorder?: () => void }) {
-  const restaurants = Array.from(new Set(order.items.map((i) => i.restaurantName)));
+  const restaurants = order.queue ? [order.queue.placeName] : Array.from(new Set(order.items.map((i) => i.restaurantName)));
   const count = order.items.reduce((s, i) => s + i.qty, 0);
+  const lines = order.queue
+    ? [`Jasa antri ${formatDate(order.queue.date)} · ${order.queue.people} orang`, ...order.queue.preOrder.map((l) => `${l.qty}× ${l.name}`)].join(", ")
+    : order.items.map((i) => `${i.qty}× ${i.name}`).join(", ");
   const card = (
     <Link href={`/account/orders/${order.id}`} className="group block rounded-xl border-2 border-ink bg-paper p-4 transition hover:-translate-y-0.5 hover:shadow-hard sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -57,11 +62,11 @@ function OrderCard({ order, onReorder }: { order: Order; onReorder?: () => void 
         <Store className="size-4 text-pink-deep" /> {restaurants.join(" · ")}
       </p>
       <p className="mt-1 line-clamp-1 text-sm text-ink/65">
-        {order.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}
+        {lines}
       </p>
       <div className="mt-3 flex items-end justify-between gap-3 border-t-2 border-dashed border-ink/20 pt-3">
         <div className="text-xs text-ink/60">
-          <p>{count} item · {paymentMethodLabel(order.paymentMethod)}</p>
+          <p>{order.queue ? QUEUE_STATUS_LABEL[order.queue.status] : `${count} item`} · {paymentMethodLabel(order.paymentMethod)}</p>
         </div>
         <p className="flex items-center gap-1 font-display text-lg font-bold tabular-nums">
           {rupiah(order.total)} <ChevronRight className="size-4 transition group-hover:translate-x-0.5" />
@@ -502,6 +507,26 @@ export function AccountOrderDetail({ id }: { id: string }) {
         </div>
       )}
 
+      {order.queue && order.status !== "cancelled" && (
+        <section className="mt-6 rounded-xl border-2 border-ink bg-paper p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-display text-lg font-bold">{order.queue.placeName}</p>
+            <span className={cn("rounded-full border-2 border-ink px-3 py-1 text-xs font-bold", order.queue.status === "called" ? "bg-yellow" : order.queue.status === "forfeited" ? "bg-red-100" : order.queue.status === "done" ? "bg-green/40" : "bg-pink-soft")}>{QUEUE_STATUS_LABEL[order.queue.status]}</span>
+          </div>
+          <p className="mt-1 text-sm">{formatDate(order.queue.date)} · datang {order.queue.arrivalTime} · {order.queue.people} orang · atas nama <strong>{order.queue.queueName}</strong></p>
+          {order.queue.preOrder.length > 0 && (
+            <ul className="mt-2 space-y-1 text-sm">
+              {order.queue.preOrder.map((l, i) => (
+                <li key={i}>{l.qty}× {l.name}{l.modifiers.length ? <span className="text-ink/60"> · {modifierLabel(l.modifiers)}</span> : null}</li>
+              ))}
+            </ul>
+          )}
+          {order.queue.status === "called" && <p className="mt-2 rounded-md bg-yellow px-3 py-2 text-sm font-semibold">Giliranmu dipanggil! Segera datang ya, antrian bisa hangus kalau kamu belum ada.</p>}
+          <a href={waLink(`Halo admin Shop and Bite, aku mau tanya soal jasa antri #${order.id} di ${order.queue.placeName}.`)} target="_blank" rel="noreferrer" className="btn-primary btn-sm mt-3 min-h-11 !bg-green">
+            <MessageCircle className="size-4" /> Chat admin di WhatsApp
+          </a>
+        </section>
+      )}
       {order.status !== "cancelled" && payable && <ProofUpload order={order} className="mt-6" />}
       <ExtraChargePay order={order} className="mt-6" />
 
@@ -551,6 +576,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
             </div>
           </section>
 
+          {!order.queue && (
           <section className="rounded-xl border-2 border-ink bg-yellow-soft p-5 text-ink">
             <p className="flex items-center gap-2 font-display font-bold"><Truck className="size-4 text-pink-deep" /> {order.delivery === "courier" ? "Dikirim" : "Ambil sendiri"}</p>
             {order.delivery === "courier" ? (
@@ -567,6 +593,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
             {order.notes && <p className="mt-2 text-sm text-ink/80">Catatan: {order.notes}</p>}
             {order.courierTracking && <p className="mt-2 text-xs text-ink/60">Resi: {order.courierTracking}</p>}
           </section>
+          )}
 
           <div className="space-y-2">
             {order.status === "completed" && !review.loading && (
@@ -578,12 +605,12 @@ export function AccountOrderDetail({ id }: { id: string }) {
                 </button>
               )
             )}
-            {canReorder(order) && stage !== "rejected" && stage !== "expired" && (
+            {!order.queue && canReorder(order) && stage !== "rejected" && stage !== "expired" && (
               <button type="button" onClick={() => setReorderOpen(true)} className="btn-ghost w-full">
                 <RotateCcw className="size-4" /> Pesan lagi
               </button>
             )}
-            {editable && (
+            {editable && !order.queue && (
               <button type="button" onClick={() => setEditOpen(true)} className="btn-ghost w-full">
                 <Pencil className="size-4" /> Ubah alamat atau catatan
               </button>

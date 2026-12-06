@@ -12,6 +12,7 @@ import { batchLabel, openBatches } from "@/lib/availability";
 const links = [
   { href: "/", label: "Beranda" },
   { href: "/restaurants", label: "Jelajahi Resto" },
+  { href: "/jasa-antri", label: "Jasa Antri" },
   { href: "/#cara-pesan", label: "Cara Pesan" },
   { href: "/request", label: "Request Resto" },
   { href: "/account/orders", label: "Cek Pesanan" },

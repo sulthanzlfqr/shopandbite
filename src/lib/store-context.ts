@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext } from "react";
-import type { Address, BankAccount, Batch, CartItem, Customer, DeliveryMethod, Expense, ImageKind, Order, PaymentMethod, PaymentSettings, Product, Restaurant, OrderType } from "./types";
+import type { Address, BankAccount, Batch, CartItem, Customer, DeliveryMethod, Expense, ImageKind, Order, PaymentMethod, PaymentSettings, Product, Restaurant, OrderType, QueueStatus } from "./types";
 
 export type CartLine = CartItem & { product: Product; batch?: Batch; restaurant?: Restaurant };
 
@@ -30,7 +30,20 @@ export type AdminOrderAction =
   | { action: "mark-item-refunded"; productId: string; note?: string; refundedAt?: string }
   | { action: "reset-proof-uploads" }
   | { action: "accept-dadakan"; scheduledDate?: string; deliverBy?: string }
-  | { action: "reject-dadakan"; note: string };
+  | { action: "reject-dadakan"; note: string }
+  | { action: "queue-status"; queueStatus: QueueStatus };
+
+export type NewQueueOrderInput = {
+  placeId: string;
+  queueName: string;
+  whatsapp: string;
+  date: string;
+  arrivalTime: string;
+  people: number;
+  notes?: string;
+  preOrder: { itemId: string; qty: number; modifiers: Record<string, string[]> }[];
+  paymentMethod: PaymentMethod;
+};
 
 export type BaseValue = {
   cart: CartItem[];
@@ -49,6 +62,7 @@ export type BaseValue = {
   clearCart: () => void;
   setUseBox: (restaurantId: string, on: boolean) => void;
   createOrder: (input: NewOrderInput) => Promise<string>;
+  createQueueOrder: (input: NewQueueOrderInput) => Promise<string>;
   setOrderPayment: (id: string, method: PaymentMethod) => Promise<void>;
   requestCancel: (id: string, reason: string) => Promise<void>;
   editOrder: (id: string, patch: { notes?: string; addressId?: string }) => Promise<void>;

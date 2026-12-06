@@ -5,11 +5,12 @@ import { apiFetch, errorMessage, uploadToSignedUrl } from "./api";
 import { useSession } from "./data/session";
 import { parsePaymentSettings } from "./payment-settings";
 import { TERMS_VERSION } from "./terms";
+import { ANTRI_TERMS_VERSION } from "./antri";
 import { useMounted } from "./use-mounted";
-import { AdminContext, BaseContext, CatalogContext, OrdersContext, type AdminValue, type BaseValue, type CatalogValue, type NewOrderInput } from "./store-context";
+import { AdminContext, BaseContext, CatalogContext, OrdersContext, type AdminValue, type BaseValue, type CatalogValue, type NewOrderInput, type NewQueueOrderInput } from "./store-context";
 import type { CartItem, PaymentMethod } from "./types";
 
-export type { AdminOrderAction, CartLine, NewOrderInput } from "./store-context";
+export type { AdminOrderAction, CartLine, NewOrderInput, NewQueueOrderInput } from "./store-context";
 
 const CART_KEY = "shopandbite-cart-v1";
 const BOX_KEY = "shopandbite-box-v1";
@@ -136,6 +137,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return id;
   }, []);
 
+  const createQueueOrder = useCallback(async (input: NewQueueOrderInput) => {
+    const { id } = await apiFetch<{ id: string }>("/api/queue-orders", "POST", { ...input, antriTermsAccepted: true, antriTermsVersion: ANTRI_TERMS_VERSION });
+    return id;
+  }, []);
+
   const setOrderPayment = useCallback(
     async (id: string, method: PaymentMethod) => {
       try {
@@ -189,6 +195,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     clearCart,
     setUseBox,
     createOrder,
+    createQueueOrder,
     setOrderPayment,
     requestCancel,
     editOrder,

@@ -2,6 +2,7 @@ import { lineTotal } from "./cart-check";
 import { newCharge } from "./extra-charges";
 import { chargesOf, chargeTotals, cheaperOf, cheaperRefundTotal, priceDiffTotal } from "./price-adjust";
 import { AWAITING_VERIFICATION } from "./proof/rules";
+import { ANTRI_LOCKED_MESSAGE, queueStarted } from "./antri";
 import { rupiah } from "./format";
 import type { ExtraCharge, Order, OrderItem, OrderStatus, PriceAdjustment, Product } from "./types";
 
@@ -11,7 +12,7 @@ export const REFUND_NEEDS_CHECK_MESSAGE = "Bukti bayar belum diverifikasi. Cek d
 
 export const LOCKED_MESSAGE = "Pesanan udah masuk tahap belanja, jadi gak bisa diubah atau dibatalkan lagi.";
 
-type RuleOrder = Pick<Order, "status" | "paymentStatus" | "total" | "items"> & Partial<Pick<Order, "cancelRequest" | "refund" | "jastipTotal" | "voucherDiscount" | "extraCharges">>;
+type RuleOrder = Pick<Order, "status" | "paymentStatus" | "total" | "items"> & Partial<Pick<Order, "cancelRequest" | "refund" | "jastipTotal" | "voucherDiscount" | "extraCharges" | "orderType" | "queue">>;
 
 export function voucherShare(order: Partial<Pick<Order, "jastipTotal" | "voucherDiscount">>, item: Pick<OrderItem, "jastipFee" | "qty">) {
   const discount = order.voucherDiscount ?? 0;
@@ -24,15 +25,21 @@ export type RuleResult = { patch: Record<string, unknown>; cancelled?: boolean }
 
 const fail = (status: number, error: string): RuleResult => ({ error, status });
 
-export function orderLocked(order: Pick<Order, "status">) {
-  return LOCKED_STATUSES.includes(order.status);
+type LockOrder = Pick<Order, "status"> & Partial<Pick<Order, "orderType" | "queue">>;
+
+export function orderLocked(order: LockOrder) {
+  return LOCKED_STATUSES.includes(order.status) || queueStarted(order);
 }
 
-export function canEditOrder(order: Pick<Order, "status">) {
+export function lockedMessage(order: LockOrder) {
+  return queueStarted(order) ? ANTRI_LOCKED_MESSAGE : LOCKED_MESSAGE;
+}
+
+export function canEditOrder(order: LockOrder) {
   return order.status !== "cancelled" && !orderLocked(order);
 }
 
-export function canRequestCancel(order: Pick<Order, "status"> & Partial<Pick<Order, "cancelRequest">>) {
+export function canRequestCancel(order: LockOrder & Partial<Pick<Order, "cancelRequest">>) {
   return canEditOrder(order) && order.cancelRequest?.status !== "pending";
 }
 
@@ -40,9 +47,9 @@ export function hasPendingCancel(order: Partial<Pick<Order, "cancelRequest">> & 
   return order.status !== "cancelled" && order.cancelRequest?.status === "pending";
 }
 
-function editGuard(order: Pick<Order, "status">): RuleResult | null {
+function editGuard(order: LockOrder): RuleResult | null {
   if (order.status === "cancelled") return fail(409, "Pesanan ini udah dibatalkan.");
-  if (orderLocked(order)) return fail(409, LOCKED_MESSAGE);
+  if (orderLocked(order)) return fail(409, lockedMessage(order));
   return null;
 }
 
@@ -65,7 +72,7 @@ export function decideCancel(order: RuleOrder, input: { approve: boolean; note?:
     if (note.length < 3) return fail(400, "Tulis catatan penolakan minimal 3 karakter.");
     return { patch: { cancelRequest: { ...request, status: "rejected", decidedBy: input.by, decidedAt: input.now, note } } };
   }
-  if (orderLocked(order)) return fail(409, LOCKED_MESSAGE);
+  if (orderLocked(order)) return fail(409, lockedMessage(order));
   const decided = { ...request, status: "approved", decidedBy: input.by, decidedAt: input.now, ...(note ? { note } : {}) };
   const plan = cancelRefundPlan(order);
   const refund = plan ? { status: "pending", amount: plan.amount, ...(plan.needsCheck ? { needsCheck: true } : {}) } : null;

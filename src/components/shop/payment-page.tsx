@@ -12,6 +12,7 @@ import { batchLabel } from "@/lib/availability";
 import { CONTACT, SHIPPING_NOTE } from "@/lib/config";
 import { cn, formatDateTime, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
 import { dadakanPaymentOpen, ORDER_TYPE_LABEL, orderTypeOf, scheduleText } from "@/lib/dadakan";
+import { modifierLabel } from "@/lib/modifiers";
 import { useStore } from "@/lib/store";
 import type { PaymentMethod } from "@/lib/types";
 
@@ -240,9 +241,17 @@ export function PaymentPage() {
               <OrderStatusBadge value={order.status} id />
             </div>
             <p className="mt-1 text-xs text-ink/60">
-              {formatDateTime(order.createdAt)} · {batch ? batchLabel(batch) : ""} · {order.delivery === "courier" ? `Dikirim ke ${order.addressLabel ?? order.city ?? "-"}` : "Ambil sendiri di Bandung"}
+              {order.queue
+                ? `${formatDateTime(order.createdAt)} · ${order.queue.placeName} · ${order.queue.date} datang ${order.queue.arrivalTime} · ${order.queue.people} orang`
+                : `${formatDateTime(order.createdAt)} · ${batch ? batchLabel(batch) : ""} · ${order.delivery === "courier" ? `Dikirim ke ${order.addressLabel ?? order.city ?? "-"}` : "Ambil sendiri di Bandung"}`}
             </p>
             <ul className="mt-4 space-y-2 text-sm">
+              {order.queue?.preOrder.map((l, idx) => (
+                <li key={`${l.itemId}-${idx}`} className="flex justify-between gap-3">
+                  <span>{l.name}{l.modifiers.length > 0 && <span className="text-ink/50"> ({modifierLabel(l.modifiers)})</span>} <span className="text-ink/50">×{l.qty}</span></span>
+                  <span className="shrink-0 tabular-nums">{rupiah(l.lineTotal)}</span>
+                </li>
+              ))}
               {order.items.map((i) => (
                 <li key={i.productId} className="flex justify-between gap-3">
                   <span>{i.name} <span className="text-ink/50">×{i.qty} · {i.restaurantName}</span></span>
@@ -252,8 +261,18 @@ export function PaymentPage() {
             </ul>
             <div className="my-4 border-t-2 border-dashed border-ink" />
             <div className="space-y-2">
-              <SummaryRow label="Subtotal produk" value={rupiah(order.subtotal)} />
-              <SummaryRow label="Fee jastip" value={rupiah(order.jastipTotal)} />
+              {order.queue ? (
+                <>
+                  <SummaryRow label={`Jasa antri (${order.queue.people} orang)`} value={rupiah(order.queueFee ?? 0)} />
+                  {order.queue.preOrderTotal > 0 && <SummaryRow label="Pre-order makanan" value={rupiah(order.queue.preOrderTotal)} />}
+                </>
+              ) : (
+                <>
+                  <SummaryRow label="Subtotal produk" value={rupiah(order.subtotal)} />
+                  <SummaryRow label="Fee jastip" value={rupiah(order.jastipTotal)} />
+                </>
+              )}
+              {(order.priorityFee ?? 0) > 0 && <SummaryRow label="Biaya prioritas" value={rupiah(order.priorityFee ?? 0)} />}
               {order.deliveryFee > 0 && <SummaryRow label="Ongkir (pesanan lama)" value={rupiah(order.deliveryFee)} />}
               <SummaryRow label="Total" value={rupiah(order.total)} strong />
             </div>

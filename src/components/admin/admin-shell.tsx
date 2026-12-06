@@ -19,6 +19,7 @@ import {
   MessageSquareHeart,
   Star,
   Landmark,
+  Users,
   X,
 } from "lucide-react";
 import { SoundToggle, useAdminAlerts } from "@/components/admin/admin-alerts";
@@ -31,6 +32,7 @@ import { cn } from "@/lib/format";
 const nav = [
   { href: "/admin/dashboard", label: "Overview", icon: LayoutDashboard },
   { href: "/admin/orders", label: "Orders", icon: ReceiptText },
+  { href: "/admin/antri", label: "Jasa Antri", icon: Users },
   { href: "/admin/restaurants", label: "Restaurants", icon: Store },
   { href: "/admin/menu", label: "Menu", icon: Package },
   { href: "/admin/batches", label: "Batches", icon: CalendarRange },
