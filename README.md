@@ -134,3 +134,28 @@ Di dashboard admin, menu Orders punya badge jumlah order yang perlu tindakan (bu
 npm run migrate:v1-3 -- --dry-run
 npm run migrate:v1-3
 ```
+
+## Rate limit
+
+Endpoint yang butuh login dibatasi lewat koleksi `rateLimits` di Firestore (cuma bisa diakses server):
+
+- Bikin pesanan: 5 kali per 10 menit per akun, dan maksimal 3 pesanan aktif yang belum dibayar per akun.
+- Vote request resto: 30 kali per jam per akun.
+- Link upload bukti bayar: maksimal 6 per pesanan (`orders/<id>.proofPresigns`). Admin bisa reset dari detail order.
+
+Endpoint publik (`/api/track` per IP + Order ID, `/api/reviews/invite` per IP) gak pakai Firestore sama sekali. Kalau `UPSTASH_REDIS_REST_URL` dan `UPSTASH_REDIS_REST_TOKEN` diisi, limit disimpan di Upstash Redis lewat `@upstash/ratelimit`. Kalau kosong, server pakai limiter di memori per instance dan nulis satu peringatan di log.
+
+Cara siapin Upstash:
+
+1. Buat database Redis di [console.upstash.com](https://console.upstash.com) (region terdekat dengan Vercel, misal Singapore).
+2. Di tab **REST API**, salin `UPSTASH_REDIS_REST_URL` dan `UPSTASH_REDIS_REST_TOKEN`.
+3. Isi keduanya di `.env.local` dan Environment Variables Vercel, lalu redeploy. Jangan commit token ini.
+
+## Lifecycle bucket privat R2
+
+Bukti bayar disimpan di bucket privat dengan prefix `proofs/`. Atur lifecycle secara manual di Cloudflare Dashboard → R2 → bucket privat → **Settings** → **Object lifecycle rules**:
+
+1. Aturan `proofs-unconfirmed`: prefix `proofs/`, *Abort incomplete multipart uploads* setelah 2 hari.
+2. Aturan `proofs-old`: prefix `proofs/`, *Delete objects* setelah 180 hari.
+
+Catatan: lifecycle R2 cuma bisa memfilter prefix dan umur file, gak bisa tahu bukti mana yang udah dikonfirmasi di Firestore. File yang udah keupload tapi gak pernah dikonfirmasi tetap tersimpan sampai aturan 180 hari, tapi jumlahnya kecil karena tiap pesanan cuma dapat 6 link upload.

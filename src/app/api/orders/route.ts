@@ -10,6 +10,8 @@ import { voucherReads, voucherWrites } from "@/lib/server/vouchers";
 import { prepareRedemption } from "@/lib/voucher-redeem";
 import { batchLabel } from "@/lib/availability";
 import { notifyAdmin } from "@/lib/server/notify";
+import { takeRateSlot } from "@/lib/rate/slot";
+import { ACTIVE_ORDER_SCAN, ACTIVE_UNPAID_MESSAGE, activeUnpaidCount, MAX_ACTIVE_UNPAID, ORDER_RATE, ORDER_RATE_MESSAGE, retryAfterSeconds } from "@/lib/rate/rules";
 import type { Address, Batch, OrderAddressSnapshot, OrderItem, Product, Restaurant } from "@/lib/types";
 
 function restaurantQty(items: OrderItem[]) {
@@ -109,12 +111,18 @@ export async function POST(request: Request) {
     updatedAt: FieldValue.serverTimestamp(),
   };
 
+  const slot = await takeRateSlot(db, `order_${token.uid}`, ORDER_RATE.limit, ORDER_RATE.windowMs);
+  if (!slot.allowed) return Response.json({ error: ORDER_RATE_MESSAGE }, { status: 429, headers: { "Retry-After": retryAfterSeconds(slot.retryAfterMs) } });
+  const recentOrders = db.collection("orders").where("customerId", "==", token.uid).orderBy("createdAt", "desc").limit(ACTIVE_ORDER_SCAN);
+
   for (let attempt = 0; attempt < 8; attempt++) {
     const id = `SNB-${batch.number}-${orderCode()}`;
     const orderRef = db.collection("orders").doc(id);
     try {
       const finalTotal = await db.runTransaction(async (tx) => {
         if ((await tx.get(orderRef)).exists) throw Object.assign(new Error("exists"), { code: 6 });
+        const mine = await tx.get(recentOrders);
+        if (activeUnpaidCount(mine.docs.map((d) => d.data())) >= MAX_ACTIVE_UNPAID) throw new HttpError(429, ACTIVE_UNPAID_MESSAGE);
         let voucherFields: Record<string, unknown> = { voucher: null, voucherDiscount: 0 };
         let redemption: { code: string; discount: number } | null = null;
         if (input.voucherCode) {

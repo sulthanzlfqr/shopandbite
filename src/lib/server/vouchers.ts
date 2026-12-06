@@ -1,7 +1,7 @@
 import "server-only";
 
 import { FieldValue, type DocumentReference, type Firestore, type Query, type Transaction } from "firebase-admin/firestore";
-import { takeSlot } from "@/lib/proof/rate-limit";
+import { takeRateSlot } from "@/lib/rate/slot";
 import type { VoucherReads, VoucherWrites } from "@/lib/voucher-redeem";
 import { VOUCHER_ATTEMPT_LIMIT, VOUCHER_ATTEMPT_WINDOW_MS } from "@/lib/vouchers";
 import type { Voucher } from "@/lib/types";
@@ -60,16 +60,6 @@ export function voucherWrites(db: Firestore, tx: Transaction): VoucherWrites {
     redeem: (code, uid, orderId, discount) => apply(code, uid, orderId, discount, 1),
     release: (code, uid, orderId, discount) => apply(code, uid, orderId, discount, -1),
   };
-}
-
-export async function takeRateSlot(db: Firestore, key: string, limit: number, windowMs: number, now = Date.now()) {
-  const ref = db.collection("rateLimits").doc(key);
-  return db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    const slot = takeSlot(snap.data()?.history, now, limit, windowMs);
-    if (slot.allowed) tx.set(ref, { history: slot.history, updatedAt: FieldValue.serverTimestamp() });
-    return slot;
-  });
 }
 
 export function takeVoucherAttempt(db: Firestore, uid: string) {

@@ -3,7 +3,7 @@ import { adminDb } from "@/lib/firebase/admin";
 import { presignPut, privateBucket } from "@/lib/r2";
 import { PHOTO_MAX, PHOTO_TYPES } from "@/lib/reviews";
 import { jsonError, readJson, verifyRequest } from "@/lib/server/auth";
-import { takeRateSlot } from "@/lib/server/vouchers";
+import { takeRateSlot } from "@/lib/rate/slot";
 
 export async function POST(request: Request) {
   const token = await verifyRequest(request);

@@ -3,6 +3,8 @@ import { tsToLocal } from "@/lib/data/convert";
 import { cityLine, type OrderDoc } from "@/lib/data/order-doc";
 import { jsonError, readJson } from "@/lib/server/auth";
 import { normalizeOrderId } from "@/lib/server/orders";
+import { checkPublicLimit, trackLimiter } from "@/lib/server/public-limit";
+import { clientIp } from "@/lib/rate/public";
 
 const NOT_FOUND = "Order ID atau 4 digit terakhir WhatsApp gak cocok. Cek lagi ya, contoh SNB-14-XXXX.";
 
@@ -11,6 +13,9 @@ export async function POST(request: Request) {
   const id = normalizeOrderId(body.orderId);
   const digits = typeof body.digits === "string" ? body.digits : "";
   if (!id || !/^\d{4}$/.test(digits)) return jsonError(404, NOT_FOUND);
+
+  const limited = await checkPublicLimit(trackLimiter, `${clientIp(request.headers)}:${id}`);
+  if (limited) return limited;
 
   const snap = await adminDb().collection("orders").doc(id).get();
   const order = snap.data() as OrderDoc | undefined;

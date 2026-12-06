@@ -6,6 +6,8 @@ import { HttpError } from "@/lib/server/orders";
 import { refreshTagsInBackground } from "@/lib/server/revalidate";
 import { REQUEST_ID_PATTERN } from "@/lib/server/requests";
 import type { RequestStatus } from "@/lib/types";
+import { takeRateSlot } from "@/lib/rate/slot";
+import { retryAfterSeconds, VOTE_RATE, VOTE_RATE_MESSAGE } from "@/lib/rate/rules";
 
 export async function POST(request: Request, ctx: RouteContext<"/api/requests/[id]/vote">) {
   const token = await verifyRequest(request);
@@ -14,6 +16,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/requests/[i
   if (!REQUEST_ID_PATTERN.test(id)) return jsonError(404, "Request gak ketemu.");
 
   const db = adminDb();
+  const slot = await takeRateSlot(db, `vote_${token.uid}`, VOTE_RATE.limit, VOTE_RATE.windowMs);
+  if (!slot.allowed) return Response.json({ error: VOTE_RATE_MESSAGE }, { status: 429, headers: { "Retry-After": retryAfterSeconds(slot.retryAfterMs) } });
   const ref = db.collection("restaurantRequests").doc(id);
   const voteRef = ref.collection("votes").doc(token.uid);
   try {

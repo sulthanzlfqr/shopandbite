@@ -6,6 +6,7 @@ import { normalizeOrderId } from "@/lib/server/orders";
 import { proofStageOpen, UPLOAD_LIMIT_MESSAGE, uploadLimitReached, MAX_PROOF_SIZE } from "@/lib/proof/rules";
 import { releaseReferenceTx } from "@/lib/server/proof";
 import type { Order } from "@/lib/types";
+import { PRESIGN_LIMIT_MESSAGE, presignAllowed } from "@/lib/rate/rules";
 
 const MAX_SIZE = MAX_PROOF_SIZE;
 
@@ -35,9 +36,16 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]
   if (typeof body.size !== "number" || !Number.isInteger(body.size) || body.size <= 0) return jsonError(400, "Ukuran file gak valid.");
   if (body.size > MAX_SIZE) return jsonError(400, "Ukuran file maksimal 5 MB.");
 
+  const db = adminDb();
+  const ref = db.collection("orders").doc(id);
   try {
-    const snap = await adminDb().collection("orders").doc(id).get();
-    checkOrder(snap.data() as Order | undefined, token.uid);
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const order = snap.data() as (Order & { proofPresigns?: number }) | undefined;
+      checkOrder(order, token.uid);
+      if (!presignAllowed(order ?? {})) throw new HttpError(429, PRESIGN_LIMIT_MESSAGE);
+      tx.update(ref, { proofPresigns: FieldValue.increment(1) });
+    });
   } catch (err) {
     if (err instanceof HttpError) return jsonError(err.status, err.message);
     return jsonError(500, "Gagal menyiapkan upload. Coba lagi ya.");
