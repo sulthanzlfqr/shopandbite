@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MoreHorizontal,
   Package,
   ReceiptText,
   Settings,
@@ -43,6 +44,13 @@ const nav = [
   { href: "/admin/requests", label: "Request Resto", icon: MessageSquareHeart },
   { href: "/admin/reviews", label: "Ulasan", icon: Star },
   { href: "/admin/settings", label: "Settings", icon: Settings },
+];
+
+const bottomNav = [
+  { href: "/admin/dashboard", label: "Overview", icon: LayoutDashboard },
+  { href: "/admin/orders", label: "Orders", icon: ReceiptText },
+  { href: "/admin/shopping-list", label: "Belanja", icon: ClipboardList },
+  { href: "/admin/menu", label: "Menu", icon: Package },
 ];
 
 function AdminLoading() {
@@ -145,7 +153,7 @@ function AdminChrome({ children }: { children: React.ReactNode }) {
 
   const footer = (
     <div className="space-y-1 border-t border-cream/15 pt-4">
-      <Link href="/" target="_blank" className="flex min-h-10 items-center gap-3 rounded-md px-3 text-sm text-cream/60 hover:text-cream">
+      <Link href="/" target="_blank" className="flex min-h-11 items-center gap-3 rounded-md px-3 text-sm text-cream/60 hover:text-cream">
         <ExternalLink className="size-4" /> Lihat website
       </Link>
       <SoundToggle on={soundOn} onToggle={toggleSound} />
@@ -182,7 +190,7 @@ function AdminChrome({ children }: { children: React.ReactNode }) {
 
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b-2 border-ink bg-ink px-4 text-cream lg:hidden no-print">
         <Wordmark light className="text-lg" />
-        <button type="button" onClick={() => setOpen(true)} aria-label="Buka menu admin" className="grid size-10 place-items-center rounded-md bg-cream/10">
+        <button type="button" onClick={() => setOpen(true)} aria-label="Buka menu admin" className="grid size-11 place-items-center rounded-md bg-cream/10">
           <Menu className="size-5" />
         </button>
       </header>
@@ -192,11 +200,11 @@ function AdminChrome({ children }: { children: React.ReactNode }) {
         <div className={cn("absolute inset-y-0 right-0 flex w-[82%] max-w-xs flex-col bg-ink p-4 transition-transform", open ? "translate-x-0" : "translate-x-full")}>
           <div className="mb-6 flex items-center justify-between">
             <p className="kicker text-yellow">Menu</p>
-            <button type="button" onClick={() => setOpen(false)} aria-label="Tutup" className="grid size-10 place-items-center rounded-md bg-cream/10 text-cream">
+            <button type="button" onClick={() => setOpen(false)} aria-label="Tutup" className="grid size-11 place-items-center rounded-md bg-cream/10 text-cream">
               <X className="size-5" />
             </button>
           </div>
-          <nav className="flex-1">{links}</nav>
+          <nav className="min-h-0 flex-1 overflow-y-auto">{links}</nav>
           {footer}
         </div>
       </div>
@@ -205,7 +213,7 @@ function AdminChrome({ children }: { children: React.ReactNode }) {
 
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-ink bg-paper pb-[env(safe-area-inset-bottom)] lg:hidden no-print">
         <ul className="grid h-16 grid-cols-5">
-          {nav.slice(0, 5).map(({ href, label, icon: Icon }) => {
+          {bottomNav.map(({ href, label, icon: Icon }) => {
             const active = pathname.startsWith(href);
             return (
               <li key={href}>
@@ -214,11 +222,17 @@ function AdminChrome({ children }: { children: React.ReactNode }) {
                   {href === "/admin/orders" && pending > 0 && (
                     <span aria-label={`${pending} order perlu tindakan`} className="absolute top-1.5 left-1/2 ml-1.5 min-w-4 rounded-full border border-ink bg-yellow px-1 text-center text-[10px] leading-4 text-ink">{pending}</span>
                   )}
-                  {label.split(" ")[0]}
+                  {label}
                 </Link>
               </li>
             );
           })}
+          <li>
+            <button type="button" onClick={() => setOpen(true)} aria-label="Menu admin lainnya" aria-expanded={open} className={cn("flex h-full w-full flex-col items-center justify-center gap-0.5 text-[10px] font-bold uppercase", !bottomNav.some((n) => pathname.startsWith(n.href)) ? "text-pink-deep" : "text-ink/60")}>
+              <MoreHorizontal className="size-5" />
+              Lainnya
+            </button>
+          </li>
         </ul>
       </nav>
     </div>

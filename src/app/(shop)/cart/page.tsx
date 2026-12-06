@@ -95,7 +95,7 @@ export default function CartPage() {
                               <p className="font-display text-base leading-tight font-bold sm:text-lg">{l.product.name}</p>
                               <p className="mt-0.5 text-xs text-ink/60">{orderOptionLabel(productOrderOption(l.product, l.restaurant, batches, acceptDadakan, nowIso))}</p>
                             </div>
-                            <button type="button" onClick={() => removeFromCart(l.productId)} aria-label={`Hapus ${l.product.name}`} className="grid size-10 shrink-0 place-items-center rounded-md border-2 border-transparent text-ink/60 transition hover:border-ink hover:bg-cream hover:text-ink">
+                            <button type="button" onClick={() => removeFromCart(l.productId)} aria-label={`Hapus ${l.product.name}`} className="grid size-11 shrink-0 place-items-center rounded-md border-2 border-transparent text-ink/60 transition hover:border-ink hover:bg-cream hover:text-ink">
                               <Trash2 className="size-4" />
                             </button>
                           </div>

@@ -119,7 +119,7 @@ export function useAdminAlerts(pathname: string) {
 export function SoundToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   const Icon = on ? Bell : BellOff;
   return (
-    <button type="button" onClick={onToggle} aria-pressed={on} className="flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-sm text-cream/60 hover:text-cream">
+    <button type="button" onClick={onToggle} aria-pressed={on} className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-sm text-cream/60 hover:text-cream">
       <Icon className="size-4" /> {on ? "Bunyi notif: nyala" : "Bunyi notif: mati"}
     </button>
   );

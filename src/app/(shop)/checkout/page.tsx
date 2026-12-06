@@ -296,7 +296,7 @@ export default function CheckoutPage() {
                                 <span className="block truncate font-semibold">{line.product.name}</span>
                                 <span className="text-xs text-ink/60">{BATCH_ISSUE_MESSAGE[issue]}</span>
                               </span>
-                              <button type="button" onClick={() => removeFromCart(line.productId)} className="btn-ghost btn-sm min-h-10 shrink-0">
+                              <button type="button" onClick={() => removeFromCart(line.productId)} className="btn-ghost btn-sm min-h-11 shrink-0">
                                 <Trash2 className="size-4" /> Hapus item ini
                               </button>
                             </li>
@@ -409,6 +409,16 @@ export default function CheckoutPage() {
             <p className="mt-3 text-center text-xs text-ink/60">Sebelum pesanan dibuat, kamu perlu baca dan setuju <Link href="/ketentuan" target="_blank" className="underline underline-offset-4">ketentuan jastip</Link>.</p>
           </div>
         </aside>
+        <div className="h-20 md:hidden" aria-hidden />
+        <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 flex items-center gap-3 border-t-2 border-ink bg-cream px-4 py-3 md:hidden">
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] font-bold text-ink/60 uppercase">Total bayar</p>
+            <p className="font-display text-lg leading-tight font-bold tabular-nums">{rupiah(total)}</p>
+          </div>
+          <button type="submit" disabled={!!batchBlock || !orderType || submitting} className="btn-primary min-h-12 shrink-0 disabled:cursor-not-allowed disabled:opacity-60">
+            <Lock className="size-4" /> {orderType === "dadakan" || orderType === "prioritas" ? "Kirim order" : "Buat pesanan"}
+          </button>
+        </div>
       </form>
 
       {termsOpen && <TermsModal open onClose={() => setTermsOpen(false)} onAccept={placeOrder} />}

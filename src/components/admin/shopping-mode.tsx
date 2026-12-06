@@ -73,7 +73,7 @@ export function ShoppingMode({ batchId }: { batchId: string }) {
 
   return (
     <div className="mx-auto max-w-2xl pb-28">
-      <Link href="/admin/batches" className="mb-3 inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-ink/70">
+      <Link href="/admin/batches" className="mb-3 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-ink/70">
         <ArrowLeft className="size-4" /> Batches
       </Link>
       <p className="kicker text-pink-deep">Mode belanja</p>
@@ -285,7 +285,7 @@ function RestaurantCard({
       {open && (
         <div className="border-t-2 border-ink">
           <div className="space-y-1 px-4 py-3 text-sm">
-            <a href={mapsUrl(group.name, group.address, group.location)} target="_blank" rel="noreferrer" className="flex min-h-10 items-start gap-2 font-semibold underline-offset-4 hover:underline">
+            <a href={mapsUrl(group.name, group.address, group.location)} target="_blank" rel="noreferrer" className="flex min-h-11 items-start gap-2 font-semibold underline-offset-4 hover:underline">
               <MapPin className="mt-0.5 size-4 shrink-0" />
               <span>{group.address || group.location || "Buka di Google Maps"}</span>
               <ExternalLink className="mt-0.5 size-3.5 shrink-0 opacity-60" />
@@ -413,7 +413,7 @@ function ActualTotalForm({ batchId, group, state, online }: { batchId: string; g
           <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         </label>
         {saved?.receipt && (
-          <button type="button" className="min-h-10 font-semibold underline underline-offset-4" onClick={openReceipt}>
+          <button type="button" className="min-h-11 font-semibold underline underline-offset-4" onClick={openReceipt}>
             Lihat struk
           </button>
         )}

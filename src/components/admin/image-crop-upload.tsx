@@ -152,15 +152,15 @@ export function ImageCropUpload({
           <div className={cn("flex gap-3", kind === "logo" ? "items-center" : "flex-col")}>
             <FoodImage key={value} src={value} alt={alt} label="" className={PREVIEW_CLASS[kind]} />
             <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn-ghost btn-sm min-h-10" onClick={pick} disabled={opening}>
+              <button type="button" className="btn-ghost btn-sm min-h-11" onClick={pick} disabled={opening}>
                 <Upload className="size-4" /> Ganti
               </button>
               {crop?.originalUrl && (
-                <button type="button" className="btn-ghost btn-sm min-h-10" onClick={openRecrop} disabled={opening}>
+                <button type="button" className="btn-ghost btn-sm min-h-11" onClick={openRecrop} disabled={opening}>
                   <Crop className="size-4" /> Atur ulang crop
                 </button>
               )}
-              <button type="button" className="btn-ghost btn-sm min-h-10" onClick={() => onChange("", null)} disabled={opening} aria-label={`Hapus ${CROP_SPECS[kind].label}`}>
+              <button type="button" className="btn-ghost btn-sm min-h-11" onClick={() => onChange("", null)} disabled={opening} aria-label={`Hapus ${CROP_SPECS[kind].label}`}>
                 <Trash2 className="size-4" />
               </button>
             </div>
@@ -220,7 +220,7 @@ export function ImageCropUpload({
             placeholder="https://..."
             aria-label={`URL ${CROP_SPECS[kind].label}`}
           />
-          <button type="button" className="btn-ghost btn-sm min-h-10 shrink-0" onClick={applyUrl}>
+          <button type="button" className="btn-ghost btn-sm min-h-11 shrink-0" onClick={applyUrl}>
             Pakai
           </button>
         </div>
@@ -382,16 +382,16 @@ function CropDialog({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn-ghost btn-sm min-h-10" onClick={() => setRotation((r) => normalizeRotation(r - 90))} disabled={busy}>
+          <button type="button" className="btn-ghost btn-sm min-h-11" onClick={() => setRotation((r) => normalizeRotation(r - 90))} disabled={busy}>
             <RotateCcw className="size-4" /> Putar kiri
           </button>
-          <button type="button" className="btn-ghost btn-sm min-h-10" onClick={() => setRotation((r) => normalizeRotation(r + 90))} disabled={busy}>
+          <button type="button" className="btn-ghost btn-sm min-h-11" onClick={() => setRotation((r) => normalizeRotation(r + 90))} disabled={busy}>
             <RotateCw className="size-4" /> Putar kanan
           </button>
-          <button type="button" className="btn-ghost btn-sm min-h-10" onClick={reset} disabled={busy}>
+          <button type="button" className="btn-ghost btn-sm min-h-11" onClick={reset} disabled={busy}>
             <RefreshCw className="size-4" /> Reset
           </button>
-          <button type="button" className="btn-ghost btn-sm min-h-10" onClick={() => replaceRef.current?.click()} disabled={busy}>
+          <button type="button" className="btn-ghost btn-sm min-h-11" onClick={() => replaceRef.current?.click()} disabled={busy}>
             <Upload className="size-4" /> Ganti foto
           </button>
           <input

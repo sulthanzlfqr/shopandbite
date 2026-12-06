@@ -28,7 +28,7 @@ export function ModifierEditor({ value, onChange }: { value: ModifierGroup[]; on
             </div>
             <ul className="mt-2 space-y-2">
               {g.options.map((o, k) => (
-                <li key={o.id} className="grid grid-cols-[1fr_130px_auto] gap-2">
+                <li key={o.id} className="grid grid-cols-[minmax(0,1fr)_110px_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_130px_auto]">
                   <input className="input min-h-11" aria-label="Nama pilihan" placeholder="Pilihan, mis. Dingin" value={o.name} maxLength={40} onChange={(e) => set(i, { options: g.options.map((x, m) => (m === k ? { ...x, name: e.target.value } : x)) })} />
                   <NumberInput currency required={false} showError={false} aria-label="Harga tambahan" placeholder="0" value={o.price} onValueChange={(n) => set(i, { options: g.options.map((x, m) => (m === k ? { ...x, price: n ?? 0 } : x)) })} />
                   <button type="button" className="btn-ghost btn-sm min-h-11 min-w-11" aria-label={`Hapus pilihan ${o.name || ""}`} onClick={() => set(i, { options: g.options.filter((_, m) => m !== k) })}><Trash2 className="size-4" /></button>

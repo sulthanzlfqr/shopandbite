@@ -137,7 +137,26 @@ export default function FinancePage() {
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.4fr_1fr] [&>*]:min-w-0">
         <section className="panel overflow-hidden">
           <h2 className="border-b-2 border-ink px-5 py-4 font-display text-lg font-bold uppercase">Per batch</h2>
-          <div className="overflow-x-auto">
+          <ul className="divide-y-2 divide-ink/15 md:hidden">
+            {[
+              ...perBatch.map((r) => ({ key: r.b.id, label: `#${r.b.number} ${r.b.name}`, active: batchId === r.b.id, ...r })),
+              ...flexRows.filter((r) => r.orders + r.e > 0).map((r) => ({ key: r.type, active: type === r.type, ...r })),
+            ].map((r) => (
+              <li key={r.key} className={cn("px-5 py-4", r.active && "bg-yellow/30")}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="min-w-0 font-semibold">{r.label}</p>
+                  <p className={cn("shrink-0 font-display text-lg font-bold tabular-nums", r.profit < 0 && "text-red-700")}>{rupiah(r.profit)}</p>
+                </div>
+                <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs tabular-nums">
+                  <dt className="text-ink/60">Order</dt><dd className="text-right">{r.orders}</dd>
+                  <dt className="text-ink/60">Product cost</dt><dd className="text-right text-ink/60">{rupiah(r.cost)}</dd>
+                  <dt className="text-ink/60">Jastip</dt><dd className="text-right text-pink-deep">{rupiah(r.j)}</dd>
+                  <dt className="text-ink/60">Opex</dt><dd className="text-right">-{rupiah(r.e)}</dd>
+                </dl>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[640px] text-sm">
               <thead className="bg-cream text-[11px] tracking-wider uppercase">
                 <tr className="text-right">
@@ -192,7 +211,7 @@ export default function FinancePage() {
                   <p className="text-xs text-ink/50">{e.batchId ? (expenseType(e) !== "batch" ? shoppingKeyLabel(e.batchId, batches) : `Batch #${batches.find((b) => b.id === e.batchId)?.number ?? "?"}`) : "Umum"}</p>
                 </div>
                 <span className="tabular-nums">{rupiah(e.amount)}</span>
-                <button type="button" onClick={() => removeExpense(e.id)} aria-label={`Hapus ${e.label}`} className="grid size-9 place-items-center rounded-md text-ink/50 hover:bg-cream hover:text-ink"><Trash2 className="size-4" /></button>
+                <button type="button" onClick={() => removeExpense(e.id)} aria-label={`Hapus ${e.label}`} className="grid size-11 place-items-center rounded-md text-ink/50 hover:bg-cream hover:text-ink"><Trash2 className="size-4" /></button>
               </li>
             ))}
             {scopedExpenses.length === 0 && <li className="py-4 text-sm text-ink/50">Belum ada pengeluaran.</li>}

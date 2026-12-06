@@ -65,7 +65,7 @@ export function LoginPage() {
         </div>
 
         <div className="mx-auto w-full max-w-md rounded-2xl border-2 border-ink bg-cream p-6 shadow-hard sm:p-8">
-          <Link href="/" className="mb-6 inline-flex min-h-10 items-center gap-2 text-sm font-semibold hover:text-pink-deep">
+          <Link href="/" className="mb-6 inline-flex min-h-11 items-center gap-2 text-sm font-semibold hover:text-pink-deep">
             <ArrowLeft className="size-4" /> Balik ke beranda
           </Link>
           <Wordmark className="text-3xl" />

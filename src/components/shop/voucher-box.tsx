@@ -49,7 +49,7 @@ export function VoucherBox({ batchId, items, applied, onApply }: Props) {
           <p className="flex items-center gap-1.5 font-display font-bold"><BadgePercent className="size-4 text-pink-deep" /> {applied.code}</p>
           <p className="text-xs text-ink/70">{applied.label} · hemat {rupiah(applied.discount)}</p>
         </div>
-        <button type="button" onClick={() => onApply(null)} className="grid size-9 shrink-0 place-items-center rounded-md hover:bg-paper" aria-label="Lepas voucher">
+        <button type="button" onClick={() => onApply(null)} className="grid size-11 shrink-0 place-items-center rounded-md hover:bg-paper" aria-label="Lepas voucher">
           <X className="size-4" />
         </button>
       </div>

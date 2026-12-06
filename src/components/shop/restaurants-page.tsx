@@ -116,7 +116,7 @@ export function RestaurantsPage() {
                 <strong className="font-display text-base text-ink">{results.length}</strong> resto ditemukan
                 {query.trim() && <> buat “{query.trim()}”</>}
               </p>
-              <button type="button" onClick={() => { setQuery(""); setCategory("all"); }} className="inline-flex min-h-10 items-center gap-1 rounded-full border-2 border-ink bg-paper px-3 text-xs font-bold uppercase">
+              <button type="button" onClick={() => { setQuery(""); setCategory("all"); }} className="inline-flex min-h-11 items-center gap-1 rounded-full border-2 border-ink bg-paper px-3 text-xs font-bold uppercase">
                 <X className="size-3.5" /> Reset
               </button>
             </div>

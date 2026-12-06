@@ -147,7 +147,7 @@ export function PrintLabels() {
   return (
     <div>
       <div className="no-print mx-auto max-w-3xl">
-        <Link href={orderId ? adminOrderPath(orderId) : "/admin/batches"} className="mb-3 inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-ink/70">
+        <Link href={orderId ? adminOrderPath(orderId) : "/admin/batches"} className="mb-3 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-ink/70">
           <ArrowLeft className="size-4" /> {orderId ? "Detail order" : "Batches"}
         </Link>
         <p className="kicker text-pink-deep">Print</p>

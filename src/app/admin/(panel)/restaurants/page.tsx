@@ -93,10 +93,10 @@ export default function RestaurantsAdminPage() {
                   <p className="mt-2 text-xs text-ink/60">{menuCount} menu · kategori: {r.menuCategories.join(", ")}</p>
                   <p className="mt-1 text-xs font-semibold text-pink-deep">{feeRuleSummary(r, { hasDrinks: products.some((p) => p.restaurantId === r.id && p.isDrink) }) || "Fee jastip belum diatur"}</p>
                   <div className="mt-auto flex flex-wrap gap-2 pt-4">
-                    <Link href={`/admin/menu?restaurant=${r.id}`} className="btn-dark btn-sm min-h-10"><UtensilsCrossed className="size-4" /> Kelola menu</Link>
-                    <button type="button" onClick={() => setEditing(r)} className="btn-ghost btn-sm min-h-10"><Pencil className="size-4" /> Edit</button>
-                    <Link href={`/restaurants/${r.slug}`} target="_blank" aria-label="Lihat halaman resto" className="grid size-10 place-items-center rounded-md border-2 border-ink bg-paper hover:bg-pink-soft"><ExternalLink className="size-4" /></Link>
-                    <button type="button" onClick={() => setConfirm(r)} aria-label={`Hapus ${r.name}`} className="grid size-10 place-items-center rounded-md border-2 border-ink bg-paper hover:bg-red-100"><Trash2 className="size-4" /></button>
+                    <Link href={`/admin/menu?restaurant=${r.id}`} className="btn-dark btn-sm min-h-11"><UtensilsCrossed className="size-4" /> Kelola menu</Link>
+                    <button type="button" onClick={() => setEditing(r)} className="btn-ghost btn-sm min-h-11"><Pencil className="size-4" /> Edit</button>
+                    <Link href={`/restaurants/${r.slug}`} target="_blank" aria-label="Lihat halaman resto" className="grid size-11 place-items-center rounded-md border-2 border-ink bg-paper hover:bg-pink-soft"><ExternalLink className="size-4" /></Link>
+                    <button type="button" onClick={() => setConfirm(r)} aria-label={`Hapus ${r.name}`} className="grid size-11 place-items-center rounded-md border-2 border-ink bg-paper hover:bg-red-100"><Trash2 className="size-4" /></button>
                   </div>
                 </div>
               </article>

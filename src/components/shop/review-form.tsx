@@ -103,7 +103,7 @@ export function ReviewForm({ target, fullName, restaurants, defaultRestaurantId,
         {photo ? (
           <div className="flex items-center justify-between gap-2 rounded-lg border-2 border-ink bg-paper px-3 py-2 text-sm">
             <span className="truncate">{photo.name}</span>
-            <button type="button" onClick={() => setPhoto(null)} className="grid size-9 place-items-center rounded-md hover:bg-pink-soft" aria-label="Hapus foto"><X className="size-4" /></button>
+            <button type="button" onClick={() => setPhoto(null)} className="grid size-11 place-items-center rounded-md hover:bg-pink-soft" aria-label="Hapus foto"><X className="size-4" /></button>
           </div>
         ) : (
           <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-ink bg-cream text-sm font-bold hover:bg-pink-soft">

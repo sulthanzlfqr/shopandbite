@@ -108,8 +108,8 @@ export default function BatchesPage() {
                   >
                     {STATUSES.map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
                   </select>
-                  <button type="button" onClick={() => setEditing(b)} className="btn-ghost btn-sm min-h-10"><Pencil className="size-4" /> Edit</button>
-                  <button type="button" onClick={() => setConfirm(b)} aria-label="Hapus batch" className="grid size-10 place-items-center rounded-md border-2 border-ink bg-paper hover:bg-red-100"><Trash2 className="size-4" /></button>
+                  <button type="button" onClick={() => setEditing(b)} className="btn-ghost btn-sm min-h-11"><Pencil className="size-4" /> Edit</button>
+                  <button type="button" onClick={() => setConfirm(b)} aria-label="Hapus batch" className="grid size-11 place-items-center rounded-md border-2 border-ink bg-paper hover:bg-red-100"><Trash2 className="size-4" /></button>
                 </div>
               </article>
             );

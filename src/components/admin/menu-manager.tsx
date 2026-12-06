@@ -152,8 +152,8 @@ export function MenuManager() {
                         <td className="hidden px-4 py-3 text-xs lg:table-cell">{batchNumbers(p, batches)}</td>
                         <td className="px-4 py-3">
                           <div className="flex justify-end gap-1">
-                            <button type="button" onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`} className="grid size-10 place-items-center rounded-md border-2 border-ink bg-paper hover:bg-yellow"><Pencil className="size-4" /></button>
-                            <button type="button" onClick={() => setConfirm(p)} aria-label={`Hapus ${p.name}`} className="grid size-10 place-items-center rounded-md border-2 border-ink bg-paper hover:bg-red-100"><Trash2 className="size-4" /></button>
+                            <button type="button" onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`} className="grid size-11 place-items-center rounded-md border-2 border-ink bg-paper hover:bg-yellow"><Pencil className="size-4" /></button>
+                            <button type="button" onClick={() => setConfirm(p)} aria-label={`Hapus ${p.name}`} className="grid size-11 place-items-center rounded-md border-2 border-ink bg-paper hover:bg-red-100"><Trash2 className="size-4" /></button>
                           </div>
                         </td>
                       </tr>
@@ -172,8 +172,8 @@ export function MenuManager() {
                       <div className="mt-2 flex items-center justify-between gap-2">
                         <AvailabilityBadge value={getAvailability(p, batches, undefined, restaurant)} />
                         <div className="flex gap-1">
-                          <button type="button" onClick={() => setEditing(p)} aria-label="Edit" className="grid size-10 place-items-center rounded-md border-2 border-ink"><Pencil className="size-4" /></button>
-                          <button type="button" onClick={() => setConfirm(p)} aria-label="Hapus" className="grid size-10 place-items-center rounded-md border-2 border-ink"><Trash2 className="size-4" /></button>
+                          <button type="button" onClick={() => setEditing(p)} aria-label="Edit" className="grid size-11 place-items-center rounded-md border-2 border-ink"><Pencil className="size-4" /></button>
+                          <button type="button" onClick={() => setConfirm(p)} aria-label="Hapus" className="grid size-11 place-items-center rounded-md border-2 border-ink"><Trash2 className="size-4" /></button>
                         </div>
                       </div>
                     </div>

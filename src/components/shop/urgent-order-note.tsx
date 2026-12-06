@@ -17,14 +17,14 @@ export function UrgentOrderNote({ className, compact, enabled = true }: { classN
       <p className="mt-1.5 pl-6 text-xs text-ink/65">{URGENT_QUESTION_TEXT}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {enabled && (
-          <Link href="/restaurants" className="btn-primary btn-sm min-h-10">
+          <Link href="/restaurants" className="btn-primary btn-sm min-h-11">
             Pilih menu <ArrowRight className="size-4" />
           </Link>
         )}
-        <a href={waLink("Halo admin Shop and Bite, aku mau tanya soal order dadakan.")} target="_blank" rel="noreferrer" className="btn-ghost btn-sm min-h-10">
+        <a href={waLink("Halo admin Shop and Bite, aku mau tanya soal order dadakan.")} target="_blank" rel="noreferrer" className="btn-ghost btn-sm min-h-11">
           <MessageCircle className="size-4" /> WhatsApp
         </a>
-        <a href={instagramUrl(CONTACT.instagram)} target="_blank" rel="noreferrer" className="btn-ghost btn-sm min-h-10">
+        <a href={instagramUrl(CONTACT.instagram)} target="_blank" rel="noreferrer" className="btn-ghost btn-sm min-h-11">
           <InstagramIcon className="size-4" /> Instagram
         </a>
       </div>

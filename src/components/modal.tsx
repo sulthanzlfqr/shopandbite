@@ -57,7 +57,7 @@ export function Modal({
       >
         <div className="flex items-center justify-between gap-3 border-b-2 border-ink bg-paper px-5 py-4">
           <p className="font-display text-xl font-bold uppercase">{title}</p>
-          <button type="button" onClick={onClose} aria-label="Tutup" className="grid size-10 place-items-center rounded-md border-2 border-ink bg-cream hover:bg-yellow">
+          <button type="button" onClick={onClose} aria-label="Tutup" className="grid size-11 place-items-center rounded-md border-2 border-ink bg-cream hover:bg-yellow">
             <X className="size-5" />
           </button>
         </div>

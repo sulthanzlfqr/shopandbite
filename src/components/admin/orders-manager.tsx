@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronRight, ExternalLink, ImageIcon, Loader2, MessageCircle, Printer, RefreshCw, Rocket, Search, Store, Truck, Upload, X, Zap } from "lucide-react";
+import { Check, ChevronRight, ExternalLink, ImageIcon, Loader2, MessageCircle, Printer, RefreshCw, Rocket, Search, SlidersHorizontal, Store, Truck, Upload, X, Zap } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { FoodImage } from "@/components/food-image";
 import { errorMessage } from "@/lib/api";
@@ -190,6 +190,9 @@ export function OrdersManager() {
   const [batchId, setBatchId] = useState("all");
   const [method, setMethod] = useState<PaymentType | "all">("all");
   const [orderType, setOrderType] = useState<TypeFilter>("all");
+  const [filterSheet, setFilterSheet] = useState(false);
+  const activeFilters = [status !== "all", payment !== "all", orderType !== "all", batchId !== "all", method !== "all"].filter(Boolean).length;
+  const resetFilters = () => { setStatus("all"); setPayment("all"); setOrderType("all"); setBatchId("all"); setMethod("all"); };
   const nowIso = useNowIso();
   const [openId, setOpenId] = useState<string | null>(null);
   const [looking, setLooking] = useState(false);
@@ -249,6 +252,39 @@ export function OrdersManager() {
   const cancelRequests = orders.filter(hasPendingCancel).length;
   const confirmRequests = orders.filter((o) => needsDadakanConfirmation(o, nowIso)).length;
 
+  const filterControls = (
+    <>
+      <select className="input min-h-11" value={status} onChange={(e) => setStatus(e.target.value as OrderStatus | "all" | "cancel-request")} aria-label="Filter status order">
+        <option value="all">Semua status order</option>
+        <option value="cancel-request">Minta batal</option>
+        {ORDER_STATUSES.map((s) => <option key={s} value={s}>{ORDER_STATUS_LABEL[s]}</option>)}
+      </select>
+      <select className="input min-h-11" value={payment} onChange={(e) => setPayment(e.target.value as PaymentStatus | "all" | "awaiting")} aria-label="Filter status pembayaran">
+        <option value="all">Semua status bayar</option>
+        <option value="awaiting">Menunggu verifikasi</option>
+        {PAYMENT_STATUSES.map((s) => <option key={s} value={s}>{PAYMENT_STATUS_LABEL[s]}</option>)}
+      </select>
+      <select className="input min-h-11" value={orderType} onChange={(e) => setOrderType(e.target.value as TypeFilter)} aria-label="Filter tipe order">
+        <option value="all">Semua tipe order</option>
+        <option value="batch">Batch</option>
+        <option value="dadakan">Dadakan</option>
+        <option value="prioritas">Prioritas (urut jam antar)</option>
+        <option value="antri">Jasa antri</option>
+        <option value="needs-confirm">Perlu konfirmasi</option>
+      </select>
+      <select className="input min-h-11" value={batchId} onChange={(e) => setBatchId(e.target.value)} aria-label="Filter batch">
+        <option value="all">Semua batch</option>
+        {batches.map((b) => <option key={b.id} value={b.id}>{batchLabel(b)}</option>)}
+      </select>
+      <select className="input min-h-11" value={method} onChange={(e) => setMethod(e.target.value as PaymentType | "all")} aria-label="Filter metode bayar">
+        <option value="all">Semua metode bayar</option>
+        <option value="qris">QRIS</option>
+        <option value="ewallet">E-Wallet (lama)</option>
+        <option value="bank">Transfer Bank</option>
+      </select>
+    </>
+  );
+
   return (
     <>
       <PageHeader kicker="Order management" title="Orders" />
@@ -287,39 +323,32 @@ export function OrdersManager() {
       )}
 
       <div className="panel mb-5 grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr_1fr_1fr_1fr]">
-        <div className="relative sm:col-span-2 xl:col-span-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink/50" />
-          <input className="input pl-10" placeholder="Cari order ID, nama, WA, kota" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Cari order" />
+        <div className="flex gap-2 sm:col-span-2 xl:col-span-1">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink/50" />
+            <input className="input min-h-11 pl-10" placeholder="Cari order ID, nama, WA, kota" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Cari order" />
+          </div>
+          <button type="button" className="btn-ghost btn-sm relative min-h-11 shrink-0 sm:hidden" onClick={() => setFilterSheet(true)} aria-label={`Filter order${activeFilters ? `, ${activeFilters} aktif` : ""}`}>
+            <SlidersHorizontal className="size-4" /> Filter
+            {activeFilters > 0 && <span className="rounded-full border border-ink bg-yellow px-1.5 text-[11px] leading-4 font-bold">{activeFilters}</span>}
+          </button>
         </div>
-        <select className="input" value={status} onChange={(e) => setStatus(e.target.value as OrderStatus | "all" | "cancel-request")} aria-label="Filter status order">
-          <option value="all">Semua status order</option>
-          <option value="cancel-request">Minta batal</option>
-          {ORDER_STATUSES.map((s) => <option key={s} value={s}>{ORDER_STATUS_LABEL[s]}</option>)}
-        </select>
-        <select className="input" value={payment} onChange={(e) => setPayment(e.target.value as PaymentStatus | "all" | "awaiting")} aria-label="Filter status pembayaran">
-          <option value="all">Semua status bayar</option>
-          <option value="awaiting">Menunggu verifikasi</option>
-          {PAYMENT_STATUSES.map((s) => <option key={s} value={s}>{PAYMENT_STATUS_LABEL[s]}</option>)}
-        </select>
-        <select className="input" value={orderType} onChange={(e) => setOrderType(e.target.value as TypeFilter)} aria-label="Filter tipe order">
-          <option value="all">Semua tipe order</option>
-          <option value="batch">Batch</option>
-          <option value="dadakan">Dadakan</option>
-          <option value="prioritas">Prioritas (urut jam antar)</option>
-          <option value="antri">Jasa antri</option>
-          <option value="needs-confirm">Perlu konfirmasi</option>
-        </select>
-        <select className="input" value={batchId} onChange={(e) => setBatchId(e.target.value)} aria-label="Filter batch">
-          <option value="all">Semua batch</option>
-          {batches.map((b) => <option key={b.id} value={b.id}>{batchLabel(b)}</option>)}
-        </select>
-        <select className="input" value={method} onChange={(e) => setMethod(e.target.value as PaymentType | "all")} aria-label="Filter metode bayar">
-          <option value="all">Semua metode bayar</option>
-          <option value="qris">QRIS</option>
-          <option value="ewallet">E-Wallet (lama)</option>
-          <option value="bank">Transfer Bank</option>
-        </select>
+        <div className="hidden sm:contents">{filterControls}</div>
       </div>
+
+      <Modal
+        open={filterSheet}
+        onClose={() => setFilterSheet(false)}
+        title="Filter order"
+        footer={
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" className="btn-ghost min-h-11" onClick={resetFilters} disabled={!activeFilters}>Reset</button>
+            <button type="button" className="btn-primary min-h-11" onClick={() => setFilterSheet(false)}>Lihat {filtered.length} order</button>
+          </div>
+        }
+      >
+        <div className="grid gap-3">{filterControls}</div>
+      </Modal>
 
       <p className="mb-3 text-sm text-ink/60">{filtered.length} dari {orders.length} order · {orderWindowDays} hari terakhir. Order lebih lama? Ketik Order ID lengkap lalu klik Cari order lama.</p>
 
@@ -497,7 +526,7 @@ function OrderDrawer({
             {order.delivery === "courier" ? `Courier · ${order.addressLabel ? `${order.addressLabel} · ` : ""}${order.address ?? ""}, ${order.city ?? ""}` : "Pickup di Bandung"}
           </p>
           <p className="mt-1 text-xs text-ink/50">{formatDateTime(order.createdAt)} · {batchName}</p>
-          <a href={waLink(customerMsg, order.whatsapp)} target="_blank" rel="noreferrer" className="btn-ghost btn-sm mt-3 min-h-10">
+          <a href={waLink(customerMsg, order.whatsapp)} target="_blank" rel="noreferrer" className="btn-ghost btn-sm mt-3 min-h-11">
             <MessageCircle className="size-4" /> Chat customer
           </a>
         </section>
@@ -652,14 +681,14 @@ function DadakanSection({ order }: { order: Order }) {
             <button type="button" disabled={!!busy || (type === "dadakan" && !date) || !!soonError} className="btn-primary btn-sm min-h-11" onClick={accept}>
               {busy === "accept" ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Terima
             </button>
-            <button type="button" disabled={!!busy} className="btn-ghost btn-sm min-h-10" onClick={() => setRejecting((v) => !v)}>
+            <button type="button" disabled={!!busy} className="btn-ghost btn-sm min-h-11" onClick={() => setRejecting((v) => !v)}>
               <X className="size-4" /> Tolak
             </button>
           </div>
           {rejecting && (
             <>
               <textarea rows={2} maxLength={300} className="input py-2" aria-label="Alasan penolakan" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Alasan penolakan (wajib, dilihat customer)" />
-              <button type="button" disabled={!!busy || reason.trim().length < 3} className="btn-dark btn-sm min-h-10" onClick={async () => { if (await run("reject", { action: "reject-dadakan", note: reason.trim() }, `${order.id} ditolak`)) setRejecting(false); }}>
+              <button type="button" disabled={!!busy || reason.trim().length < 3} className="btn-dark btn-sm min-h-11" onClick={async () => { if (await run("reject", { action: "reject-dadakan", note: reason.trim() }, `${order.id} ditolak`)) setRejecting(false); }}>
                 {busy === "reject" && <Loader2 className="size-4 animate-spin" />} Kirim penolakan
               </button>
             </>
@@ -690,11 +719,11 @@ function CancelSection({ order }: { order: Order }) {
         <div className="mt-3 space-y-2">
           <div className="flex flex-wrap gap-2">
             {!orderLocked(order) && (
-              <button type="button" disabled={!!busy} className="btn-primary btn-sm min-h-10 !bg-red-600 !text-white" onClick={() => run("approve", { action: "approve-cancel", note: note.trim() || undefined }, `${order.id} dibatalkan`)}>
+              <button type="button" disabled={!!busy} className="btn-primary btn-sm min-h-11 !bg-red-600 !text-white" onClick={() => run("approve", { action: "approve-cancel", note: note.trim() || undefined }, `${order.id} dibatalkan`)}>
                 {busy === "approve" ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Setujui pembatalan
               </button>
             )}
-            <button type="button" disabled={!!busy} className="btn-ghost btn-sm min-h-10" onClick={() => setRejecting((v) => !v)}>
+            <button type="button" disabled={!!busy} className="btn-ghost btn-sm min-h-11" onClick={() => setRejecting((v) => !v)}>
               <X className="size-4" /> Tolak
             </button>
           </div>
@@ -707,7 +736,7 @@ function CancelSection({ order }: { order: Order }) {
           )}
           <textarea rows={2} maxLength={300} className="input py-2" aria-label="Catatan keputusan" value={note} onChange={(e) => setNote(e.target.value)} placeholder={rejecting ? "Catatan penolakan (wajib, dilihat customer)" : "Catatan (opsional)"} />
           {rejecting && (
-            <button type="button" disabled={!!busy || note.trim().length < 3} className="btn-dark btn-sm min-h-10" onClick={async () => { if (await run("reject", { action: "reject-cancel", note: note.trim() }, "Pengajuan pembatalan ditolak")) setRejecting(false); }}>
+            <button type="button" disabled={!!busy || note.trim().length < 3} className="btn-dark btn-sm min-h-11" onClick={async () => { if (await run("reject", { action: "reject-cancel", note: note.trim() }, "Pengajuan pembatalan ditolak")) setRejecting(false); }}>
               {busy === "reject" && <Loader2 className="size-4 animate-spin" />} Kirim penolakan
             </button>
           )}
@@ -805,7 +834,7 @@ function ItemStockOutControls({ order, item }: { order: Order; item: OrderItem }
           <button type="button" disabled={!draft.replacementId || !!busy} className="btn-dark btn-sm min-h-11" onClick={replace}>
             {busy === "replace" && <Loader2 className="size-4 animate-spin" />} Ganti varian
           </button>
-          <button type="button" disabled={!!busy} className="btn-ghost btn-sm min-h-10" onClick={async () => { if (await run("refund-item", { action: "refund-item", productId: item.productId }, "Refund item dicatat")) setOpen(false); }}>
+          <button type="button" disabled={!!busy} className="btn-ghost btn-sm min-h-11" onClick={async () => { if (await run("refund-item", { action: "refund-item", productId: item.productId }, "Refund item dicatat")) setOpen(false); }}>
             {busy === "refund-item" && <Loader2 className="size-4 animate-spin" />} Refund item {rupiah((item.price + item.jastipFee) * item.qty)}
           </button>
         </div>
@@ -867,7 +896,7 @@ function AdminProofTools({ order }: { order: Order }) {
             }}
           />
         </label>
-        <button type="button" disabled={!!resetBusy || (used === 0 && presigns === 0)} className="btn-ghost btn-sm min-h-10" onClick={() => run("reset-uploads", { action: "reset-proof-uploads" }, "Batas upload customer direset")}>
+        <button type="button" disabled={!!resetBusy || (used === 0 && presigns === 0)} className="btn-ghost btn-sm min-h-11" onClick={() => run("reset-uploads", { action: "reset-proof-uploads" }, "Batas upload customer direset")}>
           {resetBusy === "reset-uploads" ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Reset batas upload
         </button>
       </div>
@@ -941,14 +970,14 @@ function ProofReview({ order }: { order: Order }) {
       </div>
       {awaiting && (
         <div className="mt-4 flex flex-wrap gap-2">
-          <button type="button" disabled={!!busy} className="btn-primary btn-sm min-h-10 !bg-green-deep" onClick={() => run("approve")}>
+          <button type="button" disabled={!!busy} className="btn-primary btn-sm min-h-11 !bg-green-deep" onClick={() => run("approve")}>
             {busy === "approve" ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Setujui, tandai lunas
           </button>
-          <button type="button" disabled={!!busy} className="btn-ghost btn-sm min-h-10" onClick={() => setRejecting((v) => !v)}>
+          <button type="button" disabled={!!busy} className="btn-ghost btn-sm min-h-11" onClick={() => setRejecting((v) => !v)}>
             <X className="size-4" /> Tolak bukti
           </button>
           {order.proof && (
-            <button type="button" disabled={!!busy} className="btn-ghost btn-sm min-h-10" onClick={() => run("recheck")}>
+            <button type="button" disabled={!!busy} className="btn-ghost btn-sm min-h-11" onClick={() => run("recheck")}>
               {busy === "recheck" ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Cek ulang
             </button>
           )}
@@ -958,7 +987,7 @@ function ProofReview({ order }: { order: Order }) {
         <div className="mt-3 space-y-2">
           <label htmlFor="reject-reason" className="label">Alasan penolakan (dilihat customer)</label>
           <textarea id="reject-reason" rows={2} maxLength={200} className="input py-2" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Nominal kurang Rp5.000, mohon transfer kekurangannya" />
-          <button type="button" disabled={!!busy || reason.trim().length < 3} className="btn-dark btn-sm min-h-10" onClick={() => run("reject")}>
+          <button type="button" disabled={!!busy || reason.trim().length < 3} className="btn-dark btn-sm min-h-11" onClick={() => run("reject")}>
             {busy === "reject" && <Loader2 className="size-4 animate-spin" />} Kirim penolakan
           </button>
         </div>

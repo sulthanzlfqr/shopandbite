@@ -161,7 +161,7 @@ export function AccountPage() {
           <section id="alamat" className="scroll-mt-28">
             <div className="mb-4 flex items-center justify-between gap-3">
               <h2 className="flex items-center gap-2 font-display text-2xl font-bold"><MapPin className="size-5 text-pink-deep" /> Alamat tersimpan</h2>
-              <button type="button" onClick={() => setEditing(blankAddress(customer.name, customer.phone ?? ""))} className="btn-primary btn-sm min-h-10">
+              <button type="button" onClick={() => setEditing(blankAddress(customer.name, customer.phone ?? ""))} className="btn-primary btn-sm min-h-11">
                 <Plus className="size-4" /> Tambah
               </button>
             </div>

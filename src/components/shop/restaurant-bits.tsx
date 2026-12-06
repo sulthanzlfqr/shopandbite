@@ -128,16 +128,16 @@ export function MenuItemCard({ product, restaurant, layout = "row" }: { product:
     canBuy ? (
       inCart ? (
         <div className="inline-flex items-center overflow-hidden rounded-md border-2 border-ink bg-paper">
-          <button type="button" aria-label="Kurangi" onClick={() => (inCart.qty <= 1 ? removeFromCart(product.id) : setQty(product.id, inCart.qty - 1))} className="grid size-10 place-items-center hover:bg-pink-soft">
+          <button type="button" aria-label="Kurangi" onClick={() => (inCart.qty <= 1 ? removeFromCart(product.id) : setQty(product.id, inCart.qty - 1))} className="grid size-11 place-items-center hover:bg-pink-soft">
             <Minus className="size-4" />
           </button>
           <span className="grid min-w-9 place-items-center border-x-2 border-ink font-display font-bold" aria-live="polite">{inCart.qty}</span>
-          <button type="button" aria-label="Tambah" onClick={() => setQty(product.id, inCart.qty + 1)} className="grid size-10 place-items-center hover:bg-pink-soft">
+          <button type="button" aria-label="Tambah" onClick={() => setQty(product.id, inCart.qty + 1)} className="grid size-11 place-items-center hover:bg-pink-soft">
             <Plus className="size-4" />
           </button>
         </div>
       ) : (
-        <button type="button" onClick={() => addToCart(product.id, targetId)} className="btn-primary min-h-10 px-3 text-xs">
+        <button type="button" onClick={() => addToCart(product.id, targetId)} className="btn-primary min-h-11 px-3 text-xs">
           <Plus className="size-4" strokeWidth={3} /> <span className="sm:hidden">Tambah</span><span className="hidden sm:inline">Tambah ke Keranjang</span>
         </button>
       )
@@ -189,7 +189,7 @@ export function MenuItemCard({ product, restaurant, layout = "row" }: { product:
         <FoodImage src={product.image} alt={product.name} label="" tone={restaurant?.tone} className={cn("aspect-square w-full rounded-lg border-2 border-ink", availability === "sold-out" && "grayscale")} />
         <div className="w-full [&>button]:w-full [&>button]:px-1 [&>div]:w-full [&>div]:justify-between [&>span]:w-full [&>span]:justify-center [&>span]:text-center">
           {canBuy && !inCart ? (
-            <button type="button" onClick={() => addToCart(product.id, targetId)} className="btn-primary min-h-10 w-full px-1 text-xs">
+            <button type="button" onClick={() => addToCart(product.id, targetId)} className="btn-primary min-h-11 w-full px-1 text-xs">
               <Plus className="size-4" strokeWidth={3} /> Tambah
             </button>
           ) : (

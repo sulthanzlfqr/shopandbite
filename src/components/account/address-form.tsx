@@ -176,17 +176,17 @@ export function AddressCard({
       {(onEdit || onDelete || onDefault) && (
         <div className="mt-3 flex flex-wrap gap-2 border-t-2 border-dashed border-ink/25 pt-3">
           {onEdit && (
-            <button type="button" onClick={onEdit} className="inline-flex min-h-10 items-center gap-1.5 rounded-md border-2 border-ink bg-paper px-3 text-xs font-bold">
+            <button type="button" onClick={onEdit} className="inline-flex min-h-11 items-center gap-1.5 rounded-md border-2 border-ink bg-paper px-3 text-xs font-bold">
               <Pencil className="size-3.5" /> Ubah
             </button>
           )}
           {onDefault && !address.isDefault && (
-            <button type="button" onClick={onDefault} className="inline-flex min-h-10 items-center gap-1.5 rounded-md border-2 border-ink bg-paper px-3 text-xs font-bold">
+            <button type="button" onClick={onDefault} className="inline-flex min-h-11 items-center gap-1.5 rounded-md border-2 border-ink bg-paper px-3 text-xs font-bold">
               <Star className="size-3.5" /> Jadikan utama
             </button>
           )}
           {onDelete && (
-            <button type="button" onClick={onDelete} className="inline-flex min-h-10 items-center gap-1.5 rounded-md border-2 border-ink bg-paper px-3 text-xs font-bold hover:bg-red-50">
+            <button type="button" onClick={onDelete} className="inline-flex min-h-11 items-center gap-1.5 rounded-md border-2 border-ink bg-paper px-3 text-xs font-bold hover:bg-red-50">
               <Trash2 className="size-3.5" /> Hapus
             </button>
           )}

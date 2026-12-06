@@ -107,7 +107,7 @@ export function PaymentPage() {
   };
 
   const copyBtn = (text: string, k: string, label = "Salin") => (
-    <button type="button" onClick={() => copy(text, k)} className="btn-ghost btn-sm min-h-10 shrink-0">
+    <button type="button" onClick={() => copy(text, k)} className="btn-ghost btn-sm min-h-11 shrink-0">
       {copied === k ? <Check className="size-4" /> : <Copy className="size-4" />} {label}
     </button>
   );
@@ -162,7 +162,7 @@ export function PaymentPage() {
                     <div className="mx-auto mt-4 w-full max-w-[260px] rounded-lg border-4 border-cream bg-white p-2">
                       <FoodImage src={qris} alt="QRIS Shop and Bite" label="" className="aspect-square w-full" />
                     </div>
-                    <a href={qris} download target="_blank" rel="noreferrer" className="btn-ghost btn-sm mt-4 min-h-10">
+                    <a href={qris} download target="_blank" rel="noreferrer" className="btn-ghost btn-sm mt-4 min-h-11">
                       <Download className="size-4" /> Download QRIS
                     </a>
                   </div>

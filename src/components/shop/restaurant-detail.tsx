@@ -51,7 +51,7 @@ export function RestaurantDetail({ slug }: { slug: string }) {
       <div className="relative border-b-2 border-ink">
         <RestaurantCover restaurant={restaurant} priority bare className="h-56 w-full sm:h-72 lg:h-80" />
         <div className="absolute top-4 left-4 sm:left-6 lg:left-8">
-          <Link href="/restaurants" className="inline-flex min-h-10 items-center gap-1.5 rounded-full border-2 border-ink bg-cream px-3 text-sm font-semibold shadow-hard-sm">
+          <Link href="/restaurants" className="inline-flex min-h-11 items-center gap-1.5 rounded-full border-2 border-ink bg-cream px-3 text-sm font-semibold shadow-hard-sm">
             <ArrowLeft className="size-4" /> Semua resto
           </Link>
         </div>
@@ -117,7 +117,7 @@ export function RestaurantDetail({ slug }: { slug: string }) {
               <p className="flex items-start gap-2 text-sm font-semibold">
                 <InstagramIcon className="mt-0.5 size-4 shrink-0 text-pink-deep" /> Foto produk lengkap cek langsung di Instagram @{restaurant.instagram} ya
               </p>
-              <a href={instagramUrl(restaurant.instagram)} target="_blank" rel="noreferrer" className="btn-ghost btn-sm min-h-10 shrink-0">
+              <a href={instagramUrl(restaurant.instagram)} target="_blank" rel="noreferrer" className="btn-ghost btn-sm min-h-11 shrink-0">
                 Buka Instagram <ArrowUpRight className="size-4" />
               </a>
             </div>

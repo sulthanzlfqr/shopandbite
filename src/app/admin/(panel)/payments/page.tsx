@@ -65,7 +65,7 @@ export default function PaymentsPage() {
               <li key={i} className="rounded-lg border-2 border-ink bg-paper p-3">
                 <div className="flex items-center justify-between gap-2">
                   {a.name ? <BankTile code={a.code} name={a.name} className="h-8 min-w-16 text-xs" /> : <span className="text-sm text-ink/50">Rekening baru</span>}
-                  <button type="button" aria-label={`Hapus rekening ${a.name || i + 1}`} onClick={() => { setError(null); setDraft(accounts.filter((_, j) => j !== i)); }} className="grid size-10 place-items-center rounded-md border-2 border-ink bg-paper hover:bg-red-100">
+                  <button type="button" aria-label={`Hapus rekening ${a.name || i + 1}`} onClick={() => { setError(null); setDraft(accounts.filter((_, j) => j !== i)); }} className="grid size-11 place-items-center rounded-md border-2 border-ink bg-paper hover:bg-red-100">
                     <Trash2 className="size-4" />
                   </button>
                 </div>
@@ -111,7 +111,7 @@ export default function PaymentsPage() {
           <div className="mt-4 flex flex-wrap items-start gap-2">
             <ImageUploadButton label={paymentSettings.qrisImageUrl ? "Ganti QRIS" : "Upload QRIS"} onUpload={async (file) => { await uploadQris(file); notify("QRIS disimpan"); }} />
             {paymentSettings.qrisImageUrl && (
-              <button type="button" className="btn-ghost btn-sm min-h-10" disabled={busy === "remove"} onClick={remove}>
+              <button type="button" className="btn-ghost btn-sm min-h-11" disabled={busy === "remove"} onClick={remove}>
                 {busy === "remove" ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />} Hapus QRIS
               </button>
             )}
