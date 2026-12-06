@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Pencil, Plus, Power } from "lucide-react";
 import { Modal, PageHeader, StatCard } from "@/components/admin/admin-shell";
+import { NumberInput } from "@/components/number-input";
 import { EmptyState } from "@/components/ui";
 import { apiFetch, errorMessage } from "@/lib/api";
 import { batchLabel } from "@/lib/availability";
@@ -117,16 +118,16 @@ function VoucherForm({ initial, onClose }: { initial?: Voucher; onClose: () => v
         {d.type !== "free-fee" && (
           <div>
             <label className="label" htmlFor="v-value">{d.type === "percent" ? "Persen (%)" : "Potongan (Rp)"}</label>
-            <input id="v-value" className="input" type="number" inputMode="numeric" min={1} value={d.value} onChange={(e) => set("value", e.target.value)} />
+            <NumberInput id="v-value" currency={d.type === "amount"} min={1} max={d.type === "percent" ? 100 : undefined} value={num(d.value)} onValueChange={(n) => set("value", n === null ? "" : String(n))} />
           </div>
         )}
         <div>
           <label className="label" htmlFor="v-max">Maks potongan (Rp, opsional)</label>
-          <input id="v-max" className="input" type="number" inputMode="numeric" min={1} value={d.maxDiscount} onChange={(e) => set("maxDiscount", e.target.value)} />
+          <NumberInput id="v-max" currency required={false} min={1} value={num(d.maxDiscount)} onValueChange={(n) => set("maxDiscount", n === null ? "" : String(n))} />
         </div>
         <div>
           <label className="label" htmlFor="v-min">Min subtotal produk (Rp)</label>
-          <input id="v-min" className="input" type="number" inputMode="numeric" min={0} value={d.minSubtotal} onChange={(e) => set("minSubtotal", e.target.value)} />
+          <NumberInput id="v-min" currency required={false} min={0} value={num(d.minSubtotal)} onValueChange={(n) => set("minSubtotal", n === null ? "" : String(n))} />
         </div>
         <div>
           <label className="label" htmlFor="v-start">Berlaku dari (WIB)</label>
@@ -138,11 +139,11 @@ function VoucherForm({ initial, onClose }: { initial?: Voucher; onClose: () => v
         </div>
         <div>
           <label className="label" htmlFor="v-quota">Kuota total (kosong = gak terbatas)</label>
-          <input id="v-quota" className="input" type="number" inputMode="numeric" min={1} value={d.quota} onChange={(e) => set("quota", e.target.value)} />
+          <NumberInput id="v-quota" required={false} min={1} value={num(d.quota)} onValueChange={(n) => set("quota", n === null ? "" : String(n))} />
         </div>
         <div>
           <label className="label" htmlFor="v-per">Batas per user</label>
-          <input id="v-per" className="input" type="number" inputMode="numeric" min={1} value={d.perUserLimit} onChange={(e) => set("perUserLimit", e.target.value)} />
+          <NumberInput id="v-per" min={1} max={100} value={num(d.perUserLimit)} onValueChange={(n) => set("perUserLimit", n === null ? "" : String(n))} />
         </div>
         <label className="flex min-h-11 items-center gap-2 text-sm font-semibold sm:col-span-2">
           <input type="checkbox" className="size-5 accent-pink-deep" checked={d.firstOrderOnly} onChange={(e) => set("firstOrderOnly", e.target.checked)} /> Khusus pesanan pertama

@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { BadgeCheck, Copy, Eye, EyeOff, ImageIcon, Link2, MessageSquareReply, Send, XCircle } from "lucide-react";
 import { Modal, PageHeader, StatCard } from "@/components/admin/admin-shell";
+import { NumberInput } from "@/components/number-input";
+import { numberError } from "@/lib/number-input";
 import { Stars } from "@/components/shop/review-bits";
 import { EmptyState } from "@/components/ui";
 import { apiFetch, errorMessage } from "@/lib/api";
@@ -153,17 +155,19 @@ function InvitesPanel() {
   const { admin, notify } = useStore();
   const invites = useAdminInvites(admin);
   const [label, setLabel] = useState("");
-  const [count, setCount] = useState("1");
-  const [days, setDays] = useState(String(INVITE_DEFAULT_DAYS));
+  const [count, setCount] = useState<number | null>(1);
+  const [days, setDays] = useState<number | null>(INVITE_DEFAULT_DAYS);
   const [busy, setBusy] = useState(false);
   const [fresh, setFresh] = useState<FreshLink[]>([]);
   const [filter, setFilter] = useState<ReviewInviteStatus | "all">("all");
 
   const create = async (ev: React.FormEvent) => {
     ev.preventDefault();
+    const invalid = numberError(count, { min: 1, max: INVITE_BULK_MAX }) ?? numberError(days, { min: 1, max: 365 });
+    if (invalid) return notify(`Cek jumlah dan masa berlaku: ${invalid}`);
     setBusy(true);
     try {
-      const res = await apiFetch<{ links: { id: string; token: string; label: string }[] }>("/api/admin/review-invites", "POST", { action: "create", label, count: Number(count), days: Number(days) });
+      const res = await apiFetch<{ links: { id: string; token: string; label: string }[] }>("/api/admin/review-invites", "POST", { action: "create", label, count, days });
       const origin = window.location.origin;
       setFresh((f) => [...res.links.map((l) => ({ id: l.id, label: l.label, url: `${origin}/ulasan/${l.token}` })), ...f]);
       setLabel("");
@@ -196,11 +200,11 @@ function InvitesPanel() {
         </div>
         <div>
           <label htmlFor="inv-count" className="label">Jumlah</label>
-          <input id="inv-count" className="input" type="number" min={1} max={INVITE_BULK_MAX} value={count} onChange={(e) => setCount(e.target.value)} />
+          <NumberInput id="inv-count" min={1} max={INVITE_BULK_MAX} value={count} onValueChange={setCount} />
         </div>
         <div>
           <label htmlFor="inv-days" className="label">Berlaku (hari)</label>
-          <input id="inv-days" className="input" type="number" min={1} max={365} value={days} onChange={(e) => setDays(e.target.value)} />
+          <NumberInput id="inv-days" min={1} max={365} value={days} onValueChange={setDays} />
         </div>
         <button type="submit" disabled={busy} className="btn-primary min-h-12"><Link2 className="size-4" /> Bikin link</button>
       </form>

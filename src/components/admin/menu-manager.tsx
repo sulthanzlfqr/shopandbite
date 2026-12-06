@@ -6,6 +6,8 @@ import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { ImageCropUpload, useImageSession } from "@/components/admin/image-crop-upload";
 import { FoodImage } from "@/components/food-image";
+import { NumberInput } from "@/components/number-input";
+import { numberError } from "@/lib/number-input";
 import { RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { AvailabilityBadge, EmptyState } from "@/components/ui";
 import { getAvailability } from "@/lib/availability";
@@ -248,6 +250,8 @@ function MenuForm({
   const { discardImages } = useStore();
   const images = useImageSession(productImageUrls(initial));
   const [form, setForm] = useState<Product>({ ...initial, imageCrop: initial.imageCrop ?? null });
+  const [price, setPrice] = useState<number | null>(initial.price || null);
+  const [feeAmount, setFeeAmount] = useState<number | null>(initial.feeOverride?.amount ?? null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = <K extends keyof Product>(k: K, v: Product[K]) => setForm((f) => ({ ...f, [k]: v }));
   const cats = Array.from(new Set([...categories, form.category].filter(Boolean)));
@@ -263,12 +267,14 @@ function MenuForm({
   const submit = () => {
     const e: Record<string, string> = {};
     if (form.name.trim().length < 3) e.name = "Nama minimal 3 karakter";
-    if (!(form.price > 0)) e.price = "Harga harus lebih dari 0";
-    if (form.feeOverride && !(form.feeOverride.amount >= 0)) e.jastipFee = "Fee tidak boleh negatif";
+    const priceError = numberError(price, { min: 1 }, true);
+    if (priceError) e.price = priceError;
+    const feeError = form.feeOverride ? numberError(feeAmount, { min: 0 }, true) : null;
+    if (feeError) e.jastipFee = feeError;
     if (form.description.trim().length < 5) e.description = "Deskripsi minimal 5 karakter";
     setErrors(e);
     if (Object.keys(e).length) return;
-    const next = { ...form, name: form.name.trim(), description: form.description.trim() };
+    const next = { ...form, price: price ?? 0, feeOverride: form.feeOverride ? { ...form.feeOverride, amount: feeAmount ?? 0 } : null, name: form.name.trim(), description: form.description.trim() };
     onSave(next, images.staleAfter(productImageUrls(next)));
   };
   const err = (k: string) => errors[k] && <p className="mt-1 text-xs font-medium text-red-700">{errors[k]}</p>;
@@ -308,8 +314,7 @@ function MenuForm({
           </div>
           <div>
             <label className="label" htmlFor="mf-price">Harga (Rp)</label>
-            <input id="mf-price" type="number" inputMode="numeric" min={0} step={1000} className="input" value={form.price || ""} onChange={(e) => set("price", Number(e.target.value))} />
-            {err("price")}
+            <NumberInput id="mf-price" currency min={1} value={price} onValueChange={setPrice} error={errors.price} />
           </div>
           <div>
             <label className="label" htmlFor="mf-stock">Availability</label>
@@ -340,14 +345,14 @@ function MenuForm({
               <input type="checkbox" className="size-4 accent-[#F28AB8]" checked={!!form.isDrink} onChange={(e) => set("isDrink", e.target.checked)} /> Minuman
             </label>
             <label className="flex min-h-11 items-center gap-2 rounded-md border-2 border-ink bg-paper px-3 text-sm font-semibold">
-              <input type="checkbox" className="size-4 accent-[#F28AB8]" checked={!!form.feeOverride} onChange={(e) => set("feeOverride", e.target.checked ? { amount: fee.amount, unit: fee.unit } : null)} /> Override fee produk ini
+              <input type="checkbox" className="size-4 accent-[#F28AB8]" checked={!!form.feeOverride} onChange={(e) => { setFeeAmount(fee.amount); set("feeOverride", e.target.checked ? { amount: fee.amount, unit: fee.unit } : null); }} /> Override fee produk ini
             </label>
           </div>
           {form.feeOverride && (
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="label" htmlFor="mf-fee">Fee override (Rp)</label>
-                <input id="mf-fee" type="number" inputMode="numeric" min={0} step={1000} className="input" value={form.feeOverride.amount} onChange={(e) => set("feeOverride", { ...form.feeOverride!, amount: Number(e.target.value) })} />
+                <NumberInput id="mf-fee" currency min={0} value={feeAmount} onValueChange={setFeeAmount} error={errors.jastipFee} />
               </div>
               <div>
                 <label className="label" htmlFor="mf-fee-unit">Satuan</label>
@@ -357,7 +362,6 @@ function MenuForm({
               </div>
             </div>
           )}
-          {err("jastipFee")}
           <p className="mt-2 text-xs text-ink/55">Urutan fee: override produk, lalu minuman (Rp5.000/cup), lalu fee bundling resto, lalu fee resto. Tanpa override, fee otomatis ikut berubah kalau fee resto diubah. Minuman ikut jastip, jadi pastikan masuk batch.</p>
         </fieldset>
         <div className="sm:col-span-2">

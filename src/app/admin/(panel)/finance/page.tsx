@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { PageHeader, StatCard } from "@/components/admin/admin-shell";
+import { NumberInput } from "@/components/number-input";
 import { batchLabel } from "@/lib/availability";
 import { cn, rupiah } from "@/lib/format";
 import { newId, useStore } from "@/lib/store";
@@ -16,7 +17,7 @@ export default function FinancePage() {
   const [batchId, setBatchId] = useState("all");
   const [type, setType] = useState<OrderType | "all">("all");
   const [label, setLabel] = useState("");
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const expenseType = (e: { batchId?: string }): OrderType => (e.batchId?.startsWith(DADAKAN_KEY_PREFIX) ? "dadakan" : "batch");
@@ -48,13 +49,13 @@ export default function FinancePage() {
 
   const add = (ev: React.FormEvent) => {
     ev.preventDefault();
-    const n = Number(amount);
+    const n = amount ?? 0;
     if (label.trim().length < 3) return setError("Keterangan minimal 3 karakter");
     if (!(n > 0)) return setError("Nominal harus lebih dari 0");
     setError(null);
     addExpense({ id: newId("e"), label: label.trim(), amount: n, batchId: batchId === "all" ? undefined : batchId });
     setLabel("");
-    setAmount("");
+    setAmount(null);
     notify("Pengeluaran ditambahkan");
   };
 
@@ -149,7 +150,7 @@ export default function FinancePage() {
           <h2 className="font-display text-lg font-bold uppercase">Operational expenses</h2>
           <form onSubmit={add} className="mt-4 grid gap-2 sm:grid-cols-[1fr_140px_auto]">
             <input className="input" placeholder="Bensin, packaging, parkir..." value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Keterangan pengeluaran" />
-            <input className="input" type="number" inputMode="numeric" min={0} step={1000} placeholder="Rp" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Nominal" />
+            <NumberInput currency required={false} showError={false} placeholder="0" value={amount} onValueChange={setAmount} aria-label="Nominal" />
             <button type="submit" className="btn-dark min-h-12 px-4" aria-label="Tambah pengeluaran"><Plus className="size-4" /></button>
           </form>
           {error && <p className="mt-2 text-xs font-medium text-red-700">{error}</p>}

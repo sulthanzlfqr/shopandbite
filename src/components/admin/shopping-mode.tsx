@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { ArrowLeft, Check, ChevronDown, Clock, ExternalLink, Loader2, MapPin, Minus, PackageX, Play, Plus, Printer, ReceiptText, Sun, WifiOff } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { EmptyState } from "@/components/ui";
+import { NumberInput } from "@/components/number-input";
 import { errorMessage } from "@/lib/api";
 import { batchLabel } from "@/lib/availability";
 import { dadakanDateFromKey, shoppingKeyLabel } from "@/lib/dadakan";
@@ -333,15 +334,15 @@ function ActualTotalForm({ batchId, group, state, online }: { batchId: string; g
   const { notify } = useStore();
   const saved = state?.restaurants[group.restaurantId];
   const estimate = group.items.reduce((s, i) => s + i.price * i.qty, 0);
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraft] = useState<number | null | undefined>(undefined);
   const [file, setFile] = useState<File | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const value = draft ?? (saved?.actualTotal != null ? String(saved.actualTotal) : "");
+  const value = draft !== undefined ? draft : (saved?.actualTotal ?? null);
 
   const save = async () => {
     setError(null);
-    const amount = value.trim() === "" ? null : Number(value.replace(/\D/g, ""));
+    const amount = value;
     if (file && !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
       setError("Foto struk harus JPG, PNG, atau WEBP.");
       return;
@@ -353,7 +354,7 @@ function ActualTotalForm({ batchId, group, state, online }: { batchId: string; g
     setProgress(0);
     try {
       await saveActualTotal(batchId, group.restaurantId, amount, file ?? undefined, setProgress);
-      setDraft(null);
+      setDraft(undefined);
       setFile(null);
       notify(amount ? `Belanja ${group.name} masuk Finance` : `Total belanja ${group.name} dihapus`);
     } catch (err) {
@@ -377,14 +378,9 @@ function ActualTotalForm({ batchId, group, state, online }: { batchId: string; g
         Total belanja aktual
       </label>
       <div className="flex gap-2">
-        <input
-          id={`actual-${group.restaurantId}`}
-          className="input min-h-12"
-          inputMode="numeric"
-          placeholder={`Perkiraan ${rupiah(estimate)}`}
-          value={value}
-          onChange={(e) => setDraft(e.target.value.replace(/\D/g, ""))}
-        />
+        <div className="min-w-0 flex-1">
+          <NumberInput id={`actual-${group.restaurantId}`} currency required={false} min={0} max={100000000} className="min-h-12" placeholder={`Perkiraan ${rupiah(estimate).replace("Rp", "")}`} value={value} onValueChange={setDraft} />
+        </div>
         <button type="button" className="btn-dark btn-sm min-h-12 shrink-0" onClick={save} disabled={!online || progress !== null}>
           {progress !== null ? <Loader2 className="size-4 animate-spin" /> : "Simpan"}
         </button>
@@ -399,7 +395,7 @@ function ActualTotalForm({ batchId, group, state, online }: { batchId: string; g
             Lihat struk
           </button>
         )}
-        {saved?.actualTotal != null && draft === null && <span className="font-semibold text-ink/60">Tersimpan {rupiah(saved.actualTotal)}</span>}
+        {saved?.actualTotal != null && draft === undefined && <span className="font-semibold text-ink/60">Tersimpan {rupiah(saved.actualTotal)}</span>}
       </div>
       {progress !== null && file && <p className="mt-1 text-xs font-semibold">Upload struk {progress}%</p>}
       {!online && <p className="mt-1 text-xs font-semibold text-ink/60">Simpan total butuh internet.</p>}

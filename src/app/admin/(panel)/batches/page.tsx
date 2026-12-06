@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { NumberInput } from "@/components/number-input";
+import { numberError } from "@/lib/number-input";
 import { CalendarDays, Clock, Pencil, Plus, Printer, ShoppingBasket, Trash2, Users, Zap } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { BatchStatusBadge, EmptyState } from "@/components/ui";
@@ -174,6 +176,8 @@ export default function BatchesPage() {
 
 function BatchForm({ initial, restaurants, onClose, onSave }: { initial: Batch; restaurants: Restaurant[]; onClose: () => void; onSave: (b: Batch) => Promise<void> }) {
   const [form, setForm] = useState<Batch>({ ...initial, restaurantIds: initial.restaurantIds ?? restaurants.map((r) => r.id) });
+  const [num, setNum] = useState<number | null>(initial.number);
+  const [capacity, setCapacity] = useState<number | null>(initial.capacity);
   const [saving, setSaving] = useState(false);
   const selected = form.restaurantIds ?? [];
   const allSelected = restaurants.length > 0 && restaurants.every((r) => selected.includes(r.id));
@@ -187,12 +191,15 @@ function BatchForm({ initial, restaurants, onClose, onSave }: { initial: Batch; 
     if (!form.shoppingDate) e.shoppingDate = "Tanggal belanja wajib";
     if (!form.deadline) e.deadline = "Deadline wajib";
     if (form.deadline && form.shoppingDate && form.deadline.slice(0, 10) > form.shoppingDate) e.deadline = "Deadline harus sebelum hari belanja";
-    if (!(form.capacity > 0)) e.capacity = "Kapasitas minimal 1";
+    const numError = numberError(num, { min: 1 });
+    if (numError) e.number = numError;
+    const capError = numberError(capacity, { min: 1, max: 10000 });
+    if (capError) e.capacity = capError;
     if (!selected.length) e.restaurantIds = "Pilih minimal satu resto";
     setErrors(e);
     if (Object.keys(e).length) return;
     setSaving(true);
-    await onSave({ ...form, name: form.name.trim() });
+    await onSave({ ...form, number: num ?? form.number, capacity: capacity ?? form.capacity, name: form.name.trim() });
     setSaving(false);
   };
 
@@ -213,7 +220,7 @@ function BatchForm({ initial, restaurants, onClose, onSave }: { initial: Batch; 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className="label" htmlFor="bf-num">Nomor batch</label>
-          <input id="bf-num" type="number" className="input" value={form.number} onChange={(e) => set("number", Number(e.target.value))} />
+          <NumberInput id="bf-num" value={num} min={1} onValueChange={setNum} error={errors.number} />
         </div>
         <div>
           <label className="label" htmlFor="bf-name">Nama batch</label>
@@ -238,8 +245,7 @@ function BatchForm({ initial, restaurants, onClose, onSave }: { initial: Batch; 
         </div>
         <div>
           <label className="label" htmlFor="bf-cap">Capacity (order)</label>
-          <input id="bf-cap" type="number" min={1} className="input" value={form.capacity} onChange={(e) => set("capacity", Number(e.target.value))} />
-          {err("capacity")}
+          <NumberInput id="bf-cap" value={capacity} min={1} max={10000} onValueChange={setCapacity} error={errors.capacity} />
         </div>
         <fieldset className="sm:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-2">

@@ -5,6 +5,8 @@ import { useState } from "react";
 import { ExternalLink, Pencil, Plus, Search, Trash2, UtensilsCrossed } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { ImageCropUpload, useImageSession } from "@/components/admin/image-crop-upload";
+import { NumberInput } from "@/components/number-input";
+import { numberError } from "@/lib/number-input";
 import { RestaurantCover, RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { EmptyState } from "@/components/ui";
 import { FOOD_CATEGORIES } from "@/lib/mock-data";
@@ -148,6 +150,10 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
     logoCrop: initial.logoCrop ?? null,
   });
   const [cats, setCats] = useState(initial.menuCategories.join(", "));
+  const [feeAmount, setFeeAmount] = useState<number | null>(initial.feeRule?.amount ?? DEFAULT_FEE_RULE.amount);
+  const [minQty, setMinQty] = useState<number | null>(initial.feeRule?.minQty ?? null);
+  const [boxMultiple, setBoxMultiple] = useState<number | null>(initial.feeRule?.boxMultiple ?? null);
+  const [bundleAmount, setBundleAmount] = useState<number | null>(initial.bundleFee ?? null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = <K extends keyof Restaurant>(k: K, v: Restaurant[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -158,17 +164,21 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
     if (form.description.trim().length < 10) e.description = "Deskripsi minimal 10 karakter";
     if (form.location.trim().length < 3) e.location = "Lokasi wajib diisi";
     if (menuCategories.length === 0) e.cats = "Minimal 1 kategori menu";
-    const rule = form.feeRule;
-    if (!(rule.amount >= 0)) e.fee = "Fee tidak boleh negatif";
-    if (rule.minQty !== undefined && !(Number.isInteger(rule.minQty) && rule.minQty >= 1)) e.fee = "Minimal qty harus bilangan bulat ≥ 1";
-    if (rule.boxMultiple !== undefined && !(Number.isInteger(rule.boxMultiple) && rule.boxMultiple >= 2)) e.fee = "Isi box harus bilangan bulat ≥ 2";
-    if (form.bundleFee !== null && form.bundleFee !== undefined && !(form.bundleFee > 0)) e.fee = "Fee bundling harus lebih dari 0";
+    const bundleOn = form.bundleFee !== null && form.bundleFee !== undefined;
+    const feeError = numberError(feeAmount, { min: 0 }, true);
+    if (feeError) e.feeAmount = feeError;
+    const minError = numberError(minQty, { min: 1, max: 100, required: false });
+    if (minError) e.minQty = minError;
+    const boxError = numberError(boxMultiple, { min: 2, max: 100, required: false });
+    if (boxError) e.boxMultiple = boxError;
+    const bundleError = bundleOn ? numberError(bundleAmount, { min: 1 }, true) : null;
+    if (bundleError) e.bundleFee = bundleError;
     setErrors(e);
     if (Object.keys(e).length) return;
-    const feeRule: FeeRule = { amount: rule.amount, unit: rule.unit };
-    if (rule.minQty && rule.minQty > 1) feeRule.minQty = rule.minQty;
-    if (rule.boxMultiple && rule.boxMultiple > 1) feeRule.boxMultiple = rule.boxMultiple;
-    const next = { ...form, name: form.name.trim(), description: form.description.trim(), location: form.location.trim(), menuCategories, feeRule, bundleFee: form.bundleFee ?? null };
+    const feeRule: FeeRule = { amount: feeAmount ?? 0, unit: form.feeRule.unit };
+    if (minQty && minQty > 1) feeRule.minQty = minQty;
+    if (boxMultiple && boxMultiple > 1) feeRule.boxMultiple = boxMultiple;
+    const next = { ...form, name: form.name.trim(), description: form.description.trim(), location: form.location.trim(), menuCategories, feeRule, bundleFee: bundleOn ? bundleAmount : null };
     onSave(next, images.staleAfter(restaurantImageUrls(next)));
   };
   const cancel = () => {
@@ -181,7 +191,7 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
   };
   const err = (k: string) => errors[k] && <p className="mt-1 text-xs font-medium text-red-700">{errors[k]}</p>;
   const setRule = (patch: Partial<FeeRule>) => setForm((f) => ({ ...f, feeRule: { ...f.feeRule, ...patch } }));
-  const optionalInt = (v: string) => (v.trim() === "" ? undefined : Number(v));
+
 
   return (
     <Modal
@@ -235,7 +245,7 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
           <div className="grid gap-4 sm:grid-cols-4">
             <div>
               <label className="label" htmlFor="rf-fee">Nominal (Rp)</label>
-              <input id="rf-fee" type="number" inputMode="numeric" min={0} step={1000} className="input" value={form.feeRule.amount} onChange={(e) => setRule({ amount: Number(e.target.value) })} />
+              <NumberInput id="rf-fee" currency min={0} value={feeAmount} onValueChange={setFeeAmount} error={errors.feeAmount} />
             </div>
             <div>
               <label className="label" htmlFor="rf-unit">Satuan</label>
@@ -245,21 +255,21 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
             </div>
             <div>
               <label className="label" htmlFor="rf-min">Min. qty</label>
-              <input id="rf-min" type="number" inputMode="numeric" min={1} className="input" value={form.feeRule.minQty ?? ""} placeholder="-" onChange={(e) => setRule({ minQty: optionalInt(e.target.value) })} />
+              <NumberInput id="rf-min" required={false} min={1} max={100} placeholder="-" value={minQty} onValueChange={setMinQty} error={errors.minQty} />
             </div>
             <div>
               <label className="label" htmlFor="rf-box">Isi box</label>
-              <input id="rf-box" type="number" inputMode="numeric" min={2} className="input" value={form.feeRule.boxMultiple ?? ""} placeholder="-" onChange={(e) => setRule({ boxMultiple: optionalInt(e.target.value) })} />
+              <NumberInput id="rf-box" required={false} min={2} max={100} placeholder="-" value={boxMultiple} onValueChange={setBoxMultiple} error={errors.boxMultiple} />
             </div>
           </div>
           <p className="mt-1 text-xs text-ink/55">Min. qty dihitung dari total pcs resto ini dalam satu order. Isi box memunculkan opsi &quot;Pakai box&quot; di keranjang, totalnya wajib kelipatan angka ini.</p>
           <div className="mt-4 grid items-end gap-3 sm:grid-cols-[1fr_180px]">
             <label className="flex min-h-11 items-center gap-2 rounded-md border-2 border-ink bg-paper px-3 text-sm font-semibold">
-              <input type="checkbox" className="size-4 accent-[#F28AB8]" checked={form.bundleFee !== null && form.bundleFee !== undefined} onChange={(e) => set("bundleFee", e.target.checked ? 35000 : null)} />
+              <input type="checkbox" className="size-4 accent-[#F28AB8]" checked={form.bundleFee !== null && form.bundleFee !== undefined} onChange={(e) => { set("bundleFee", e.target.checked ? 35000 : null); if (e.target.checked && bundleAmount === null) setBundleAmount(35000); }} />
               Fee bundling (produk paket)
             </label>
             {form.bundleFee !== null && form.bundleFee !== undefined && (
-              <input type="number" inputMode="numeric" min={0} step={1000} aria-label="Nominal fee bundling per bundling" className="input" value={form.bundleFee} onChange={(e) => set("bundleFee", Number(e.target.value))} />
+              <NumberInput currency min={1} aria-label="Nominal fee bundling per bundling" value={bundleAmount} onValueChange={setBundleAmount} error={errors.bundleFee} />
             )}
           </div>
           <p className="mt-1 text-xs text-ink/55">Fee bundling dipakai produk yang ditandai bundling, satuannya per bundling. Minuman selalu {formatFee(DRINK_FEE.amount, DRINK_FEE.unit)}.</p>
