@@ -10,8 +10,8 @@ import { ProofUpload } from "@/components/shop/proof-upload";
 import { EmptyState, OrderStatusBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
 import { CONTACT, SHIPPING_NOTE } from "@/lib/config";
-import { cn, formatDateTime, formatDay, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
-import { dadakanPaymentOpen, isDadakan, scheduledDateOf } from "@/lib/dadakan";
+import { cn, formatDateTime, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
+import { dadakanPaymentOpen, ORDER_TYPE_LABEL, orderTypeOf, scheduleText } from "@/lib/dadakan";
 import { useStore } from "@/lib/store";
 import type { PaymentMethod } from "@/lib/types";
 
@@ -65,7 +65,7 @@ export function PaymentPage() {
       <div className="mx-auto max-w-3xl px-4 py-20">
         <EmptyState
           title="Belum bisa bayar"
-          body={order.status === "cancelled" ? "Order dadakan ini udah dibatalkan." : "Order dadakan ini lagi dicek admin. Kamu baru bayar setelah dikonfirmasi ya."}
+          body={order.status === "cancelled" ? `${ORDER_TYPE_LABEL[orderTypeOf(order)]} ini udah dibatalkan.` : `${ORDER_TYPE_LABEL[orderTypeOf(order)]} ini lagi dicek admin. Kamu baru bayar setelah dikonfirmasi ya.`}
           action={<Link href={`/account/orders/${order.id}`} className="btn-primary mt-2">Lihat status pesanan</Link>}
         />
       </div>
@@ -88,7 +88,7 @@ export function PaymentPage() {
     `Nama: ${order.customerName}`,
     `Metode pembayaran: ${methodLabel}`,
     `Total bayar: ${rupiah(order.total)}`,
-    batch ? `Batch: ${batchLabel(batch)}` : isDadakan(order) ? `Order dadakan · belanja ${formatDay(scheduledDateOf(order))}` : "",
+    batch ? `Batch: ${batchLabel(batch)}` : scheduleText(order),
     "",
     order.proof ? "Bukti bayar udah aku upload di website ya." : "Bukti bayar bakal aku upload di website ya.",
   ]

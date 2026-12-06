@@ -122,6 +122,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       orderType: input.orderType,
       batchId: input.batchId,
       requestedDate: input.requestedDate,
+      deliverBy: input.deliverBy,
       notes: input.notes,
       paymentMethod: input.paymentMethod,
       termsAccepted: input.termsAccepted,

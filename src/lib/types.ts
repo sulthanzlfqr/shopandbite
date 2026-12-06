@@ -80,6 +80,7 @@ export type Product = {
   isDemo?: boolean;
   unit?: string;
   position?: number;
+  modifiers?: ModifierGroup[];
 };
 
 export type BatchStatus = "open" | "closed" | "completed";
@@ -229,13 +230,99 @@ export type DadakanSettings = {
   confirmHours: number;
 };
 
+export type PrioritasSettings = {
+  acceptPrioritas: boolean;
+  minLeadHours: number;
+  maxDaysAhead: number;
+  confirmMinutes: number;
+  fee: number;
+};
+
+export type AntriPrices = {
+  weekdaySmall: number;
+  weekdayLarge: number;
+  weekendSmall: number;
+  weekendLarge: number;
+};
+
+export type AntriSettings = {
+  acceptAntri: boolean;
+  confirmHours: number;
+  largeFrom: number;
+  prices: AntriPrices;
+  holidays: string[];
+};
+
 export type PaymentSettings = {
   bankAccounts: BankAccount[];
   qrisImageUrl: string | null;
   dadakan: DadakanSettings;
+  prioritas: PrioritasSettings;
+  antri: AntriSettings;
 };
 
-export type OrderType = "batch" | "dadakan";
+export type OrderType = "batch" | "dadakan" | "prioritas" | "antri";
+
+export type ModifierOption = { id: string; name: string; price: number };
+
+export type ModifierGroup = {
+  id: string;
+  name: string;
+  required: boolean;
+  multi: boolean;
+  options: ModifierOption[];
+  showWhen?: { groupId: string; optionId: string } | null;
+};
+
+export type ChosenModifier = { groupId: string; groupName: string; optionId: string; optionName: string; price: number };
+
+export type QueueMenuItem = { id: string; name: string; price: number; modifiers?: ModifierGroup[] };
+
+export type QueuePlace = {
+  id: string;
+  name: string;
+  restaurantId?: string | null;
+  address?: string;
+  instagram?: string | null;
+  openingHours?: OpeningHours | null;
+  active: boolean;
+  customerNote?: string;
+  maxPeople: number;
+  preOrder: { enabled: boolean; required: boolean };
+  useRestaurantMenu: boolean;
+  menu: QueueMenuItem[];
+};
+
+export type QueueStatus = "scheduled" | "queueing" | "called" | "done" | "forfeited";
+
+export type QueuePreOrderLine = {
+  itemId: string;
+  name: string;
+  qty: number;
+  basePrice: number;
+  modifiers: ChosenModifier[];
+  unitPrice: number;
+  lineTotal: number;
+};
+
+export type OrderQueue = {
+  placeId: string;
+  placeName: string;
+  restaurantId?: string | null;
+  queueName: string;
+  whatsapp: string;
+  date: string;
+  arrivalTime: string;
+  people: number;
+  notes?: string;
+  status: QueueStatus;
+  statusAt?: string;
+  statusBy?: string;
+  weekend: boolean;
+  preOrder: QueuePreOrderLine[];
+  preOrderTotal: number;
+  termsVersion: string;
+};
 
 export type ConfirmationStatus = "pending" | "accepted" | "rejected";
 
@@ -302,6 +389,12 @@ export type Order = {
   orderType?: OrderType;
   requestedDate?: string;
   confirmation?: OrderConfirmation | null;
+  deliverBy?: string;
+  priorityFee?: number;
+  hoursUnknown?: boolean;
+  hoursUnknownRestaurants?: string[];
+  queue?: OrderQueue | null;
+  queueFee?: number;
   restaurantIds: string[];
   notes?: string;
   items: OrderItem[];

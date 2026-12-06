@@ -13,6 +13,7 @@ export type NewOrderInput = {
   orderType: OrderType;
   batchId: string;
   requestedDate?: string;
+  deliverBy?: string;
   notes?: string;
   paymentMethod: PaymentMethod;
   termsAccepted: boolean;
@@ -28,7 +29,7 @@ export type AdminOrderAction =
   | { action: "refund-item"; productId: string }
   | { action: "mark-item-refunded"; productId: string; note?: string; refundedAt?: string }
   | { action: "reset-proof-uploads" }
-  | { action: "accept-dadakan"; scheduledDate?: string }
+  | { action: "accept-dadakan"; scheduledDate?: string; deliverBy?: string }
   | { action: "reject-dadakan"; note: string };
 
 export type BaseValue = {

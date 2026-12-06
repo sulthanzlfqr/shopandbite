@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/admin/admin-shell";
 import { NotificationSettings } from "@/components/admin/notification-settings";
-import { DadakanSettingsPanel } from "@/components/admin/dadakan-settings";
+import { DadakanSettingsPanel, PrioritasSettingsPanel } from "@/components/admin/dadakan-settings";
 import { useStore } from "@/lib/store";
 
 export default function SettingsPage() {
@@ -63,6 +63,7 @@ export default function SettingsPage() {
         </div>
       </section>
       <DadakanSettingsPanel />
+      <PrioritasSettingsPanel />
       <NotificationSettings />
     </>
   );

@@ -9,10 +9,10 @@ import { ArrowLeft, Loader2, Printer } from "lucide-react";
 import { EmptyState } from "@/components/ui";
 import { errorMessage } from "@/lib/api";
 import { batchLabel } from "@/lib/availability";
-import { dadakanDateFromKey, isDadakan, scheduledDateOf, shoppingKeyLabel } from "@/lib/dadakan";
+import { dadakanDateFromKey, isDadakan, isPrioritas, scheduledDateOf, shoppingKeyLabel } from "@/lib/dadakan";
 import { toLocalIso } from "@/lib/data/convert";
 import { markPrinted } from "@/lib/data/shopping";
-import { cn, formatDateTime, ORDER_STATUS_ID, rupiah, shortDate } from "@/lib/format";
+import { cn, formatDate, formatDateTime, ORDER_STATUS_ID, rupiah, shortDate } from "@/lib/format";
 import { CHARGE_STATUS_LABEL, chargeTotals, outstandingCharges } from "@/lib/price-adjust";
 import { adminOrderPath, chunk, FORMAT_STORAGE_KEY, isPrintFormat, labelGroups, notaLines, PRINT_FILTERS, PRINT_FORMATS, printableOrders, type PrintFilter, type PrintFormat } from "@/lib/print";
 import { SHIPPING_NOTE } from "@/lib/config";
@@ -211,7 +211,12 @@ function Label({ order, batch, products, qr }: { order: Order; batch?: Batch; pr
     <div className={cn("flex h-full flex-col p-[5mm] leading-tight", dense ? "text-[7.5pt]" : "text-[9pt]")}>
       <div className="flex items-start justify-between gap-[3mm] border-b-2 border-black pb-[2mm]">
         <div className="min-w-0">
-          <p className="text-[7pt] font-bold tracking-wider uppercase">Shop and Bite{isDadakan(order) ? ` · Dadakan ${shortDate(scheduledDateOf(order))}` : batch ? ` · Batch #${batch.number}` : ""}</p>
+          <p className="text-[7pt] font-bold tracking-wider uppercase">Shop and Bite{isDadakan(order) ? ` · Dadakan ${shortDate(scheduledDateOf(order))}` : isPrioritas(order) ? " · PRIORITAS" : batch ? ` · Batch #${batch.number}` : ""}</p>
+          {isPrioritas(order) && order.deliverBy && (
+            <p className="my-[1mm] inline-block border-2 border-black px-[2mm] py-[0.5mm] font-display text-[18pt] leading-none font-black">
+              ≤ {order.deliverBy.slice(11, 16)} <span className="text-[9pt]">{formatDate(order.deliverBy)}</span>
+            </p>
+          )}
           <p className="font-display text-[20pt] leading-none font-bold break-all">{order.id}</p>
           <p className="mt-[1.5mm] text-[11pt] font-bold">{order.customerName}</p>
           <p className="text-[9pt]">+{order.whatsapp}</p>

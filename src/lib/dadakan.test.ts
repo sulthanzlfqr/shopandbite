@@ -359,7 +359,7 @@ describe("belanja dan cetak label per tanggal dadakan", () => {
   });
 
   it("ringkasan per tanggal", () => {
-    assert.deepEqual(dadakanDays([accepted, acceptedUnpaid, pending]), [{ date: "2026-12-15", key: "dadakan-2026-12-15", orders: 2, paid: 1, unpaid: 1, total: 60000 }]);
+    assert.deepEqual(dadakanDays([accepted, acceptedUnpaid, pending]), [{ date: "2026-12-15", key: "dadakan-2026-12-15", type: "dadakan", orders: 2, paid: 1, unpaid: 1, total: 60000 }]);
   });
 });
 

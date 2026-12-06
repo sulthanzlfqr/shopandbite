@@ -1,5 +1,7 @@
 import { DEFAULT_BANK_ACCOUNTS } from "./config";
 import { parseDadakanSettings } from "./dadakan";
+import { parsePrioritasSettings } from "./prioritas";
+import { parseAntriSettings } from "./antri";
 import type { BankAccount, PaymentMethod, PaymentSettings } from "./types";
 
 export const MAX_BANK_ACCOUNTS = 10;
@@ -17,7 +19,7 @@ export function parsePaymentSettings(raw: unknown): PaymentSettings {
     ? data.bankAccounts.map(cleanAccount).filter((a): a is BankAccount => !!a)
     : DEFAULT_BANK_ACCOUNTS;
   const qrisImageUrl = typeof data.qrisImageUrl === "string" && data.qrisImageUrl ? data.qrisImageUrl : null;
-  return { bankAccounts, qrisImageUrl, dadakan: parseDadakanSettings(data) };
+  return { bankAccounts, qrisImageUrl, dadakan: parseDadakanSettings(data), prioritas: parsePrioritasSettings(data), antri: parseAntriSettings(data) };
 }
 
 const codeOf = (name: string) =>
@@ -63,4 +65,8 @@ export function defaultPaymentMethod(settings: PaymentSettings): PaymentMethod |
   if (settings.bankAccounts.length) return { type: "bank", provider: settings.bankAccounts[0].code };
   if (settings.qrisImageUrl) return { type: "qris" };
   return null;
+}
+
+export function flexibleOrdering(settings: Pick<PaymentSettings, "dadakan" | "prioritas">) {
+  return settings.dadakan.acceptDadakan || settings.prioritas.acceptPrioritas;
 }

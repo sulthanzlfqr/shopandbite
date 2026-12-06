@@ -1,5 +1,6 @@
 "use client";
 
+import { flexibleOrdering } from "@/lib/payment-settings";
 import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ShoppingBag } from "lucide-react";
@@ -12,7 +13,7 @@ import type { Order } from "@/lib/types";
 export function ReorderModal({ order, onClose }: { order: Order; onClose: () => void }) {
   const router = useRouter();
   const { products, restaurants, batches, addManyToCart, catalogReady, paymentSettings } = useStore();
-  const acceptDadakan = paymentSettings.dadakan.acceptDadakan;
+  const acceptDadakan = flexibleOrdering(paymentSettings);
   const plan = useMemo(() => planReorder(order, { products, restaurants, batches }, { acceptDadakan }), [order, products, restaurants, batches, acceptDadakan]);
   const batch = batches.find((b) => b.id === plan.batchId);
 

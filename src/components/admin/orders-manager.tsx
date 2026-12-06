@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronRight, ExternalLink, ImageIcon, Loader2, MessageCircle, Printer, RefreshCw, Search, Store, Truck, Upload, X, Zap } from "lucide-react";
+import { Check, ChevronRight, ExternalLink, ImageIcon, Loader2, MessageCircle, Printer, RefreshCw, Rocket, Search, Store, Truck, Upload, X, Zap } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { FoodImage } from "@/components/food-image";
 import { errorMessage } from "@/lib/api";
@@ -19,7 +19,8 @@ import { EMPTY_REPLACEMENT, ReplacementPicker, replacementDraftError, type Repla
 import { ExtraChargesSection } from "@/components/admin/extra-charges-admin";
 import { AWAITING_VERIFICATION, MAX_PROOF_UPLOADS } from "@/lib/proof/rules";
 import { adminProofBlock } from "@/lib/proof/admin-upload";
-import { dadakanStage, isDadakan, needsDadakanConfirmation, orderTypeOf, scheduledDateOf } from "@/lib/dadakan";
+import { dadakanStage, isDadakan, needsDadakanConfirmation, ORDER_TYPE_LABEL, orderTypeOf, scheduledDateOf } from "@/lib/dadakan";
+import { acceptDeliverByError, formatDeliverBy } from "@/lib/prioritas";
 import { useNowIso } from "@/lib/use-mounted";
 import type { Order, OrderItem, OrderProof, OrderStatus, PaymentStatus, PaymentType, ProofCheck, ProofCheckStatus } from "@/lib/types";
 
@@ -49,13 +50,31 @@ function PrintedBadge({ order }: { order: Order }) {
 }
 
 function TypeBadge({ order }: { order: Order }) {
-  const dadakan = isDadakan(order);
+  const type = orderTypeOf(order);
+  if (type === "prioritas") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full border-2 border-ink bg-ink px-2 py-0.5 text-[11px] font-black tracking-wide whitespace-nowrap text-yellow uppercase shadow-hard-sm">
+        <Rocket className="size-3" /> Prioritas
+      </span>
+    );
+  }
+  const style = { batch: "bg-paper", dadakan: "bg-yellow", antri: "bg-green/40" }[type];
   return (
-    <span className={cn("inline-flex items-center gap-1 rounded-full border-2 border-ink px-2 py-0.5 text-[11px] font-bold whitespace-nowrap", dadakan ? "bg-yellow" : "bg-paper")}>
-      {dadakan && <Zap className="size-3" />} {dadakan ? "Dadakan" : "Batch"}
+    <span className={cn("inline-flex items-center gap-1 rounded-full border-2 border-ink px-2 py-0.5 text-[11px] font-bold whitespace-nowrap", style)}>
+      {type === "dadakan" && <Zap className="size-3" />} {{ batch: "Batch", dadakan: "Dadakan", antri: "Jasa antri" }[type]}
     </span>
   );
 }
+
+function orderWhen(order: Order, batches: { id: string; number: number }[]) {
+  const type = orderTypeOf(order);
+  if (type === "prioritas") return `Antar ≤ ${formatDeliverBy(order.deliverBy)}`;
+  if (type === "antri") return order.queue ? `${formatDay(order.queue.date)} · ${order.queue.arrivalTime}` : "-";
+  if (type === "dadakan") return formatDay(scheduledDateOf(order));
+  return `#${batches.find((b) => b.id === order.batchId)?.number ?? "-"}`;
+}
+
+type TypeFilter = "all" | "batch" | "dadakan" | "prioritas" | "antri" | "needs-confirm";
 
 function ConfirmBadge({ order, nowIso }: { order: Order; nowIso: string | null }) {
   const stage = dadakanStage(order, nowIso);
@@ -170,7 +189,7 @@ export function OrdersManager() {
   const [payment, setPayment] = useState<PaymentStatus | "all" | "awaiting">("all");
   const [batchId, setBatchId] = useState("all");
   const [method, setMethod] = useState<PaymentType | "all">("all");
-  const [orderType, setOrderType] = useState<"all" | "batch" | "dadakan" | "needs-confirm">("all");
+  const [orderType, setOrderType] = useState<TypeFilter>("all");
   const nowIso = useNowIso();
   const [openId, setOpenId] = useState<string | null>(null);
   const [looking, setLooking] = useState(false);
@@ -185,8 +204,9 @@ export function OrdersManager() {
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
     const rank = (o: Order) => (o.proofCheck ? CHECK_RANK[o.proofCheck.status] : 5);
+    const deliverRank = (o: Order) => (o.status === "cancelled" || o.status === "completed" ? "9" : "0") + (o.deliverBy ?? "9999");
     return [...orders]
-      .sort((a, b) => (payment === "awaiting" ? rank(a) - rank(b) : 0) || b.createdAt.localeCompare(a.createdAt))
+      .sort((a, b) => (orderType === "prioritas" ? deliverRank(a).localeCompare(deliverRank(b)) : 0) || (payment === "awaiting" ? rank(a) - rank(b) : 0) || b.createdAt.localeCompare(a.createdAt))
       .filter((o) => status === "all" || (status === "cancel-request" ? hasPendingCancel(o) : o.status === status))
       .filter((o) => payment === "all" || (payment === "awaiting" ? isAwaiting(o) : o.paymentStatus === payment))
       .filter((o) => batchId === "all" || o.batchId === batchId)
@@ -250,7 +270,7 @@ export function OrdersManager() {
           onClick={() => { setOrderType("needs-confirm"); setStatus("all"); setPayment("all"); }}
           className="mb-5 flex w-full items-center justify-between gap-3 rounded-lg border-2 border-ink bg-yellow px-4 py-3 text-left text-sm font-semibold"
         >
-          <span className="flex items-center gap-2"><Zap className="size-4" /> {confirmRequests} order dadakan perlu konfirmasi</span>
+          <span className="flex items-center gap-2"><Zap className="size-4" /> {confirmRequests} order (dadakan/prioritas/antri) perlu konfirmasi</span>
           <ChevronRight className="size-4" />
         </button>
       )}
@@ -281,10 +301,12 @@ export function OrdersManager() {
           <option value="awaiting">Menunggu verifikasi</option>
           {PAYMENT_STATUSES.map((s) => <option key={s} value={s}>{PAYMENT_STATUS_LABEL[s]}</option>)}
         </select>
-        <select className="input" value={orderType} onChange={(e) => setOrderType(e.target.value as "all" | "batch" | "dadakan" | "needs-confirm")} aria-label="Filter tipe order">
+        <select className="input" value={orderType} onChange={(e) => setOrderType(e.target.value as TypeFilter)} aria-label="Filter tipe order">
           <option value="all">Semua tipe order</option>
           <option value="batch">Batch</option>
           <option value="dadakan">Dadakan</option>
+          <option value="prioritas">Prioritas (urut jam antar)</option>
+          <option value="antri">Jasa antri</option>
           <option value="needs-confirm">Perlu konfirmasi</option>
         </select>
         <select className="input" value={batchId} onChange={(e) => setBatchId(e.target.value)} aria-label="Filter batch">
@@ -337,7 +359,7 @@ export function OrdersManager() {
                         {o.delivery === "courier" ? o.city : "Pickup"}
                       </p>
                     </td>
-                    <td className="hidden px-4 py-3 text-xs lg:table-cell"><div className="flex flex-col items-start gap-1"><TypeBadge order={o} /><span>{isDadakan(o) ? formatDay(scheduledDateOf(o)) : `#${batches.find((b) => b.id === o.batchId)?.number ?? "-"}`}</span></div></td>
+                    <td className="hidden px-4 py-3 text-xs lg:table-cell"><div className="flex flex-col items-start gap-1"><TypeBadge order={o} /><span>{orderWhen(o, batches)}</span></div></td>
                     <td className="px-4 py-3"><div className="flex flex-col items-start gap-1"><ConfirmBadge order={o} nowIso={nowIso} /><OrderStatusBadge value={o.status} /><CancelBadge order={o} /><RefundBadge order={o} /><ChargeBadge order={o} /><PrintedBadge order={o} /></div></td>
                     <td className="px-4 py-3">
                       <div className="flex flex-col items-start gap-1">
@@ -361,6 +383,7 @@ export function OrdersManager() {
                     <div>
                       <p className="font-display font-bold">{o.id}</p>
                       <p className="text-xs text-ink/60">{o.customerName} · {o.delivery === "courier" ? o.city : "Pickup"}</p>
+                      {orderTypeOf(o) !== "batch" && <p className="text-xs font-bold">{orderWhen(o, batches)}</p>}
                     </div>
                     <p className="font-display font-bold tabular-nums">{rupiah(o.total)}</p>
                   </div>
@@ -392,7 +415,7 @@ export function OrdersManager() {
           updateOrder(selected.id, patch, options);
           notify(`${selected.id} diperbarui`);
         }}
-        batchName={selected ? (isDadakan(selected) ? `Order dadakan · belanja ${formatDay(scheduledDateOf(selected))}` : batches.find((b) => b.id === selected.batchId) ? batchLabel(batches.find((b) => b.id === selected.batchId)!) : "") : ""}
+        batchName={selected ? (isDadakan(selected) ? `Order dadakan · belanja ${formatDay(scheduledDateOf(selected))}` : orderTypeOf(selected) !== "batch" ? `${ORDER_TYPE_LABEL[orderTypeOf(selected)]} · ${orderWhen(selected, batches)}` : batches.find((b) => b.id === selected.batchId) ? batchLabel(batches.find((b) => b.id === selected.batchId)!) : "") : ""}
       />
     </>
   );
@@ -494,8 +517,11 @@ function OrderDrawer({
             ))}
           </ul>
           <div className="mt-3 space-y-1.5 border-t-2 border-dashed border-ink pt-3">
-            <SummaryRow label="Product cost" value={rupiah(order.subtotal)} />
-            <SummaryRow label="Jastip fee" value={rupiah(order.jastipTotal)} />
+            {orderTypeOf(order) !== "antri" && <SummaryRow label="Product cost" value={rupiah(order.subtotal)} />}
+            {orderTypeOf(order) !== "antri" && <SummaryRow label="Jastip fee" value={rupiah(order.jastipTotal)} />}
+            {!!order.priorityFee && <SummaryRow label="Biaya prioritas" value={rupiah(order.priorityFee)} />}
+            {order.queue && <SummaryRow label={`Jasa antri (${order.queue.weekend ? "weekend/tanggal merah" : "weekday"}, ${order.queue.people} orang)`} value={rupiah(order.queueFee ?? 0)} />}
+            {order.queue && order.queue.preOrderTotal > 0 && <SummaryRow label="Pre-order makanan" value={rupiah(order.queue.preOrderTotal)} />}
             {order.voucher && <SummaryRow label={`Voucher ${order.voucher.code}${order.voucher.released ? " (kuota dikembalikan)" : ""}`} value={`-${rupiah(order.voucher.discount)}`} />}
             {order.deliveryFee > 0 && <SummaryRow label="Ongkir (order lama)" value={rupiah(order.deliveryFee)} />}
             <SummaryRow label="Total payment" value={rupiah(order.total)} strong />
@@ -571,26 +597,59 @@ function DadakanSection({ order }: { order: Order }) {
   const { busy, run } = useAdminAction(order.id);
   const nowIso = useNowIso();
   const [date, setDate] = useState(order.requestedDate ?? "");
+  const [deliverBy, setDeliverBy] = useState(order.deliverBy ?? "");
   const [reason, setReason] = useState("");
   const [rejecting, setRejecting] = useState(false);
   const stage = dadakanStage(order, nowIso);
   if (!stage) return null;
   const c = order.confirmation;
+  const type = orderTypeOf(order);
   const label = { pending: "menunggu konfirmasi", expired: "kedaluwarsa", accepted: "diterima", rejected: "ditolak", cancelled: "dibatalkan sebelum dikonfirmasi" }[stage];
+  const soonError = type === "prioritas" && nowIso ? acceptDeliverByError(deliverBy, nowIso) : null;
+  const accept = () => {
+    if (type === "prioritas") return run("accept", { action: "accept-dadakan", deliverBy }, `${order.id} diterima`);
+    if (type === "antri") return run("accept", { action: "accept-dadakan" }, `${order.id} diterima`);
+    return run("accept", { action: "accept-dadakan", scheduledDate: date }, `${order.id} diterima`);
+  };
 
   return (
     <section className={cn("rounded-lg border-2 border-ink p-4", stage === "pending" ? "bg-yellow" : "bg-paper")}>
-      <p className="kicker flex items-center gap-1 text-[10px] text-pink-deep"><Zap className="size-3" /> Order dadakan · {label}</p>
-      <p className="mt-2 text-sm"><strong>Tanggal diminta:</strong> {order.requestedDate ? formatDay(order.requestedDate) : "-"}</p>
-      {c?.scheduledDate && <p className="text-sm"><strong>Dijadwalkan:</strong> {formatDay(c.scheduledDate)}</p>}
+      <p className="kicker flex items-center gap-1 text-[10px] text-pink-deep">{type === "prioritas" ? <Rocket className="size-3" /> : <Zap className="size-3" />} {ORDER_TYPE_LABEL[type]} · {label}</p>
+      {type === "dadakan" && <p className="mt-2 text-sm"><strong>Tanggal diminta:</strong> {order.requestedDate ? formatDay(order.requestedDate) : "-"}</p>}
+      {type === "prioritas" && (
+        <>
+          <p className="mt-2 text-sm"><strong>Sampai paling lambat:</strong> <span className="font-display text-lg font-bold">{formatDeliverBy(order.deliverBy)}</span></p>
+          {!!order.priorityFee && <p className="text-xs text-ink/70">Biaya prioritas {rupiah(order.priorityFee)}</p>}
+          {order.hoursUnknown && (
+            <p className="mt-2 rounded-md border-2 border-ink bg-paper px-3 py-2 text-xs font-bold text-red-700">
+              Jam buka {order.hoursUnknownRestaurants?.length ? order.hoursUnknownRestaurants.join(", ") : "resto"} belum diisi. Cek dulu restonya buka sebelum jam antar.
+            </p>
+          )}
+        </>
+      )}
+      {type === "antri" && order.queue && (
+        <p className="mt-2 text-sm"><strong>{order.queue.placeName}</strong> · {formatDay(order.queue.date)} · datang {order.queue.arrivalTime} · {order.queue.people} orang</p>
+      )}
+      {c?.scheduledDate && type === "dadakan" && <p className="text-sm"><strong>Dijadwalkan:</strong> {formatDay(c.scheduledDate)}</p>}
       {c?.expiresAt && stage === "pending" && <p className="text-xs text-ink/70">Konfirmasi sebelum {formatDateTime(c.expiresAt)}</p>}
       {c?.decidedAt && <p className="mt-1 text-xs text-ink/60">Diputuskan {formatDateTime(c.decidedAt)}{c.note ? ` · ${c.note}` : ""}</p>}
       {stage === "pending" && (
         <div className="mt-3 space-y-2">
-          <label className="label" htmlFor="dadakan-date">Tanggal belanja</label>
-          <input id="dadakan-date" type="date" className="input" min={nowIso?.slice(0, 10)} value={date} onChange={(e) => setDate(e.target.value)} />
+          {type === "dadakan" && (
+            <>
+              <label className="label" htmlFor="dadakan-date">Tanggal belanja</label>
+              <input id="dadakan-date" type="date" className="input" min={nowIso?.slice(0, 10)} value={date} onChange={(e) => setDate(e.target.value)} />
+            </>
+          )}
+          {type === "prioritas" && (
+            <>
+              <label className="label" htmlFor="prioritas-deliver">Jam antar (bisa diganti)</label>
+              <input id="prioritas-deliver" type="datetime-local" className="input" min={nowIso?.slice(0, 16)} value={deliverBy} onChange={(e) => setDeliverBy(e.target.value)} />
+              {soonError && <p className="text-xs font-bold text-red-700">{soonError}</p>}
+            </>
+          )}
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={!!busy || !date} className="btn-primary btn-sm min-h-10" onClick={() => run("accept", { action: "accept-dadakan", scheduledDate: date }, `${order.id} diterima`)}>
+            <button type="button" disabled={!!busy || (type === "dadakan" && !date) || !!soonError} className="btn-primary btn-sm min-h-11" onClick={accept}>
               {busy === "accept" ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Terima
             </button>
             <button type="button" disabled={!!busy} className="btn-ghost btn-sm min-h-10" onClick={() => setRejecting((v) => !v)}>

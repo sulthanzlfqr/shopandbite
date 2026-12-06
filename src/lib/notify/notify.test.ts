@@ -243,8 +243,8 @@ describe("event toggles", () => {
   });
 
   it("defaults every event to on and respects explicit false", () => {
-    assert.deepEqual(parseNotifySettings(undefined).events, { order: true, dadakan: true, proof: true, cancel: true, review: true, request: true });
-    assert.deepEqual(parseNotifySettings({ events: { proof: false, review: "no", order: true } }).events, { order: true, dadakan: true, proof: false, cancel: true, review: true, request: true });
+    assert.deepEqual(parseNotifySettings(undefined).events, { order: true, dadakan: true, prioritas: true, antri: true, proof: true, cancel: true, review: true, request: true });
+    assert.deepEqual(parseNotifySettings({ events: { proof: false, review: "no", order: true } }).events, { order: true, dadakan: true, prioritas: true, antri: true, proof: false, cancel: true, review: true, request: true });
   });
 });
 
@@ -301,5 +301,41 @@ describe("config and test message", () => {
     const missing = setup({ env: {} });
     const res = await missing.notifier.sendTest();
     assert.equal(res.ok, false);
+  });
+});
+
+describe("pesan order prioritas, jasa antri, dan kekurangan bayar", () => {
+  it("prioritas nampilin jam antar, total, item per resto, peringatan jam buka, link, dan batas konfirmasi", () => {
+    const text = formatNotifyMessage(
+      { type: "prioritas", orderId: "SNB-11207-ABCD", customerName: "Nadia", total: 75000, deliverBy: "2026-12-07T15:00", confirmBy: "2026-12-07T11:00", priorityFee: 15000, hoursUnknown: ["Bolu Bakar"], restaurants: [{ name: "Bolu Bakar", items: [{ name: "Keju", qty: 2 }] }], delivery: "courier" },
+      "https://shopandbite.test",
+    );
+    assert.match(text, /🚀 <b>Order prioritas #SNB-11207-ABCD<\/b>/);
+    assert.match(text, /15:00/);
+    assert.match(text, /Rp75\.000/);
+    assert.match(text, /2× Keju/);
+    assert.match(text, /Jam buka belum diisi: Bolu Bakar/);
+    assert.match(text, /Konfirmasi sebelum/);
+    assert.match(text, /admin\/orders\?open=SNB-11207-ABCD/);
+    assert.equal(notifyTarget({ type: "prioritas", orderId: "X" } as NotifyEvent).key, "prioritas");
+  });
+
+  it("jasa antri nampilin tempat, tanggal, jam datang, jumlah orang, pre-order, total", () => {
+    const text = formatNotifyMessage(
+      { type: "antri", orderId: "SNB-21207-ABCD", customerName: "Nadia", placeName: "Tji Laki 9", date: "2026-12-12", arrivalTime: "10:30", people: 4, total: 90000, confirmBy: "2026-12-07T13:00", preOrder: [{ name: "Bolu Potong", qty: 1, modifiers: "Cinnamon" }] },
+      "https://shopandbite.test",
+    );
+    assert.match(text, /🧍 <b>Jasa antri baru #SNB-21207-ABCD<\/b>/);
+    assert.match(text, /Tji Laki 9/);
+    assert.match(text, /10:30/);
+    assert.match(text, /Jumlah orang: 4/);
+    assert.match(text, /1× Bolu Potong \(Cinnamon\)/);
+    assert.match(text, /Rp90\.000/);
+  });
+
+  it("bukti kekurangan bayar diberi label", () => {
+    const text = formatNotifyMessage({ type: "proof", orderId: "SNB-1-ABCD", proofKey: "k", total: 8000, paymentMethod: "BCA", check: null, label: "Kekurangan bayar" });
+    assert.match(text, /Jenis: <b>Kekurangan bayar<\/b>/);
+    assert.match(text, /Nominal: <b>Rp8\.000<\/b>/);
   });
 });

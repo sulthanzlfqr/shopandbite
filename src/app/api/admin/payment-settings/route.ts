@@ -2,6 +2,8 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { validateBankAccounts } from "@/lib/payment-settings";
 import { validateDadakanSettings } from "@/lib/dadakan";
+import { validatePrioritasSettings } from "@/lib/prioritas";
+import { validateAntriSettings } from "@/lib/antri";
 import { deleteObject, IMAGE_TYPES, presignPut, publicBucket, publicUrlFor } from "@/lib/r2";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { expireTags } from "@/lib/server/revalidate";
@@ -39,7 +41,7 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const denied = await authorize(request);
   if (denied) return denied;
-  const body = (await readJson<{ bankAccounts?: unknown; qrisImageUrl?: unknown; dadakan?: unknown }>(request)) ?? {};
+  const body = (await readJson<{ bankAccounts?: unknown; qrisImageUrl?: unknown; dadakan?: unknown; prioritas?: unknown; antri?: unknown }>(request)) ?? {};
   const patch: Record<string, unknown> = {};
 
   if (body.bankAccounts !== undefined) {
@@ -56,6 +58,16 @@ export async function PATCH(request: Request) {
     const dadakan = validateDadakanSettings(body.dadakan);
     if ("error" in dadakan) return jsonError(400, dadakan.error as string);
     Object.assign(patch, dadakan);
+  }
+  if (body.prioritas !== undefined) {
+    const prioritas = validatePrioritasSettings(body.prioritas);
+    if ("error" in prioritas) return jsonError(400, prioritas.error as string);
+    Object.assign(patch, prioritas);
+  }
+  if (body.antri !== undefined) {
+    const antri = validateAntriSettings(body.antri);
+    if ("error" in antri) return jsonError(400, antri.error as string);
+    Object.assign(patch, antri);
   }
   if (!Object.keys(patch).length) return jsonError(400, "Gak ada perubahan yang dikirim.");
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { flexibleOrdering } from "@/lib/payment-settings";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -41,7 +42,7 @@ const steps = [
 export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewStats: ReviewStats }) {
   const router = useRouter();
   const { restaurants, products, batches, paymentSettings } = useStore();
-  const acceptDadakan = paymentSettings.dadakan.acceptDadakan;
+  const acceptDadakan = flexibleOrdering(paymentSettings);
   const [q, setQ] = useState("");
   const active = openBatches(batches)[0];
   const upcoming = batches.filter((b) => b.status === "closed").sort((a, b) => a.shoppingDate.localeCompare(b.shoppingDate))[0];
@@ -316,10 +317,10 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
                 </div>
               ) : (
                 <div className="rounded-xl border-2 border-dashed border-ink/50 p-7 text-ink/80">
-                  Belum ada batch yang buka. {acceptDadakan ? "Kamu tetap bisa pesan lewat order dadakan di checkout." : `Follow @${CONTACT.instagram} biar gak ketinggalan info batch berikutnya.`}
+                  Belum ada batch yang buka. {acceptDadakan ? "Kamu tetap bisa pesan lewat order dadakan atau prioritas di checkout." : `Follow @${CONTACT.instagram} biar gak ketinggalan info batch berikutnya.`}
                 </div>
               )}
-              <UrgentOrderNote enabled={acceptDadakan} />
+              <UrgentOrderNote enabled={paymentSettings.dadakan.acceptDadakan} />
               {upcoming && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-dashed border-ink/40 p-5">
                   <div>

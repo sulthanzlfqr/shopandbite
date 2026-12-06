@@ -19,8 +19,8 @@ import { EmptyState, OrderStatusBadge, PaymentMethodBadge, PaymentStatusBadge, S
 import { batchLabel } from "@/lib/availability";
 import { errorMessage } from "@/lib/api";
 import { SHIPPING_NOTE } from "@/lib/config";
-import { adminChatMessage, cancelChatMessage, cn, dadakanChatMessage, formatDate, formatDateTime, formatDay, normalizePhone, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
-import { dadakanPaymentOpen, dadakanStage, isDadakan, scheduledDateOf } from "@/lib/dadakan";
+import { adminChatMessage, cancelChatMessage, cn, dadakanChatMessage, formatDate, formatDateTime, normalizePhone, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
+import { confirmCopy, dadakanPaymentOpen, dadakanStage, scheduleText } from "@/lib/dadakan";
 import { useNowIso } from "@/lib/use-mounted";
 import { canEditOrder, canRequestCancel, LOCKED_MESSAGE, orderLocked } from "@/lib/order-rules";
 import { useStore } from "@/lib/store";
@@ -445,6 +445,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
   const batch = batches.find((b) => b.id === order.batchId);
   const groups = Array.from(order.items.reduce((m, i) => m.set(i.restaurantName, [...(m.get(i.restaurantName) ?? []), i]), new Map<string, Order["items"]>()));
   const stage = dadakanStage(order, nowIso);
+  const copy = confirmCopy(order);
   const payable = dadakanPaymentOpen(order);
   const unpaid = payable && (order.paymentStatus === "unpaid" || order.paymentStatus === "rejected");
   const editable = canEditOrder(order);
@@ -458,7 +459,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
       <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="display text-4xl sm:text-5xl">{order.id}</h1>
-          <p className="mt-1 text-sm text-ink/60">Dibuat {formatDateTime(order.createdAt)} · {isDadakan(order) ? `Order dadakan · belanja ${formatDay(scheduledDateOf(order))}` : batch ? batchLabel(batch) : ""}</p>
+          <p className="mt-1 text-sm text-ink/60">Dibuat {formatDateTime(order.createdAt)} · {scheduleText(order) || (batch ? batchLabel(batch) : "")}</p>
         </div>
         <div className="flex flex-wrap gap-1.5">
           <OrderStatusBadge value={order.status} id />
@@ -477,7 +478,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
         <div className="mt-6 rounded-xl border-2 border-ink bg-yellow p-4">
           <p className="font-display text-lg font-bold">Nunggu konfirmasi admin</p>
           <p className="mt-1 text-sm">
-            Admin bakal cek dulu bisa atau gaknya belanja tanggal {formatDay(scheduledDateOf(order))}. Kamu baru bayar setelah dikonfirmasi ya.
+            {copy.pending}
             {order.confirmation?.expiresAt ? ` Batas konfirmasi ${formatDateTime(order.confirmation.expiresAt)}.` : ""}
           </p>
           <a href={waLink(dadakanChatMessage(order.id))} target="_blank" rel="noreferrer" className="btn-primary btn-sm mt-3 min-h-11 !bg-green">
@@ -487,13 +488,13 @@ export function AccountOrderDetail({ id }: { id: string }) {
       )}
       {stage === "accepted" && order.status !== "cancelled" && (
         <div className="mt-6 rounded-xl border-2 border-ink bg-green/30 p-4 text-sm">
-          <p className="font-display text-lg font-bold">Order dadakan diterima</p>
-          <p className="mt-1">Dijadwalkan belanja {formatDay(scheduledDateOf(order))}. Sekarang kamu udah bisa bayar.</p>
+          <p className="font-display text-lg font-bold">{copy.acceptedTitle}</p>
+          <p className="mt-1">{copy.accepted}</p>
         </div>
       )}
       {(stage === "rejected" || stage === "expired") && (
         <div className="mt-6 rounded-xl border-2 border-ink bg-pink-soft p-4 text-sm">
-          <p className="font-display text-lg font-bold">{stage === "expired" ? "Order dadakan kedaluwarsa" : "Order dadakan ditolak"}</p>
+          <p className="font-display text-lg font-bold">{stage === "expired" ? copy.expiredTitle : copy.rejectedTitle}</p>
           <p className="mt-1">{stage === "expired" ? "Admin belum sempat konfirmasi sampai batas waktunya, jadi order ini dibatalkan." : `Alasan: ${order.confirmation?.note ?? "-"}`}</p>
           <button type="button" onClick={() => setReorderOpen(true)} className="btn-primary btn-sm mt-3 min-h-11">
             <RotateCcw className="size-4" /> Pesan lagi
@@ -534,8 +535,11 @@ export function AccountOrderDetail({ id }: { id: string }) {
             </div>
             <div className="my-4 border-t-2 border-dashed border-ink" />
             <div className="space-y-2">
-              <SummaryRow label="Subtotal produk" value={rupiah(order.subtotal)} />
-              <SummaryRow label="Fee jastip" value={rupiah(order.jastipTotal)} />
+              {!order.queue && <SummaryRow label="Subtotal produk" value={rupiah(order.subtotal)} />}
+              {!order.queue && <SummaryRow label="Fee jastip" value={rupiah(order.jastipTotal)} />}
+              {!!order.priorityFee && <SummaryRow label="Biaya prioritas" value={rupiah(order.priorityFee)} />}
+              {order.queue && <SummaryRow label={`Jasa antri (${order.queue.people} orang, ${order.queue.weekend ? "weekend/tanggal merah" : "weekday"})`} value={rupiah(order.queueFee ?? 0)} />}
+              {order.queue && order.queue.preOrderTotal > 0 && <SummaryRow label="Pre-order makanan" value={rupiah(order.queue.preOrderTotal)} />}
               {order.voucher && <SummaryRow label={`Voucher ${order.voucher.code}`} value={`−${rupiah(order.voucher.discount)}`} />}
               {order.deliveryFee > 0 && <SummaryRow label="Ongkir (pesanan lama)" value={rupiah(order.deliveryFee)} />}
               <SummaryRow label="Total bayar" value={rupiah(order.total)} strong />

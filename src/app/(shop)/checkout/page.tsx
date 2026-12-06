@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AlertCircle, ArrowLeft, CalendarDays, Lock, MapPin, Plus, Store, Trash2, Truck, Zap } from "lucide-react";
+import { AlertCircle, ArrowLeft, CalendarDays, Lock, MapPin, Plus, Rocket, Store, Trash2, Truck, Zap } from "lucide-react";
 import { AddressCard, AddressForm, blankAddress } from "@/components/account/address-form";
 import { PaymentPicker } from "@/components/payment-picker";
 import { VoucherBox, voucherKey, type AppliedVoucher } from "@/components/shop/voucher-box";
@@ -13,7 +13,8 @@ import { cartIssues } from "@/lib/cart-check";
 import { formatFee } from "@/lib/fees";
 import { SHIPPING_NOTE } from "@/lib/config";
 import { cn, formatDateTime, formatDay, normalizePhone, rupiah } from "@/lib/format";
-import { defaultPaymentMethod, paymentMethodAllowed } from "@/lib/payment-settings";
+import { defaultPaymentMethod, flexibleOrdering, paymentMethodAllowed } from "@/lib/payment-settings";
+import { closedMessage, deliverByError, deliverByRange, isLocalDateTime, prioritasInfo, restaurantWindowCheck } from "@/lib/prioritas";
 import { errorMessage } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { batchOrderBlock } from "@/lib/catalog-data";
@@ -36,6 +37,7 @@ export default function CheckoutPage() {
   const [batchChoice, setBatchChoice] = useState<string | null>(null);
   const [typeChoice, setTypeChoice] = useState<OrderType | null>(null);
   const [dateChoice, setDateChoice] = useState("");
+  const [deliverChoice, setDeliverChoice] = useState("");
   const [paymentChoice, setPayment] = useState<PaymentMethod | null>(null);
   const [termsOpen, setTermsOpen] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
@@ -79,9 +81,15 @@ export default function CheckoutPage() {
   const waValue = whatsapp ?? (customer.phone ? `0${customer.phone.slice(2)}` : selectedAddress ? `0${selectedAddress.phone.slice(2)}` : "");
 
   const dadakanSettings = paymentSettings.dadakan;
-  const plan = checkoutPlan(cartLines, batches, dadakanSettings.acceptDadakan, nowIso);
-  const { unavailable, rules } = cartIssues(cartLines, batches, boxRestaurantIds, dadakanSettings.acceptDadakan, nowIso);
-  const orderType: OrderType | null = typeChoice === "dadakan" && !plan.dadakan ? plan.defaultType : (typeChoice ?? plan.defaultType);
+  const prioritasSettings = paymentSettings.prioritas;
+  const flexible = flexibleOrdering(paymentSettings);
+  const plan = checkoutPlan(cartLines, batches, flexible, nowIso);
+  const { unavailable, rules } = cartIssues(cartLines, batches, boxRestaurantIds, flexible, nowIso);
+  const dadakanOn = plan.dadakan && dadakanSettings.acceptDadakan;
+  const prioritasOn = plan.dadakan && prioritasSettings.acceptPrioritas;
+  const fallbackType: OrderType | null = plan.defaultType === "batch" ? "batch" : dadakanOn ? "dadakan" : prioritasOn ? "prioritas" : null;
+  const choiceOk = typeChoice === "batch" ? plan.batchOptions.length > 0 : typeChoice === "dadakan" ? dadakanOn : typeChoice === "prioritas" ? prioritasOn : false;
+  const orderType: OrderType | null = choiceOk ? typeChoice : fallbackType;
   const batchOption = plan.batchOptions.find((o) => o.batch.id === batchChoice) ?? plan.batchOptions.find((o) => o.blocked.length === 0) ?? plan.batchOptions[0];
   const batch = orderType === "batch" ? batchOption?.batch : undefined;
   const batchId = batch?.id ?? "";
@@ -89,9 +97,14 @@ export default function CheckoutPage() {
   const now = nowIso ? new Date(`${nowIso}:00+07:00`) : null;
   const range = now ? dadakanDateRange(dadakanSettings, now) : null;
   const requestedDate = range && dateChoice >= range.min && dateChoice <= range.max ? dateChoice : (range?.min ?? "");
+  const deliverRange = now ? deliverByRange(prioritasSettings, now) : null;
+  const deliverBy = deliverChoice || "";
+  const cartRestaurants = Array.from(new Map(cartLines.filter((l) => l.restaurant).map((l) => [l.restaurant!.id, l.restaurant!])).values());
+  const hoursCheck = orderType === "prioritas" && nowIso && isLocalDateTime(deliverBy) ? restaurantWindowCheck(cartRestaurants, nowIso, deliverBy) : null;
+  const priorityFee = orderType === "prioritas" ? prioritasSettings.fee : 0;
   const voucherItems = cartLines.map((l) => ({ productId: l.productId, qty: l.qty }));
   const activeVoucher = voucher && voucher.key === voucherKey(batchId, voucherItems) ? voucher : null;
-  const total = cartTotals.total - (activeVoucher?.discount ?? 0);
+  const total = cartTotals.total - (activeVoucher?.discount ?? 0) + priorityFee;
   const payment = paymentChoice && paymentMethodAllowed(paymentChoice, paymentSettings) ? paymentChoice : defaultPaymentMethod(paymentSettings);
 
   const groups = Array.from(
@@ -103,7 +116,12 @@ export default function CheckoutPage() {
     if (nameValue.trim().length < 2) e.name = "Nama minimal 2 karakter.";
     if (!/^628\d{8,12}$/.test(normalizePhone(waValue))) e.whatsapp = "Masukin nomor WhatsApp aktif, contoh 0812xxxxxxx.";
     if (delivery === "courier" && !selectedAddress) e.address = "Pilih atau tambahin alamat pengiriman dulu ya.";
-    if (orderType === null) e.batch = "Belum ada batch yang buka buat semua menu ini, dan order dadakan lagi ditutup.";
+    if (orderType === null) e.batch = "Belum ada batch yang buka buat semua menu ini, dan order dadakan/prioritas lagi ditutup.";
+    else if (orderType === "prioritas") {
+      const deliverError = now ? deliverByError(deliverBy, prioritasSettings, now) : null;
+      if (deliverError) e.batch = deliverError;
+      else if (hoursCheck?.closed.length) e.batch = closedMessage(hoursCheck.closed);
+    }
     else if (orderType === "batch") {
       if (!batch || batch.status !== "open") e.batch = "Pilih batch yang lagi buka.";
       else if (batchBlock) e.batch = batchBlock;
@@ -143,12 +161,13 @@ export default function CheckoutPage() {
         orderType,
         batchId,
         requestedDate: orderType === "dadakan" ? requestedDate : undefined,
+        deliverBy: orderType === "prioritas" ? deliverBy : undefined,
         notes: notes.trim() || undefined,
         paymentMethod: payment,
         termsAccepted: true,
         voucherCode: activeVoucher?.code,
       });
-      router.push(orderType === "dadakan" ? `/account/orders/${id}?new=1` : `/payment?order=${id}&new=1`);
+      router.push(orderType !== "batch" ? `/account/orders/${id}?new=1` : `/payment?order=${id}&new=1`);
     } catch (err) {
       setSubmitting(false);
       if (activeVoucher && /voucher/i.test(errorMessage(err, ""))) setVoucher(null);
@@ -283,13 +302,13 @@ export default function CheckoutPage() {
                             </li>
                           ))}
                         </ul>
-                        {plan.dadakan && <p className="mt-2 text-xs text-ink/65">Atau pilih order dadakan biar semua menu tetap bisa dipesan.</p>}
+                        {plan.dadakan && <p className="mt-2 text-xs text-ink/65">Atau pilih order {dadakanOn ? "dadakan" : "prioritas"} biar semua menu tetap bisa dipesan.</p>}
                       </div>
                     )}
                   </div>
                 );
               })}
-              {plan.dadakan ? (
+              {dadakanOn ? (
                 <div className={cn("rounded-lg border-2 border-ink p-4", orderType === "dadakan" ? "bg-pink shadow-hard-pink" : "bg-cream")}>
                   <button type="button" role="radio" aria-checked={orderType === "dadakan"} onClick={() => setTypeChoice("dadakan")} className="flex w-full items-start gap-3 text-left">
                     <Zap className="mt-0.5 size-5 shrink-0 text-pink-deep" />
@@ -307,7 +326,27 @@ export default function CheckoutPage() {
                   )}
                 </div>
               ) : (
-                plan.batchOptions.length === 0 && <p className="rounded-lg border-2 border-dashed border-ink/50 p-4 text-sm">Belum ada batch yang buka dan order dadakan lagi ditutup. Cek lagi nanti ya.</p>
+                plan.batchOptions.length === 0 && !prioritasOn && <p className="rounded-lg border-2 border-dashed border-ink/50 p-4 text-sm">Belum ada batch yang buka dan order dadakan lagi ditutup. Cek lagi nanti ya.</p>
+              )}
+              {prioritasOn && (
+                <div className={cn("rounded-lg border-2 border-ink p-4", orderType === "prioritas" ? "bg-pink shadow-hard-pink" : "bg-cream")}>
+                  <button type="button" role="radio" aria-checked={orderType === "prioritas"} onClick={() => setTypeChoice("prioritas")} className="flex min-h-11 w-full items-start gap-3 text-left">
+                    <Rocket className="mt-0.5 size-5 shrink-0 text-pink-deep" />
+                    <span className="min-w-0">
+                      <span className="block font-display font-bold">Order prioritas · +{rupiah(prioritasSettings.fee)}</span>
+                      <span className="block text-xs text-ink/65">{prioritasInfo(prioritasSettings.fee)}</span>
+                    </span>
+                  </button>
+                  {orderType === "prioritas" && deliverRange && (
+                    <div className="mt-3">
+                      <label htmlFor="deliver-by" className="label">Sampai paling lambat</label>
+                      <input id="deliver-by" type="datetime-local" className="input" min={deliverRange.min} max={deliverRange.max} step={900} value={deliverBy} onChange={(e) => setDeliverChoice(e.target.value)} aria-invalid={!!errors.batch} />
+                      <p className="mt-1.5 text-xs text-ink/60">Paling cepat {formatDateTime(deliverRange.min)}, paling lambat {formatDateTime(deliverRange.max)}.</p>
+                      {hoursCheck?.closed.length ? <p className="mt-2 rounded-md border-2 border-ink bg-red-100 px-3 py-2 text-xs font-semibold">{closedMessage(hoursCheck.closed)}</p> : null}
+                      {hoursCheck?.unknown.length ? <p className="mt-2 rounded-md border-2 border-dashed border-ink px-3 py-2 text-xs">Jam buka {hoursCheck.unknown.join(", ")} belum tercatat, nanti admin cek dulu.</p> : null}
+                    </div>
+                  )}
+                </div>
               )}
             </div>
             {fieldError("batch")}
@@ -352,6 +391,7 @@ export default function CheckoutPage() {
               <SummaryRow label="Subtotal produk" value={rupiah(cartTotals.subtotal)} />
               <SummaryRow label="Total fee jastip" value={rupiah(cartTotals.jastip)} />
               {activeVoucher && <SummaryRow label={`Voucher ${activeVoucher.code}`} value={`−${rupiah(activeVoucher.discount)}`} />}
+              {priorityFee > 0 && <SummaryRow label="Biaya prioritas (gak kena voucher)" value={rupiah(priorityFee)} />}
             </div>
             <div className="mt-4">
               <VoucherBox batchId={batchId} items={voucherItems} applied={voucher} onApply={setVoucher} />
@@ -362,8 +402,9 @@ export default function CheckoutPage() {
             {fieldError("cart")}
             {batchBlock && <p className="mt-4 rounded-md border-2 border-ink bg-yellow px-3 py-2 text-sm font-semibold">{batchBlock}</p>}
             {orderType === "dadakan" && <p className="mt-4 rounded-md border-2 border-ink bg-yellow px-3 py-2 text-sm font-semibold">{DADAKAN_INFO}</p>}
+            {orderType === "prioritas" && <p className="mt-4 rounded-md border-2 border-ink bg-yellow px-3 py-2 text-sm font-semibold">{prioritasInfo(prioritasSettings.fee)}</p>}
             <button type="submit" disabled={!!batchBlock || !orderType || submitting} className="btn-primary mt-5 min-h-14 w-full text-base disabled:cursor-not-allowed disabled:opacity-60">
-              <Lock className="size-4" /> {orderType === "dadakan" ? "Kirim order dadakan" : "Buat pesanan"}
+              <Lock className="size-4" /> {orderType === "dadakan" ? "Kirim order dadakan" : orderType === "prioritas" ? "Kirim order prioritas" : "Buat pesanan"}
             </button>
             <p className="mt-3 text-center text-xs text-ink/60">Sebelum pesanan dibuat, kamu perlu baca dan setuju <Link href="/ketentuan" target="_blank" className="underline underline-offset-4">ketentuan jastip</Link>.</p>
           </div>

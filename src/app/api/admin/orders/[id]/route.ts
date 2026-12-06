@@ -23,6 +23,7 @@ type Action = (typeof ACTIONS)[number];
 type Body = {
   action?: unknown;
   note?: unknown;
+  deliverBy?: unknown;
   refundedAt?: unknown;
   productId?: unknown;
   replacementId?: unknown;
@@ -98,7 +99,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
           tx.set(confirmationRef(db, id), { ...expired.internal, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
           return "expired";
         }
-        const decided = decideDadakanUpdate(order, id, { accept: action === "accept-dadakan", scheduledDate: body.scheduledDate, note: body.note, by, nowIso: now }, writes);
+        const decided = decideDadakanUpdate(order, id, { accept: action === "accept-dadakan", scheduledDate: body.scheduledDate, deliverBy: body.deliverBy, note: body.note, by, nowIso: now }, writes);
         if ("error" in decided) throw new HttpError(decided.status, decided.error);
         tx.update(ref, { ...decided.patch, updatedAt: FieldValue.serverTimestamp() });
         tx.set(confirmationRef(db, id), { ...decided.internal, updatedAt: FieldValue.serverTimestamp() }, { merge: true });

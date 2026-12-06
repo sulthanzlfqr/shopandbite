@@ -8,9 +8,9 @@ import { OrderTimeline } from "@/components/account/order-timeline";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/ui";
 import { apiFetch, errorMessage } from "@/lib/api";
 import { batchLabel } from "@/lib/availability";
-import { isDadakan, scheduledDateOf } from "@/lib/dadakan";
+import { scheduleText } from "@/lib/dadakan";
 import { useNowIso } from "@/lib/use-mounted";
-import { formatDateTime, formatDay, paymentMethodLabel, rupiah } from "@/lib/format";
+import { formatDateTime, paymentMethodLabel, rupiah } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import type { Order } from "@/lib/types";
 
@@ -114,7 +114,7 @@ export function TrackPage() {
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="font-display text-2xl font-bold">{live.id}</p>
-                <p className="text-sm text-ink/60">{formatDateTime(live.createdAt)} · {isDadakan(live) ? `Order dadakan · belanja ${formatDay(scheduledDateOf(live))}` : batch ? batchLabel(batch) : ""}</p>
+                <p className="text-sm text-ink/60">{formatDateTime(live.createdAt)} · {scheduleText(live) || (batch ? batchLabel(batch) : "")}</p>
               </div>
               <OrderStatusBadge value={live.status} id />
             </div>

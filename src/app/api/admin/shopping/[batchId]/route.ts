@@ -6,7 +6,7 @@ import { deleteObject, headObject, IMAGE_TYPES, presignGet, presignPut, privateB
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { HttpError, normalizeOrderId } from "@/lib/server/orders";
 import { PACKING_STATUS, parseActualTotal, planFinish, planStart, planStockOut, shoppingExpense } from "@/lib/shopping";
-import { dadakanDateFromKey, DADAKAN_KEY_PREFIX, shoppingKeyOf } from "@/lib/dadakan";
+import { flexKeyInfo, isFlexKey, shoppingKeyOf } from "@/lib/dadakan";
 import { newChargeId } from "@/lib/extra-charges";
 import type { Order, Product } from "@/lib/types";
 
@@ -67,8 +67,9 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/shopp
   if (!action) return jsonError(400, "Aksi gak valid.");
 
   const db = adminDb();
-  const dadakanDate = dadakanDateFromKey(batchId);
-  if (batchId.startsWith(DADAKAN_KEY_PREFIX) && !dadakanDate) return jsonError(404, "Tanggal dadakan gak valid.");
+  const flex = flexKeyInfo(batchId);
+  const dadakanDate = flex?.date ?? null;
+  if (isFlexKey(batchId) && !flex) return jsonError(404, "Tanggal gak valid.");
   let batch: { id: string; number?: number } = { id: batchId };
   if (!dadakanDate) {
     const batchSnap = await db.collection("batches").doc(batchId).get();
@@ -77,7 +78,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/shopp
   }
   const shoppingRef = db.collection("shopping").doc(batchId);
   const ordersQuery = dadakanDate
-    ? db.collection("orders").where("orderType", "==", "dadakan").where("confirmation.scheduledDate", "==", dadakanDate)
+    ? db.collection("orders").where("orderType", "==", flex!.type).where("confirmation.scheduledDate", "==", dadakanDate)
     : db.collection("orders").where("batchId", "==", batchId);
   const now = toLocalIso(new Date());
 

@@ -13,6 +13,7 @@ import { BATCH_CLOSED_MESSAGE, batchOrderBlock, plainDoc } from "@/lib/catalog-d
 import { orderBatchError, orderDadakanError } from "@/lib/batch-availability";
 import { confirmationExpiresAt, dadakanOrderId, pendingConfirmation, requestedDateError } from "@/lib/dadakan";
 import { finalizeExpiredAmong } from "@/lib/server/dadakan";
+import { closedMessage, deliverByError, prioritasConfirmExpiresAt, prioritasOrderId, restaurantWindowCheck } from "@/lib/prioritas";
 import { notifyAdmin } from "@/lib/server/notify";
 import { takeRateSlot } from "@/lib/rate/slot";
 import { ACTIVE_ORDER_SCAN, ACTIVE_UNPAID_MESSAGE, activeUnpaidCount, MAX_ACTIVE_UNPAID, ORDER_RATE, ORDER_RATE_MESSAGE, retryAfterSeconds } from "@/lib/rate/rules";
@@ -49,14 +50,18 @@ export async function POST(request: Request) {
   if (!paymentMethodAllowed(input.paymentMethod, settings)) return jsonError(400, "Metode pembayaran ini lagi gak tersedia. Pilih transfer bank atau QRIS yang ada ya.");
   const now = new Date();
   const dadakan = input.orderType === "dadakan";
+  const prioritas = input.orderType === "prioritas";
   let batch: Batch | null = null;
-  const batchRef = dadakan ? null : db.collection("batches").doc(input.batchId);
+  const batchRef = dadakan || prioritas ? null : db.collection("batches").doc(input.batchId);
   if (batchRef) {
     const batchSnap = await batchRef.get();
     if (!batchSnap.exists) return jsonError(409, "Batch ini gak ditemukan. Pilih batch lain ya.");
     batch = plainDoc<Batch>(batchSnap.id, batchSnap.data() ?? {});
     const early = batchOrderBlock(batch, now);
     if (early) return jsonError(409, early);
+  } else if (prioritas) {
+    const deliverError = deliverByError(input.deliverBy, settings.prioritas, now);
+    if (deliverError) return jsonError(settings.prioritas.acceptPrioritas ? 400 : 409, deliverError);
   } else {
     const dateError = requestedDateError(input.requestedDate, settings.dadakan, now);
     if (dateError) return jsonError(settings.dadakan.acceptDadakan ? 400 : 409, dateError);
@@ -77,6 +82,8 @@ export async function POST(request: Request) {
   }
   const availabilityError = batch ? orderBatchError(products, restaurants, batch, toLocalIso(now), BATCH_CLOSED_MESSAGE) : orderDadakanError(products, restaurants);
   if (availabilityError) return jsonError(409, availabilityError);
+  const hours = prioritas && input.deliverBy ? restaurantWindowCheck(Array.from(restaurants.values()), toLocalIso(now), input.deliverBy) : null;
+  if (hours?.closed.length) return jsonError(409, closedMessage(hours.closed));
 
   let address: OrderAddressSnapshot | null = null;
   if (input.delivery === "courier" && input.addressId) {
@@ -99,8 +106,10 @@ export async function POST(request: Request) {
 
   const priced = priceOrder(input.items, new Map(products.map((p) => [p.id, p])), restaurants, input.boxRestaurantIds);
   if ("error" in priced) return jsonError(400, priced.error);
-  const { items, subtotal, jastipTotal, boxRestaurantIds, deliveryFee, total } = priced;
-  const confirmBy = dadakan ? confirmationExpiresAt(settings.dadakan, now) : null;
+  const { items, subtotal, jastipTotal, boxRestaurantIds, deliveryFee } = priced;
+  const priorityFee = prioritas ? settings.prioritas.fee : 0;
+  const total = priced.total + priorityFee;
+  const confirmBy = dadakan ? confirmationExpiresAt(settings.dadakan, now) : prioritas ? prioritasConfirmExpiresAt(settings.prioritas, now, input.deliverBy) : null;
 
   const data = {
     customerId: token.uid,
@@ -114,6 +123,9 @@ export async function POST(request: Request) {
     orderType: input.orderType,
     batchId: input.batchId,
     ...(dadakan && confirmBy ? { requestedDate: input.requestedDate, confirmation: pendingConfirmation(confirmBy) } : {}),
+    ...(prioritas && confirmBy
+      ? { deliverBy: input.deliverBy, priorityFee, hoursUnknown: !!hours?.unknown.length, hoursUnknownRestaurants: hours?.unknown ?? [], confirmation: pendingConfirmation(confirmBy) }
+      : {}),
     notes: input.notes ?? null,
     paymentMethod: input.paymentMethod,
     status: "pending-confirmation",
@@ -139,7 +151,7 @@ export async function POST(request: Request) {
   await finalizeExpiredAmong(db, prior.docs.map((d) => ({ id: d.id, data: d.data() })));
 
   for (let attempt = 0; attempt < 8; attempt++) {
-    const id = batch ? `SNB-${batch.number}-${orderCode()}` : dadakanOrderId(input.requestedDate ?? "", orderCode());
+    const id = batch ? `SNB-${batch.number}-${orderCode()}` : prioritas ? prioritasOrderId(input.deliverBy ?? "", orderCode()) : dadakanOrderId(input.requestedDate ?? "", orderCode());
     const orderRef = db.collection("orders").doc(id);
     try {
       const finalTotal = await db.runTransaction(async (tx) => {
@@ -168,6 +180,19 @@ export async function POST(request: Request) {
         notifyAdmin(
           batch
             ? { type: "order", orderId: id, customerName: input.customerName, total: finalTotal, restaurants: restaurantQty(items), delivery: input.delivery, batch: batchLabel(batch) }
+            : prioritas
+            ? {
+                type: "prioritas",
+                orderId: id,
+                customerName: input.customerName,
+                total: finalTotal,
+                deliverBy: input.deliverBy ?? "",
+                confirmBy: confirmBy ?? "",
+                priorityFee,
+                hoursUnknown: hours?.unknown ?? [],
+                restaurants: restaurantItems(items),
+                delivery: input.delivery,
+              }
             : {
                 type: "dadakan",
                 orderId: id,

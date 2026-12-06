@@ -12,6 +12,7 @@ export type CreateOrderInput = {
   orderType: OrderType;
   batchId: string;
   requestedDate?: string;
+  deliverBy?: string;
   notes?: string;
   paymentMethod: PaymentMethod;
   items: { productId: string; qty: number }[];
@@ -40,10 +41,11 @@ export function parseCreateOrder(raw: unknown): CreateOrderInput | { error: stri
   if (!/^628\d{8,12}$/.test(whatsapp)) return { error: "Nomor WhatsApp belum valid." };
   if (b.delivery !== "courier" && b.delivery !== "pickup") return { error: "Metode pengiriman gak valid." };
   if (b.delivery === "courier" && !isId(b.addressId)) return { error: "Pilih atau tambahin alamat pengiriman dulu ya." };
-  const orderType: OrderType = b.orderType === "dadakan" ? "dadakan" : "batch";
-  if (b.orderType !== undefined && b.orderType !== "batch" && b.orderType !== "dadakan") return { error: "Tipe pesanan gak valid." };
+  if (b.orderType !== undefined && b.orderType !== "batch" && b.orderType !== "dadakan" && b.orderType !== "prioritas") return { error: "Tipe pesanan gak valid." };
+  const orderType: OrderType = b.orderType === "dadakan" || b.orderType === "prioritas" ? b.orderType : "batch";
   if (orderType === "batch" && !isId(b.batchId)) return { error: "Pilih batch yang lagi buka." };
   if (orderType === "dadakan" && (typeof b.requestedDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(b.requestedDate))) return { error: "Pilih tanggal belanja buat order dadakan." };
+  if (orderType === "prioritas" && (typeof b.deliverBy !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(b.deliverBy))) return { error: "Pilih tanggal dan jam paling lambat sampai." };
   const notes = parseNotes(b.notes);
   if (typeof notes !== "string") return notes;
   const paymentMethod = paymentMethodShape(b.paymentMethod);
@@ -73,6 +75,7 @@ export function parseCreateOrder(raw: unknown): CreateOrderInput | { error: stri
     orderType,
     batchId: orderType === "batch" ? (b.batchId as string) : "",
     requestedDate: orderType === "dadakan" ? (b.requestedDate as string) : undefined,
+    deliverBy: orderType === "prioritas" ? (b.deliverBy as string) : undefined,
     notes: notes || undefined,
     paymentMethod,
     items,

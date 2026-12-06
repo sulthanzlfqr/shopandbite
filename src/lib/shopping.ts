@@ -1,4 +1,4 @@
-import { dadakanDateFromKey, shoppingKeyOf } from "./dadakan";
+import { flexKeyInfo, shoppingKeyOf } from "./dadakan";
 import { formatDay, ORDER_FLOW } from "./format";
 import { activeItems, refundItem, replaceItem } from "./order-rules";
 import type { Order, OrderStatus, Product, Restaurant, ShoppingState } from "./types";
@@ -159,11 +159,11 @@ export function shoppingExpenseId(batchId: string, restaurantId: string) {
 export function shoppingExpense(batch: { id: string; number?: number }, restaurant: { id: string; name: string }, amount: number | null) {
   const id = shoppingExpenseId(batch.id, restaurant.id);
   if (!amount) return { id, data: null };
-  const dadakanDate = dadakanDateFromKey(batch.id);
+  const flex = flexKeyInfo(batch.id);
   return {
     id,
     data: {
-      label: `Belanja ${restaurant.name}${dadakanDate ? ` · Dadakan ${formatDay(dadakanDate)}` : batch.number ? ` · Batch #${batch.number}` : ""}`,
+      label: `Belanja ${restaurant.name}${flex ? ` · ${flex.type === "prioritas" ? "Prioritas" : "Dadakan"} ${formatDay(flex.date)}` : batch.number ? ` · Batch #${batch.number}` : ""}`,
       amount,
       batchId: batch.id,
       restaurantId: restaurant.id,

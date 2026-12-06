@@ -1,6 +1,6 @@
 import { Check, RotateCcw, X } from "lucide-react";
 import { cn, formatDate, formatDateTime, formatDay, rupiah } from "@/lib/format";
-import { dadakanStage, isDadakan, scheduledDateOf } from "@/lib/dadakan";
+import { confirmCopy, dadakanStage, isConfirmable, scheduledDateOf, scheduleText } from "@/lib/dadakan";
 import type { Batch, Order } from "@/lib/types";
 
 type StepState = "done" | "current" | "todo" | "error";
@@ -24,7 +24,8 @@ export function timelineSteps(order: Order, batch?: Batch, nowIso?: string | nul
   const pickup = order.delivery === "pickup";
   const stage = dadakanStage(order, nowIso);
   const waiting = stage === "pending" || stage === "expired";
-  const shoppingDate = isDadakan(order) ? scheduledDateOf(order) : batch?.shoppingDate;
+  const shoppingDate = isConfirmable(order) ? scheduledDateOf(order) : batch?.shoppingDate;
+  const copy = confirmCopy(order);
 
   const steps: { title: string; note?: string; state: StepState }[] = [
     { title: "Pesanan dibuat", state: "done" },
@@ -32,7 +33,7 @@ export function timelineSteps(order: Order, batch?: Batch, nowIso?: string | nul
       ? [
           {
             title: "Konfirmasi admin",
-            note: stage === "accepted" ? `Order dadakan diterima · belanja ${formatDay(scheduledDateOf(order))}` : stage === "expired" ? "Batas waktu konfirmasi udah lewat." : "Nunggu konfirmasi admin. Kamu baru bayar setelah dikonfirmasi.",
+            note: stage === "accepted" ? `${copy.acceptedTitle} · ${scheduleText(order)}` : stage === "expired" ? "Batas waktu konfirmasi udah lewat." : "Nunggu konfirmasi admin. Kamu baru bayar setelah dikonfirmasi.",
             state: (stage === "accepted" ? "done" : stage === "pending" ? "current" : stage === "cancelled" ? "todo" : "error") as StepState,
           },
         ]
@@ -44,7 +45,7 @@ export function timelineSteps(order: Order, batch?: Batch, nowIso?: string | nul
     },
     { title: "Pembayaran diverifikasi", state: paid ? "done" : proof ? "current" : "todo" },
     { title: "Pesanan diproses", state: paid && r >= 1 ? (r === 1 ? "current" : "done") : "todo" },
-    { title: "Sedang dibelanjakan", note: shoppingDate ? `Hari belanja ${formatDay(shoppingDate)}` : undefined, state: r >= 2 ? (r === 2 ? "current" : "done") : "todo" },
+    { title: "Sedang dibelanjakan", note: order.deliverBy ? `Sampai paling lambat ${formatDay(order.deliverBy.slice(0, 10))} ${order.deliverBy.slice(11, 16)}` : shoppingDate ? `Hari belanja ${formatDay(shoppingDate)}` : undefined, state: r >= 2 ? (r === 2 ? "current" : "done") : "todo" },
     {
       title: pickup ? "Siap diambil" : "Siap dikirim",
       note: !pickup && order.status === "shipping" ? `Lagi di jalan${order.courierTracking ? ` · resi ${order.courierTracking}` : ""}` : undefined,
@@ -93,7 +94,7 @@ export function OrderTimeline({ order, batch, nowIso }: { order: Order; batch?: 
           <X className="size-4" />
         </span>
         <div>
-          <p className="font-display font-bold">{stage === "expired" ? "Order dadakan kedaluwarsa" : "Order dadakan ditolak admin"}</p>
+          <p className="font-display font-bold">{stage === "expired" ? confirmCopy(order).expiredTitle : `${confirmCopy(order).rejectedTitle} admin`}</p>
           {order.confirmation?.note && <p className="mt-0.5 text-ink/70">{stage === "expired" ? order.confirmation.note : `Alasan: ${order.confirmation.note}`}</p>}
         </div>
       </div>

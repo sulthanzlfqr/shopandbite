@@ -1,5 +1,6 @@
 "use client";
 
+import { flexibleOrdering } from "@/lib/payment-settings";
 import Link from "next/link";
 import { ArrowUpRight, Clock, MapPin, Minus, Plus } from "lucide-react";
 import { InstagramIcon } from "@/components/brand";
@@ -57,7 +58,7 @@ export function RestaurantCover({ restaurant, className, priority, bare }: { res
 export function RestaurantCard({ restaurant, compact }: { restaurant: Restaurant; compact?: boolean }) {
   const { products, batches, paymentSettings } = useStore();
   const menu = products.filter((p) => p.restaurantId === restaurant.id);
-  const buyable = menu.filter((p) => isPurchasable(getAvailability(p, batches, undefined, restaurant, undefined, paymentSettings.dadakan.acceptDadakan))).length;
+  const buyable = menu.filter((p) => isPurchasable(getAvailability(p, batches, undefined, restaurant, undefined, flexibleOrdering(paymentSettings)))).length;
   const preview = (menu.filter((p) => p.popular).length ? menu.filter((p) => p.popular) : menu).slice(0, 2);
 
   return (
@@ -113,7 +114,7 @@ export function RestaurantCard({ restaurant, compact }: { restaurant: Restaurant
 
 export function MenuItemCard({ product, restaurant, layout = "row" }: { product: Product; restaurant?: Restaurant; layout?: "row" | "tile" }) {
   const { batches, addToCart, cart, setQty, removeFromCart, paymentSettings } = useStore();
-  const acceptDadakan = paymentSettings.dadakan.acceptDadakan;
+  const acceptDadakan = flexibleOrdering(paymentSettings);
   const availability = getAvailability(product, batches, undefined, restaurant, undefined, acceptDadakan);
   const option = productOrderOption(product, restaurant ?? { id: product.restaurantId, isAvailable: true }, batches, acceptDadakan);
   const canBuy = canAddToCart(option);

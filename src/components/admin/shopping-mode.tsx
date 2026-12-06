@@ -9,7 +9,7 @@ import { NumberInput } from "@/components/number-input";
 import { EMPTY_REPLACEMENT, ReplacementPicker, replacementDraftError, type ReplacementDraft } from "@/components/admin/replacement-picker";
 import { errorMessage } from "@/lib/api";
 import { batchLabel } from "@/lib/availability";
-import { dadakanDateFromKey, shoppingKeyLabel } from "@/lib/dadakan";
+import { dadakanDateFromKey, flexKeyInfo, shoppingKeyLabel, shoppingKeyOf } from "@/lib/dadakan";
 import { changeBought, finishShopping, receiptUrl, saveActualTotal, setItemDone, startShopping, stockOut, useOnline, useShoppingState, useWakeLock } from "@/lib/data/shopping";
 import { cn, formatDateTime, ORDER_STATUS_ID, rupiah } from "@/lib/format";
 import { aggregateShopping, groupProgress, itemProgress, mapsUrl, PACKING_STATUS, planStart, suggestShortage, unfinishedItems, type ShoppingGroup, type ShoppingItem } from "@/lib/shopping";
@@ -30,6 +30,10 @@ export function ShoppingMode({ batchId }: { batchId: string }) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
   const plan = useMemo(() => planStart(orders, batchId), [orders, batchId]);
+  const deliverList = useMemo(
+    () => (flexKeyInfo(batchId)?.type === "prioritas" ? orders.filter((o) => shoppingKeyOf(o) === batchId && o.status !== "cancelled" && o.deliverBy).sort((a, b) => (a.deliverBy ?? "").localeCompare(b.deliverBy ?? "")) : []),
+    [orders, batchId],
+  );
   const groups = useMemo(() => aggregateShopping(orders, batchId, { restaurants, products }), [orders, batchId, restaurants, products]);
   const state = shopping.state;
   const active = groups.length > 0;
@@ -94,6 +98,23 @@ export function ShoppingMode({ batchId }: { batchId: string }) {
       </div>
 
       {shopping.error && <p className="mt-3 text-sm font-medium text-red-700">{shopping.error}</p>}
+
+      {deliverList.length > 0 && (
+        <section className="mt-5 rounded-xl border-2 border-ink bg-paper p-4">
+          <p className="kicker text-[10px] text-pink-deep">Jadwal antar prioritas</p>
+          <ul className="mt-2 divide-y divide-ink/15">
+            {deliverList.map((o) => (
+              <li key={o.id} className="flex items-center justify-between gap-3 py-2">
+                <div className="min-w-0">
+                  <Link href={`/admin/orders?open=${encodeURIComponent(o.id)}`} className="font-semibold underline-offset-4 hover:underline">{o.id}</Link>
+                  <p className="truncate text-xs text-ink/60">{o.customerName} · {o.delivery === "courier" ? o.city ?? "Diantar" : "Ambil sendiri"}</p>
+                </div>
+                <p className="shrink-0 rounded-md border-2 border-ink bg-yellow px-2 py-1 font-display text-2xl leading-none font-black tabular-nums">≤ {o.deliverBy?.slice(11, 16)}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {finished !== null && (
         <section className="mt-5 rounded-xl border-2 border-ink bg-green/30 p-4">

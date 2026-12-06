@@ -11,7 +11,7 @@ export function adminProofBlock(order: GuardOrder | undefined | null): { status:
   if (!order) return { status: 404, error: "Pesanan gak ketemu." };
   if (order.status === "cancelled") return { status: 409, error: "Pesanan ini udah dibatalkan." };
   if (order.paymentStatus === "paid" || order.paymentStatus === "refunded") return { status: 409, error: "Pembayaran pesanan ini udah diproses." };
-  if (!dadakanPaymentOpen(order)) return { status: 409, error: "Order dadakan ini belum diterima. Terima dulu sebelum masukin bukti bayar." };
+  if (!dadakanPaymentOpen(order)) return { status: 409, error: "Pesanan ini belum diterima. Terima dulu sebelum masukin bukti bayar." };
   return null;
 }
 

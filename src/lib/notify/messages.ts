@@ -1,13 +1,15 @@
 import { formatDateTime, formatDay } from "../format";
 import type { DeliveryMethod, ProofCheckStatus } from "../types";
 
-export const NOTIFY_EVENT_TYPES = ["order", "dadakan", "proof", "cancel", "review", "request"] as const;
+export const NOTIFY_EVENT_TYPES = ["order", "dadakan", "prioritas", "antri", "proof", "cancel", "review", "request"] as const;
 
 export type NotifyEventType = (typeof NOTIFY_EVENT_TYPES)[number];
 
 export const NOTIFY_EVENT_LABEL: Record<NotifyEventType, string> = {
   order: "Order baru",
   dadakan: "Order dadakan",
+  prioritas: "Order prioritas",
+  antri: "Jasa antri",
   proof: "Bukti bayar diupload",
   cancel: "Pengajuan pembatalan",
   review: "Ulasan baru",
@@ -33,6 +35,32 @@ export type DadakanNotifyEvent = {
   confirmBy: string;
   restaurants: { name: string; items: { name: string; qty: number }[] }[];
   delivery: DeliveryMethod;
+};
+
+export type PrioritasNotifyEvent = {
+  type: "prioritas";
+  orderId: string;
+  customerName: string;
+  total: number;
+  deliverBy: string;
+  confirmBy: string;
+  priorityFee: number;
+  hoursUnknown: string[];
+  restaurants: { name: string; items: { name: string; qty: number }[] }[];
+  delivery: DeliveryMethod;
+};
+
+export type AntriNotifyEvent = {
+  type: "antri";
+  orderId: string;
+  customerName: string;
+  placeName: string;
+  date: string;
+  arrivalTime: string;
+  people: number;
+  total: number;
+  confirmBy: string;
+  preOrder: { name: string; qty: number; modifiers: string }[];
 };
 
 export type ProofNotifyEvent = {
@@ -67,7 +95,7 @@ export type RequestNotifyEvent = {
   instagram: string;
 };
 
-export type NotifyEvent = OrderNotifyEvent | DadakanNotifyEvent | ProofNotifyEvent | CancelNotifyEvent | ReviewNotifyEvent | RequestNotifyEvent;
+export type NotifyEvent = OrderNotifyEvent | DadakanNotifyEvent | PrioritasNotifyEvent | AntriNotifyEvent | ProofNotifyEvent | CancelNotifyEvent | ReviewNotifyEvent | RequestNotifyEvent;
 
 export type NotifySettings = { events: Record<NotifyEventType, boolean> };
 
@@ -85,6 +113,10 @@ export function notifyTarget(event: NotifyEvent): NotifyTarget {
       return { collection: "orders", id: event.orderId, key: "order", ref: event.orderId };
     case "dadakan":
       return { collection: "orders", id: event.orderId, key: "dadakan", ref: event.orderId };
+    case "prioritas":
+      return { collection: "orders", id: event.orderId, key: "prioritas", ref: event.orderId };
+    case "antri":
+      return { collection: "orders", id: event.orderId, key: "antri", ref: event.orderId };
     case "proof":
       return { collection: "orders", id: event.orderId, key: "proof", ref: event.proofKey };
     case "cancel":
@@ -179,6 +211,35 @@ export function formatNotifyMessage(event: NotifyEvent, baseUrl?: string) {
         `Total: <b>${rupiah(event.total)}</b>`,
         groups.length ? `Item:\n${groups.join("\n")}` : null,
         `Metode: ${event.delivery === "courier" ? "Diantar" : "Ambil sendiri"}`,
+        `Konfirmasi sebelum: <b>${e(formatDateTime(event.confirmBy))}</b>`,
+        link(baseUrl, orderPath(event.orderId)),
+      );
+    }
+    case "prioritas": {
+      const groups = event.restaurants.map((r) => `<b>${e(r.name)}</b>\n${r.items.map((i) => `• ${i.qty}× ${e(i.name)}`).join("\n")}`);
+      return lines(
+        `🚀 <b>Order prioritas #${e(event.orderId)}</b>`,
+        `Nama: ${e(event.customerName)}`,
+        `Sampai paling lambat: <b>${e(formatDateTime(event.deliverBy))}</b>`,
+        `Total: <b>${rupiah(event.total)}</b> (termasuk biaya prioritas ${rupiah(event.priorityFee)})`,
+        groups.length ? `Item:\n${groups.join("\n")}` : null,
+        event.hoursUnknown.length ? `⚠️ Jam buka belum diisi: ${e(event.hoursUnknown.join(", "))}. Cek dulu restonya buka.` : null,
+        `Metode: ${event.delivery === "courier" ? "Diantar" : "Ambil sendiri"}`,
+        `Konfirmasi sebelum: <b>${e(formatDateTime(event.confirmBy))}</b>`,
+        link(baseUrl, orderPath(event.orderId)),
+      );
+    }
+    case "antri": {
+      const pre = event.preOrder.map((p) => `• ${p.qty}× ${e(p.name)}${p.modifiers ? ` (${e(p.modifiers)})` : ""}`);
+      return lines(
+        `🧍 <b>Jasa antri baru #${e(event.orderId)}</b>`,
+        `Nama: ${e(event.customerName)}`,
+        `Tempat: <b>${e(event.placeName)}</b>`,
+        `Tanggal: <b>${e(formatDay(event.date))}</b>`,
+        `Jam datang: <b>${e(event.arrivalTime)}</b>`,
+        `Jumlah orang: ${event.people}`,
+        pre.length ? `Pre-order:\n${pre.join("\n")}` : "Pre-order: -",
+        `Total: <b>${rupiah(event.total)}</b>`,
         `Konfirmasi sebelum: <b>${e(formatDateTime(event.confirmBy))}</b>`,
         link(baseUrl, orderPath(event.orderId)),
       );

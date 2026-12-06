@@ -1,6 +1,7 @@
 import { toLocalIso } from "./data/convert";
 import { formatDay } from "./format";
 import { releaseOnStatusChange, type VoucherWrites } from "./voucher-redeem";
+import { acceptDeliverByError } from "./prioritas";
 import type { DadakanSettings, Order, OrderConfirmation, OrderType } from "./types";
 
 export const CONFIRMATION_DOC = "confirmation";
@@ -62,8 +63,30 @@ export function validateDadakanSettings(raw: unknown): Record<string, unknown> |
   return patch;
 }
 
+const ORDER_TYPES: OrderType[] = ["batch", "dadakan", "prioritas", "antri"];
+const CONFIRMABLE: OrderType[] = ["dadakan", "prioritas", "antri"];
+
+export const ORDER_TYPE_LABEL: Record<OrderType, string> = { batch: "Batch", dadakan: "Order dadakan", prioritas: "Order prioritas", antri: "Jasa antri" };
+
 export function orderTypeOf(order: { orderType?: unknown } | null | undefined): OrderType {
-  return order?.orderType === "dadakan" ? "dadakan" : "batch";
+  const t = order?.orderType;
+  return typeof t === "string" && (ORDER_TYPES as string[]).includes(t) ? (t as OrderType) : "batch";
+}
+
+export function isConfirmable(order: { orderType?: unknown } | null | undefined) {
+  return CONFIRMABLE.includes(orderTypeOf(order));
+}
+
+export function isPrioritas(order: { orderType?: unknown } | null | undefined) {
+  return orderTypeOf(order) === "prioritas";
+}
+
+export function isAntri(order: { orderType?: unknown } | null | undefined) {
+  return orderTypeOf(order) === "antri";
+}
+
+function labelOf(order: { orderType?: unknown }) {
+  return ORDER_TYPE_LABEL[orderTypeOf(order)];
 }
 
 export function isDadakan(order: { orderType?: unknown } | null | undefined) {
@@ -110,19 +133,19 @@ export function dadakanOrderId(requestedDate: string, code: string) {
   return `SNB-0${requestedDate.slice(5, 7)}${requestedDate.slice(8, 10)}-${code}`;
 }
 
-type ConfirmOrder = Pick<Order, "status"> & Partial<Pick<Order, "orderType" | "confirmation" | "requestedDate">>;
+type ConfirmOrder = Pick<Order, "status"> & Partial<Pick<Order, "orderType" | "confirmation" | "requestedDate" | "deliverBy" | "queue">>;
 
 export type DadakanStage = "pending" | "expired" | "accepted" | "rejected" | "cancelled";
 
 export function dadakanExpired(order: ConfirmOrder, nowIso: string | null | undefined) {
-  if (!nowIso || !isDadakan(order) || order.status === "cancelled") return false;
+  if (!nowIso || !isConfirmable(order) || order.status === "cancelled") return false;
   const c = order.confirmation;
   if (!c || c.status !== "pending" || typeof c.expiresAt !== "string" || c.expiresAt.length < 16) return false;
   return nowIso.slice(0, 16) >= c.expiresAt.slice(0, 16);
 }
 
 export function dadakanStage(order: ConfirmOrder, nowIso?: string | null): DadakanStage | null {
-  if (!isDadakan(order)) return null;
+  if (!isConfirmable(order)) return null;
   const status = order.confirmation?.status ?? "pending";
   if (status === "accepted") return "accepted";
   if (status === "rejected") return order.confirmation?.expired ? "expired" : "rejected";
@@ -135,34 +158,52 @@ export function needsDadakanConfirmation(order: ConfirmOrder, nowIso?: string | 
 }
 
 export function dadakanPaymentOpen(order: ConfirmOrder) {
-  return !isDadakan(order) || order.confirmation?.status === "accepted";
+  return !isConfirmable(order) || order.confirmation?.status === "accepted";
 }
 
 export function dadakanPaymentBlock(order: ConfirmOrder, nowIso: string | null | undefined): { status: number; error: string } | null {
   const stage = dadakanStage(order, nowIso);
   if (stage === null || stage === "accepted") return null;
-  if (stage === "expired") return { status: 409, error: DADAKAN_EXPIRED_MESSAGE };
-  if (stage === "rejected") return { status: 409, error: DADAKAN_REJECTED_MESSAGE };
+  const swap = (msg: string) => (isDadakan(order) ? msg : msg.replace("Order dadakan", labelOf(order)).replace("order dadakan", labelOf(order).toLowerCase()));
+  if (stage === "expired") return { status: 409, error: swap(DADAKAN_EXPIRED_MESSAGE) };
+  if (stage === "rejected") return { status: 409, error: swap(DADAKAN_REJECTED_MESSAGE) };
   if (stage === "cancelled") return { status: 409, error: "Pesanan ini udah dibatalkan." };
-  return { status: 409, error: DADAKAN_PENDING_MESSAGE };
+  return { status: 409, error: swap(DADAKAN_PENDING_MESSAGE) };
 }
 
-export function scheduledDateOf(order: Partial<Pick<Order, "confirmation" | "requestedDate">>) {
-  return order.confirmation?.scheduledDate ?? order.requestedDate ?? "";
+export function scheduledDateOf(order: Partial<Pick<Order, "confirmation" | "requestedDate" | "deliverBy" | "queue">>) {
+  return order.confirmation?.scheduledDate ?? order.requestedDate ?? order.deliverBy?.slice(0, 10) ?? order.queue?.date ?? "";
 }
 
 export type DecisionResult = { patch: Record<string, unknown>; cancelled: boolean; internal: Record<string, unknown> } | { status: number; error: string };
 
 export function decideDadakan(
   order: ConfirmOrder,
-  input: { accept: boolean; scheduledDate?: unknown; note?: unknown; by: string; nowIso: string },
+  input: { accept: boolean; scheduledDate?: unknown; deliverBy?: unknown; note?: unknown; by: string; nowIso: string },
 ): DecisionResult {
-  if (!isDadakan(order)) return { status: 400, error: "Ini bukan order dadakan." };
+  if (!isConfirmable(order)) return { status: 400, error: "Pesanan ini gak butuh konfirmasi." };
   if (order.status === "cancelled") return { status: 409, error: "Pesanan ini udah dibatalkan." };
-  if (order.confirmation?.status !== "pending") return { status: 409, error: "Order dadakan ini udah dikonfirmasi." };
+  if (order.confirmation?.status !== "pending") return { status: 409, error: `${labelOf(order)} ini udah dikonfirmasi.` };
   if (dadakanExpired(order, input.nowIso)) return { status: 409, error: "Batas waktu konfirmasi udah lewat, order ini otomatis dibatalkan." };
   const base = order.confirmation;
   const internal = { decidedBy: input.by, decidedAt: input.nowIso, decision: input.accept ? "accepted" : "rejected" };
+  if (input.accept && isPrioritas(order)) {
+    const changed = typeof input.deliverBy === "string" && input.deliverBy !== "" && input.deliverBy !== order.deliverBy;
+    const deliverBy = changed ? input.deliverBy : order.deliverBy;
+    const err = acceptDeliverByError(deliverBy, input.nowIso);
+    if (err) return { status: 400, error: err };
+    const value = deliverBy as string;
+    return {
+      patch: { confirmation: { ...base, status: "accepted", decidedAt: input.nowIso, scheduledDate: value.slice(0, 10) }, ...(changed ? { deliverBy: value } : {}) },
+      cancelled: false,
+      internal: { ...internal, ...(changed ? { deliverByFrom: order.deliverBy ?? null, deliverBy: value } : {}) },
+    };
+  }
+  if (input.accept && isAntri(order)) {
+    const date = order.queue?.date;
+    if (!date || date < input.nowIso.slice(0, 10)) return { status: 400, error: "Tanggal antri udah lewat, tolak aja pesanannya." };
+    return { patch: { confirmation: { ...base, status: "accepted", decidedAt: input.nowIso, scheduledDate: date } }, cancelled: false, internal };
+  }
   if (input.accept) {
     const date = input.scheduledDate === undefined || input.scheduledDate === null || input.scheduledDate === "" ? order.requestedDate : input.scheduledDate;
     if (typeof date !== "string" || !validDate(date)) return { status: 400, error: "Tanggal belanja gak valid." };
@@ -193,7 +234,7 @@ export function expireDadakanUpdate(order: VoucherOrder, orderId: string, nowIso
 export function decideDadakanUpdate(
   order: VoucherOrder,
   orderId: string,
-  input: { accept: boolean; scheduledDate?: unknown; note?: unknown; by: string; nowIso: string },
+  input: { accept: boolean; scheduledDate?: unknown; deliverBy?: unknown; note?: unknown; by: string; nowIso: string },
   writes: VoucherWrites,
 ): DadakanUpdate | { status: number; error: string } {
   const result = decideDadakan(order, input);
@@ -203,51 +244,107 @@ export function decideDadakanUpdate(
 }
 
 export const DADAKAN_KEY_PREFIX = "dadakan-";
+export const PRIORITAS_KEY_PREFIX = "prioritas-";
+
+export type FlexType = "dadakan" | "prioritas";
 
 export function dadakanShoppingKey(date: string) {
   return `${DADAKAN_KEY_PREFIX}${date}`;
 }
 
+export function prioritasShoppingKey(date: string) {
+  return `${PRIORITAS_KEY_PREFIX}${date}`;
+}
+
+export function flexKeyInfo(key: string): { type: FlexType; date: string } | null {
+  for (const [prefix, type] of [[DADAKAN_KEY_PREFIX, "dadakan"], [PRIORITAS_KEY_PREFIX, "prioritas"]] as const) {
+    if (!key.startsWith(prefix)) continue;
+    const date = key.slice(prefix.length);
+    return validDate(date) ? { type, date } : null;
+  }
+  return null;
+}
+
+export function isFlexKey(key: string) {
+  return key.startsWith(DADAKAN_KEY_PREFIX) || key.startsWith(PRIORITAS_KEY_PREFIX);
+}
+
 export function dadakanDateFromKey(key: string): string | null {
-  if (!key.startsWith(DADAKAN_KEY_PREFIX)) return null;
-  const date = key.slice(DADAKAN_KEY_PREFIX.length);
-  return validDate(date) ? date : null;
+  return flexKeyInfo(key)?.date ?? null;
 }
 
 export function shoppingKeyOf(order: Partial<Pick<Order, "batchId" | "orderType" | "confirmation">>) {
-  if (!isDadakan(order)) return order.batchId ?? "";
+  const type = orderTypeOf(order);
+  if (type === "batch") return order.batchId ?? "";
+  if (type === "antri") return "";
   const c = order.confirmation;
-  return c?.status === "accepted" && c.scheduledDate ? dadakanShoppingKey(c.scheduledDate) : "";
+  if (c?.status !== "accepted" || !c.scheduledDate) return "";
+  return type === "prioritas" ? prioritasShoppingKey(c.scheduledDate) : dadakanShoppingKey(c.scheduledDate);
 }
 
 export function shoppingKeyLabel(key: string, batches: { id: string; number: number; name: string }[]) {
-  const date = dadakanDateFromKey(key);
-  if (date) return `Dadakan · ${formatDay(date)}`;
+  const info = flexKeyInfo(key);
+  if (info) return `${info.type === "prioritas" ? "Prioritas" : "Dadakan"} · ${formatDay(info.date)}`;
   const batch = batches.find((b) => b.id === key);
   return batch ? `Batch #${batch.number} · ${batch.name}` : key;
 }
 
 export function shoppingPath(key: string) {
-  const date = dadakanDateFromKey(key);
-  return date ? `/admin/shopping/dadakan/${date}` : `/admin/shopping/${encodeURIComponent(key)}`;
+  const info = flexKeyInfo(key);
+  return info ? `/admin/shopping/${info.type}/${info.date}` : `/admin/shopping/${encodeURIComponent(key)}`;
 }
 
-export type DadakanDay = { date: string; key: string; orders: number; paid: number; unpaid: number; total: number };
+export type DadakanDay = { date: string; key: string; type: FlexType; orders: number; paid: number; unpaid: number; total: number };
 
 export function dadakanDays(orders: (Partial<Pick<Order, "orderType" | "confirmation" | "batchId">> & Pick<Order, "status" | "paymentStatus" | "total">)[]): DadakanDay[] {
   const days = new Map<string, DadakanDay>();
   for (const o of orders) {
     if (o.status === "cancelled") continue;
     const key = shoppingKeyOf(o);
-    const date = dadakanDateFromKey(key);
-    if (!date) continue;
-    const day = days.get(date) ?? { date, key, orders: 0, paid: 0, unpaid: 0, total: 0 };
+    const info = flexKeyInfo(key);
+    if (!info) continue;
+    const day = days.get(key) ?? { date: info.date, key, type: info.type, orders: 0, paid: 0, unpaid: 0, total: 0 };
     day.orders += 1;
     if (o.paymentStatus === "paid") {
       day.paid += 1;
       day.total += o.total;
     } else if (o.paymentStatus !== "refunded") day.unpaid += 1;
-    days.set(date, day);
+    days.set(key, day);
   }
-  return Array.from(days.values()).sort((a, b) => a.date.localeCompare(b.date));
+  return Array.from(days.values()).sort((a, b) => a.date.localeCompare(b.date) || a.type.localeCompare(b.type));
+}
+
+type ScheduleOrder = Partial<Pick<Order, "orderType" | "confirmation" | "requestedDate" | "deliverBy" | "queue">>;
+
+export function scheduleText(order: ScheduleOrder) {
+  const type = orderTypeOf(order);
+  if (type === "dadakan") return `Order dadakan · belanja ${formatDay(scheduledDateOf(order))}`;
+  if (type === "prioritas") return order.deliverBy ? `Order prioritas · sampai paling lambat ${formatDay(order.deliverBy.slice(0, 10))} ${order.deliverBy.slice(11, 16)}` : "Order prioritas";
+  if (type === "antri") return order.queue ? `Jasa antri · ${order.queue.placeName} · ${formatDay(order.queue.date)} ${order.queue.arrivalTime}` : "Jasa antri";
+  return "";
+}
+
+export function confirmCopy(order: ScheduleOrder) {
+  const type = orderTypeOf(order);
+  const label = ORDER_TYPE_LABEL[type];
+  const pending =
+    type === "prioritas"
+      ? `Admin bakal cek dulu restonya masih buka dan pesananmu bisa sampai paling lambat ${order.deliverBy ? `${formatDay(order.deliverBy.slice(0, 10))} ${order.deliverBy.slice(11, 16)}` : "jam pilihanmu"}.`
+      : type === "antri"
+        ? `Admin bakal cek dulu ketersediaan antrian ${order.queue?.placeName ?? ""} tanggal ${order.queue ? formatDay(order.queue.date) : "-"}.`
+        : `Admin bakal cek dulu bisa atau gaknya belanja tanggal ${formatDay(scheduledDateOf(order))}.`;
+  const accepted =
+    type === "prioritas"
+      ? `Diantar paling lambat ${order.deliverBy ? `${formatDay(order.deliverBy.slice(0, 10))} ${order.deliverBy.slice(11, 16)}` : "-"}. Sekarang kamu udah bisa bayar.`
+      : type === "antri"
+        ? `Antrian ${order.queue?.placeName ?? ""} tanggal ${order.queue ? formatDay(order.queue.date) : "-"} siap. Sekarang kamu udah bisa bayar.`
+        : `Dijadwalkan belanja ${formatDay(scheduledDateOf(order))}. Sekarang kamu udah bisa bayar.`;
+  return {
+    label,
+    pending: `${pending} Kamu baru bayar setelah dikonfirmasi ya.`,
+    acceptedTitle: `${label} diterima`,
+    accepted,
+    expiredTitle: `${label} kedaluwarsa`,
+    rejectedTitle: `${label} ditolak`,
+  };
 }

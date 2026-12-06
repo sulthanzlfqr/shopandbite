@@ -10,8 +10,8 @@ import { newId, useStore } from "@/lib/store";
 import { effectiveTotals, itemRefundTotal } from "@/lib/order-rules";
 import { chargesOf, chargeTotals } from "@/lib/price-adjust";
 import { effectiveVoucherDiscount, netJastip } from "@/lib/vouchers";
-import { DADAKAN_KEY_PREFIX, orderTypeOf, shoppingKeyLabel } from "@/lib/dadakan";
-import type { OrderType } from "@/lib/types";
+import { DADAKAN_KEY_PREFIX, ORDER_TYPE_LABEL, orderTypeOf, PRIORITAS_KEY_PREFIX, shoppingKeyLabel } from "@/lib/dadakan";
+import type { Order, OrderType } from "@/lib/types";
 
 export default function FinancePage() {
   const { orders, batches, expenses, addExpense, removeExpense, notify, orderWindowDays } = useStore();
@@ -21,17 +21,20 @@ export default function FinancePage() {
   const [amount, setAmount] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const expenseType = (e: { batchId?: string }): OrderType => (e.batchId?.startsWith(DADAKAN_KEY_PREFIX) ? "dadakan" : "batch");
+  const expenseType = (e: { batchId?: string }): OrderType => (e.batchId?.startsWith(DADAKAN_KEY_PREFIX) ? "dadakan" : e.batchId?.startsWith(PRIORITAS_KEY_PREFIX) ? "prioritas" : "batch");
   const inScope = <T extends { batchId?: string }>(x: T) => batchId === "all" || x.batchId === batchId;
+  const revenueOf = (o: Order) => netJastip(o, effectiveTotals(o).jastip) + (o.priorityFee ?? 0) + (o.queueFee ?? 0);
   const paid = orders.filter((o) => o.paymentStatus === "paid" && o.status !== "cancelled" && inScope(o) && (type === "all" || orderTypeOf(o) === type));
   const scopedExpenses = expenses.filter((e) => inScope(e) && (type === "all" || expenseType(e) === type));
-  const dadakanPaid = orders.filter((o) => orderTypeOf(o) === "dadakan" && o.paymentStatus === "paid" && o.status !== "cancelled");
-  const dadakanJastip = dadakanPaid.reduce((s, o) => s + netJastip(o, effectiveTotals(o).jastip), 0);
-  const dadakanOpex = expenses.filter((e) => expenseType(e) === "dadakan").reduce((s, e) => s + e.amount, 0);
-  const dadakanRow = { orders: dadakanPaid.length, cost: dadakanPaid.reduce((s, o) => s + effectiveTotals(o).subtotal, 0), j: dadakanJastip, e: dadakanOpex, profit: dadakanJastip - dadakanOpex };
+  const flexRows = (["dadakan", "prioritas", "antri"] as const).map((t) => {
+    const os = orders.filter((o) => orderTypeOf(o) === t && o.paymentStatus === "paid" && o.status !== "cancelled");
+    const j = os.reduce((s, o) => s + revenueOf(o), 0);
+    const e = expenses.filter((x) => expenseType(x) === t).reduce((s, x) => s + x.amount, 0);
+    return { type: t, label: ORDER_TYPE_LABEL[t], orders: os.length, cost: os.reduce((s, o) => s + effectiveTotals(o).subtotal, 0), j, e, profit: j - e };
+  });
 
   const productCost = paid.reduce((s, o) => s + effectiveTotals(o).subtotal, 0);
-  const jastip = paid.reduce((s, o) => s + netJastip(o, effectiveTotals(o).jastip), 0);
+  const jastip = paid.reduce((s, o) => s + revenueOf(o), 0);
   const voucherTotal = paid.reduce((s, o) => s + effectiveVoucherDiscount(o, effectiveTotals(o).jastip), 0);
   const itemRefunds = paid.reduce((s, o) => s + itemRefundTotal(o), 0);
   const opex = scopedExpenses.reduce((s, e) => s + e.amount, 0);
@@ -73,12 +76,14 @@ export default function FinancePage() {
         title="Finance"
         actions={
           <>
-            <select className="input min-h-11 w-auto" value={type} onChange={(e) => { const v = e.target.value as OrderType | "all"; setType(v); if (v === "dadakan") setBatchId("all"); }} aria-label="Pilih tipe order">
-              <option value="all">Batch + dadakan</option>
+            <select className="input min-h-11 w-auto" value={type} onChange={(e) => { const v = e.target.value as OrderType | "all"; setType(v); if (v !== "all" && v !== "batch") setBatchId("all"); }} aria-label="Pilih tipe order">
+              <option value="all">Semua tipe</option>
               <option value="batch">Batch saja</option>
               <option value="dadakan">Dadakan saja</option>
+              <option value="prioritas">Prioritas saja</option>
+              <option value="antri">Jasa antri saja</option>
             </select>
-            <select className="input min-h-11 w-auto" value={batchId} onChange={(e) => setBatchId(e.target.value)} aria-label="Pilih batch" disabled={type === "dadakan"}>
+            <select className="input min-h-11 w-auto" value={batchId} onChange={(e) => setBatchId(e.target.value)} aria-label="Pilih batch" disabled={type !== "all" && type !== "batch"}>
               <option value="all">Semua batch</option>
               {batches.map((b) => <option key={b.id} value={b.id}>{batchLabel(b)}</option>)}
             </select>
@@ -90,7 +95,7 @@ export default function FinancePage() {
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5 [&>*:last-child]:col-span-2 xl:[&>*:last-child]:col-span-1">
         <StatCard label="Total product cost" value={rupiah(productCost)} hint="uang titipan, dibelanjakan" />
-        <StatCard label="Jastip revenue" value={rupiah(jastip)} hint={voucherTotal > 0 ? `bersih, udah dipotong voucher ${rupiah(voucherTotal)}` : "pendapatan inti"} tone="pink" />
+        <StatCard label="Revenue jasa" value={rupiah(jastip)} hint={voucherTotal > 0 ? `bersih, udah dipotong voucher ${rupiah(voucherTotal)}` : "fee jastip + prioritas + antri"} tone="pink" />
         <StatCard label="Refund item" value={rupiah(itemRefunds)} hint="stok habis, dikembalikan" />
         <StatCard label="Operational expenses" value={rupiah(opex)} hint={`${scopedExpenses.length} catatan`} tone="yellow" />
         <StatCard label="Estimated profit" value={rupiah(profit)} hint={`margin ${margin}% dari fee`} tone="ink" />
@@ -155,16 +160,16 @@ export default function FinancePage() {
                     <td className={cn("px-4 py-3 font-display font-bold", r.profit < 0 && "text-red-700")}>{rupiah(r.profit)}</td>
                   </tr>
                 ))}
-                {dadakanRow.orders + dadakanRow.e > 0 && (
-                  <tr className={cn(type === "dadakan" && "bg-yellow/30")}>
-                    <td className="px-4 py-3 text-left font-semibold">Order dadakan</td>
-                    <td className="px-4 py-3">{dadakanRow.orders}</td>
-                    <td className="px-4 py-3 text-ink/60">{rupiah(dadakanRow.cost)}</td>
-                    <td className="px-4 py-3 text-pink-deep">{rupiah(dadakanRow.j)}</td>
-                    <td className="px-4 py-3">-{rupiah(dadakanRow.e)}</td>
-                    <td className={cn("px-4 py-3 font-display font-bold", dadakanRow.profit < 0 && "text-red-700")}>{rupiah(dadakanRow.profit)}</td>
+                {flexRows.filter((r) => r.orders + r.e > 0).map((r) => (
+                  <tr key={r.type} className={cn(type === r.type && "bg-yellow/30")}>
+                    <td className="px-4 py-3 text-left font-semibold">{r.label}</td>
+                    <td className="px-4 py-3">{r.orders}</td>
+                    <td className="px-4 py-3 text-ink/60">{rupiah(r.cost)}</td>
+                    <td className="px-4 py-3 text-pink-deep">{rupiah(r.j)}</td>
+                    <td className="px-4 py-3">-{rupiah(r.e)}</td>
+                    <td className={cn("px-4 py-3 font-display font-bold", r.profit < 0 && "text-red-700")}>{rupiah(r.profit)}</td>
                   </tr>
-                )}
+                ))}
               </tbody>
             </table>
           </div>
@@ -184,7 +189,7 @@ export default function FinancePage() {
               <li key={e.id} className="flex items-center gap-3 py-2.5 text-sm">
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold">{e.label}</p>
-                  <p className="text-xs text-ink/50">{e.batchId ? (expenseType(e) === "dadakan" ? shoppingKeyLabel(e.batchId, batches) : `Batch #${batches.find((b) => b.id === e.batchId)?.number ?? "?"}`) : "Umum"}</p>
+                  <p className="text-xs text-ink/50">{e.batchId ? (expenseType(e) !== "batch" ? shoppingKeyLabel(e.batchId, batches) : `Batch #${batches.find((b) => b.id === e.batchId)?.number ?? "?"}`) : "Umum"}</p>
                 </div>
                 <span className="tabular-nums">{rupiah(e.amount)}</span>
                 <button type="button" onClick={() => removeExpense(e.id)} aria-label={`Hapus ${e.label}`} className="grid size-9 place-items-center rounded-md text-ink/50 hover:bg-cream hover:text-ink"><Trash2 className="size-4" /></button>

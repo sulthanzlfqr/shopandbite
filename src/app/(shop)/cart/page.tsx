@@ -1,5 +1,6 @@
 "use client";
 
+import { flexibleOrdering } from "@/lib/payment-settings";
 import Link from "next/link";
 import { AlertTriangle, ArrowRight, Info, Trash2 } from "lucide-react";
 import { FoodImage } from "@/components/food-image";
@@ -17,7 +18,7 @@ import { useStore } from "@/lib/store";
 export default function CartPage() {
   const { cartLines, cartTotals, cartCount, setQty, removeFromCart, batches, hydrated, boxRestaurantIds, setUseBox, paymentSettings } = useStore();
   const nowIso = useNowIso();
-  const acceptDadakan = paymentSettings.dadakan.acceptDadakan;
+  const acceptDadakan = flexibleOrdering(paymentSettings);
   const { unavailable, rules } = cartIssues(cartLines, batches, boxRestaurantIds, acceptDadakan, nowIso);
   const blocked = unavailable.length > 0 || rules.length > 0;
   const grand = cartTotals.total;
