@@ -6,6 +6,7 @@ import { useState } from "react";
 import { AlertCircle, ArrowLeft, Lock, MapPin, Plus, Store, Truck } from "lucide-react";
 import { AddressCard, AddressForm, blankAddress } from "@/components/account/address-form";
 import { PaymentPicker } from "@/components/payment-picker";
+import { VoucherBox, voucherKey, type AppliedVoucher } from "@/components/shop/voucher-box";
 import { TermsModal } from "@/components/terms-modal";
 import { EmptyState, SummaryRow } from "@/components/ui";
 import { batchLabel, openBatches } from "@/lib/availability";
@@ -34,6 +35,7 @@ export default function CheckoutPage() {
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
   const [editing, setEditing] = useState<Address | null>(null);
+  const [voucher, setVoucher] = useState<AppliedVoucher | null>(null);
 
   if (!hydrated) return <div className="h-[70vh]" />;
 
@@ -74,7 +76,9 @@ export default function CheckoutPage() {
   const { unavailable, batchIds, mixed, rules } = cartIssues(cartLines, batches, boxRestaurantIds);
   const batchId = batchChoice ?? batchIds[0] ?? open[0]?.id ?? "";
   const batch = batches.find((b) => b.id === batchId);
-  const total = cartTotals.total;
+  const voucherItems = cartLines.map((l) => ({ productId: l.productId, qty: l.qty }));
+  const activeVoucher = voucher && voucher.key === voucherKey(batchId, voucherItems) ? voucher : null;
+  const total = cartTotals.total - (activeVoucher?.discount ?? 0);
   const payment = paymentChoice && paymentMethodAllowed(paymentChoice, paymentSettings) ? paymentChoice : defaultPaymentMethod(paymentSettings);
 
   const groups = Array.from(
@@ -120,10 +124,12 @@ export default function CheckoutPage() {
         notes: notes.trim() || undefined,
         paymentMethod: payment,
         termsAccepted: true,
+        voucherCode: activeVoucher?.code,
       });
       router.push(`/payment?order=${id}&new=1`);
     } catch (err) {
       setSubmitting(false);
+      if (activeVoucher && /voucher/i.test(errorMessage(err, ""))) setVoucher(null);
       setErrors({ cart: errorMessage(err, "Gagal bikin pesanan. Coba lagi ya.") });
       requestAnimationFrame(() => document.querySelector("[data-error='true']")?.scrollIntoView({ behavior: "smooth", block: "center" }));
     }
@@ -268,6 +274,10 @@ export default function CheckoutPage() {
             <div className="space-y-2.5">
               <SummaryRow label="Subtotal produk" value={rupiah(cartTotals.subtotal)} />
               <SummaryRow label="Total fee jastip" value={rupiah(cartTotals.jastip)} />
+              {activeVoucher && <SummaryRow label={`Voucher ${activeVoucher.code}`} value={`−${rupiah(activeVoucher.discount)}`} />}
+            </div>
+            <div className="mt-4">
+              <VoucherBox batchId={batchId} items={voucherItems} applied={voucher} onApply={setVoucher} />
             </div>
             <div className="my-4 border-t-2 border-ink" />
             <SummaryRow label="Total bayar" value={rupiah(total)} strong />

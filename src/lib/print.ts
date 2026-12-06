@@ -57,13 +57,14 @@ export function labelGroups(order: Pick<Order, "items">, products: Pick<Product,
   return Array.from(groups.entries()).map(([restaurant, items]) => ({ restaurant, items }));
 }
 
-export function notaLines(order: Pick<Order, "items" | "subtotal" | "jastipTotal" | "total" | "deliveryFee">) {
+export function notaLines(order: Pick<Order, "items" | "subtotal" | "jastipTotal" | "total" | "deliveryFee"> & Partial<Pick<Order, "voucher">>) {
   const refunds = order.items.filter((i): i is OrderItem & { stockOut: { action: "refund"; amount: number } } => i.stockOut?.action === "refund");
   const refundTotal = itemRefundTotal(order);
   return {
     items: order.items.map((i) => ({ productId: i.productId, name: i.name, qty: i.qty, price: i.price, fee: i.jastipFee, refunded: i.stockOut?.action === "refund" })),
     subtotal: order.subtotal,
     jastip: order.jastipTotal,
+    voucher: order.voucher ? { code: order.voucher.code, discount: order.voucher.discount } : null,
     legacyDelivery: order.deliveryFee,
     total: order.total,
     refunds: refunds.map((i) => ({ productId: i.productId, name: i.name, amount: i.stockOut.amount })),

@@ -17,6 +17,7 @@ import {
   Upload,
 } from "lucide-react";
 import { UrgentOrderNote } from "@/components/shop/urgent-order-note";
+import { HomeReviews } from "@/components/shop/home-reviews";
 import { InstagramIcon, StampBadge } from "@/components/brand";
 import { MenuItemCard, RestaurantCard, RestaurantCover, RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { BatchStatusBadge, SectionHeading, Sticker } from "@/components/ui";
@@ -183,6 +184,15 @@ export function HomePage() {
               </div>
             ))}
           </div>
+          <div className="mt-8 flex flex-col items-start gap-3 rounded-xl border-2 border-dashed border-ink bg-cream p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-display text-lg font-bold">Resto favoritmu belum ada?</p>
+              <p className="text-sm text-ink/70">Request aja, terus ajak temen vote biar cepet masuk batch.</p>
+            </div>
+            <Link href="/request" className="btn-primary btn-sm min-h-11 shrink-0">
+              Request resto <ArrowRight className="size-4" />
+            </Link>
+          </div>
         </div>
       </section>
 
@@ -228,6 +238,8 @@ export function HomePage() {
           </div>
         </div>
       </section>
+
+      <HomeReviews />
 
       <section id="cara-pesan" className="grid-pink scroll-mt-24 border-b-2 border-ink py-16 lg:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">

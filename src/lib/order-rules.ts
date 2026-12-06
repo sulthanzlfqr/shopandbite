@@ -5,7 +5,14 @@ export const LOCKED_STATUSES: OrderStatus[] = ["shopping", "ready-to-ship", "shi
 
 export const LOCKED_MESSAGE = "Pesanan udah masuk tahap belanja, jadi gak bisa diubah atau dibatalkan lagi.";
 
-type RuleOrder = Pick<Order, "status" | "paymentStatus" | "total" | "items"> & Partial<Pick<Order, "cancelRequest" | "refund">>;
+type RuleOrder = Pick<Order, "status" | "paymentStatus" | "total" | "items"> & Partial<Pick<Order, "cancelRequest" | "refund" | "jastipTotal" | "voucherDiscount">>;
+
+export function voucherShare(order: Partial<Pick<Order, "jastipTotal" | "voucherDiscount">>, item: Pick<OrderItem, "jastipFee" | "qty">) {
+  const discount = order.voucherDiscount ?? 0;
+  const jastip = order.jastipTotal ?? 0;
+  if (discount <= 0 || jastip <= 0) return 0;
+  return Math.min(item.jastipFee * item.qty, Math.round((discount * item.jastipFee * item.qty) / jastip));
+}
 
 export type RuleResult = { patch: Record<string, unknown>; cancelled?: boolean } | { error: string; status: number };
 
@@ -117,7 +124,7 @@ export function refundItem(order: RuleOrder, input: { productId: unknown; by: st
   if (idx < 0) return fail(404, "Item gak ada di pesanan ini.");
   const item = order.items[idx];
   if (item.stockOut) return fail(409, "Item ini udah ditandai habis.");
-  const next: OrderItem = { ...item, stockOut: { action: "refund", amount: lineTotal(item), status: "pending", at: input.now, by: input.by } };
+  const next: OrderItem = { ...item, stockOut: { action: "refund", amount: lineTotal(item) - voucherShare(order, item), status: "pending", at: input.now, by: input.by } };
   return { patch: { items: order.items.map((i, j) => (j === idx ? next : i)) } };
 }
 

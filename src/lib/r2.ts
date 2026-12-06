@@ -70,3 +70,7 @@ export async function deleteObject(bucket: string, key: string) {
     return false;
   }
 }
+
+export async function putObject(bucket: string, key: string, body: Buffer, contentType: string) {
+  await r2().send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType, CacheControl: "public, max-age=31536000, immutable" }));
+}

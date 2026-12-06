@@ -61,5 +61,7 @@ export function orderFromDoc(id: string, d: OrderDoc): Order {
     refund: d.refund ?? null,
     printedAt: d.printedAt ? tsToLocal(d.printedAt) : undefined,
     printedBy: d.printedBy || undefined,
+    voucher: d.voucher ?? null,
+    voucherDiscount: d.voucherDiscount ?? 0,
   };
 }

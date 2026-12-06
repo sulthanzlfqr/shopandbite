@@ -1,4 +1,5 @@
 import { normalizePhone } from "./format";
+import { normalizeCode } from "./vouchers";
 import { paymentMethodShape } from "./payment-settings";
 import { TERMS_VERSION } from "./terms";
 import type { DeliveryMethod, PaymentMethod } from "./types";
@@ -14,6 +15,7 @@ export type CreateOrderInput = {
   items: { productId: string; qty: number }[];
   boxRestaurantIds: string[];
   termsVersion: string;
+  voucherCode?: string;
 };
 
 export const TERMS_REQUIRED_MESSAGE = "Kamu perlu baca dan setuju ketentuan jastip dulu ya.";
@@ -49,6 +51,12 @@ export function parseCreateOrder(raw: unknown): CreateOrderInput | { error: stri
     if (items.some((x) => x.productId === productId)) return { error: "Isi keranjang gak valid." };
     items.push({ productId, qty });
   }
+  let voucherCode: string | undefined;
+  if (b.voucherCode !== undefined && b.voucherCode !== null && b.voucherCode !== "") {
+    const code = normalizeCode(b.voucherCode);
+    if (!code) return { error: "Kode voucher gak ditemukan atau udah gak aktif." };
+    voucherCode = code;
+  }
   const rawBox = b.boxRestaurantIds ?? [];
   if (!Array.isArray(rawBox) || rawBox.length > 50 || !rawBox.every(isId)) return { error: "Pilihan box gak valid." };
   return {
@@ -62,5 +70,6 @@ export function parseCreateOrder(raw: unknown): CreateOrderInput | { error: stri
     paymentMethod,
     items,
     termsVersion: TERMS_VERSION,
+    voucherCode,
   };
 }

@@ -28,6 +28,7 @@ export type NewOrderInput = {
   notes?: string;
   paymentMethod: PaymentMethod;
   termsAccepted: boolean;
+  voucherCode?: string;
 };
 
 export type AdminOrderAction =
@@ -57,6 +58,7 @@ type StoreValue = {
   boxRestaurantIds: string[];
   setUseBox: (restaurantId: string, on: boolean) => void;
   addToCart: (productId: string, batchId: string, qty?: number) => void;
+  addManyToCart: (lines: { productId: string; qty: number }[], batchId: string) => void;
   setQty: (productId: string, qty: number) => void;
   removeFromCart: (productId: string) => void;
   clearCart: () => void;
@@ -207,6 +209,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [notify],
   );
 
+  const addManyToCart = useCallback(
+    (lines: { productId: string; qty: number }[], batchId: string) => {
+      if (!lines.length) return;
+      setCart((list) => {
+        let next = list;
+        for (const line of lines) {
+          const existing = next.find((c) => c.productId === line.productId);
+          next = existing
+            ? next.map((c) => (c.productId === line.productId ? { ...c, batchId, qty: Math.min(c.qty + line.qty, 20) } : c))
+            : [...next, { productId: line.productId, batchId, qty: Math.min(line.qty, 20) }];
+        }
+        return next;
+      });
+      notify(`${lines.length} menu masuk keranjang`);
+    },
+    [notify],
+  );
+
   const setQty = useCallback((productId: string, qty: number) => {
     setCart((list) => list.map((c) => (c.productId === productId ? { ...c, qty: Math.max(1, Math.min(qty, 20)) } : c)));
   }, []);
@@ -241,6 +261,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       termsVersion: TERMS_VERSION,
       items,
       boxRestaurantIds: boxes,
+      voucherCode: input.voucherCode || undefined,
     });
     setCart([]);
     setBoxRestaurantIds([]);
@@ -489,6 +510,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const actions = {
     addToCart,
+    addManyToCart,
     setQty,
     removeFromCart,
     clearCart,

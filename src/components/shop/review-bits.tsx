@@ -1,0 +1,58 @@
+"use client";
+
+import Image from "next/image";
+import { BadgeCheck, Star } from "lucide-react";
+import { cn, formatDate } from "@/lib/format";
+import { averageRating, REVIEW_BADGE } from "@/lib/reviews";
+import type { Review, ReviewStats } from "@/lib/types";
+
+export function Stars({ value, className }: { value: number; className?: string }) {
+  return (
+    <span className={cn("inline-flex gap-0.5", className)} aria-label={`${value} dari 5 bintang`}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <Star key={n} className={cn("size-4", n <= Math.round(value) ? "fill-yellow text-ink" : "text-ink/25")} />
+      ))}
+    </span>
+  );
+}
+
+export function ReviewCard({ review }: { review: Review }) {
+  return (
+    <article className="flex h-full flex-col rounded-xl border-2 border-ink bg-paper p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-display font-bold">{review.displayName}</p>
+          <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-pink-deep">
+            <BadgeCheck className="size-3.5" /> {REVIEW_BADGE[review.source]}
+          </p>
+        </div>
+        <Stars value={review.rating} />
+      </div>
+      <p className="mt-3 flex-1 text-sm whitespace-pre-line text-ink/80">{review.text}</p>
+      {review.photoUrl && (
+        <Image src={review.photoUrl} alt={`Foto dari ${review.displayName}`} width={480} height={360} className="mt-3 aspect-[4/3] w-full rounded-lg border-2 border-ink object-cover" unoptimized />
+      )}
+      {review.favoriteRestaurantName && <p className="mt-3 text-xs text-ink/60">Resto favorit: <span className="font-semibold text-ink">{review.favoriteRestaurantName}</span></p>}
+      {review.reply && (
+        <div className="mt-3 rounded-lg border-2 border-dashed border-ink bg-cream px-3 py-2 text-sm">
+          <p className="text-xs font-bold text-pink-deep">Balasan Shop and Bite</p>
+          <p className="mt-0.5 text-ink/80">{review.reply.text}</p>
+        </div>
+      )}
+      {review.publishedAt && <p className="mt-3 text-xs text-ink/45">{formatDate(review.publishedAt)}</p>}
+    </article>
+  );
+}
+
+export function RatingSummary({ stats }: { stats: ReviewStats }) {
+  const avg = averageRating(stats);
+  return (
+    <div className="flex items-center gap-4">
+      <p className="display text-6xl tabular-nums">{avg.toFixed(1)}</p>
+      <div>
+        <Stars value={avg} className="[&_svg]:size-5" />
+        <p className="mt-1 text-sm text-ink/65">dari {stats.count} ulasan</p>
+      </div>
+    </div>
+  );
+}

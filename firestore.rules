@@ -80,5 +80,50 @@ service cloud.firestore {
     match /expenses/{expenseId} {
       allow read, write: if isAdmin();
     }
+
+    match /restaurantRequests/{requestId} {
+      allow read: if isAdmin() || resource.data.status in ['published', 'planned', 'added', 'rejected'];
+      allow write: if false;
+
+      match /votes/{uid} {
+        allow read: if isSelf(uid) || isAdmin();
+        allow write: if false;
+      }
+    }
+
+    match /vouchers/{code} {
+      allow read: if isAdmin();
+      allow write: if false;
+
+      match /{sub=**} {
+        allow read: if isAdmin();
+        allow write: if false;
+      }
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if isAdmin() || resource.data.status == 'published';
+      allow write: if false;
+    }
+
+    match /reviewMeta/{reviewId} {
+      allow read: if isAdmin() || (signedIn() && (resource == null || resource.data.uid == request.auth.uid));
+      allow write: if false;
+    }
+
+    match /reviewInvites/{inviteId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /inviteClaims/{uid} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /stats/reviews {
+      allow read: if true;
+      allow write: if false;
+    }
   }
 }

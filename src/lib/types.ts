@@ -267,6 +267,8 @@ export type Order = {
   refund?: OrderRefund | null;
   printedAt?: string;
   printedBy?: string;
+  voucher?: OrderVoucher | null;
+  voucherDiscount?: number;
 };
 
 export type Expense = {
@@ -277,6 +279,87 @@ export type Expense = {
   restaurantId?: string;
   source?: "shopping";
 };
+
+export type VoucherType = "percent" | "amount" | "free-fee";
+
+export type Voucher = {
+  code: string;
+  type: VoucherType;
+  value: number;
+  maxDiscount: number | null;
+  minSubtotal: number;
+  startsAt: string;
+  endsAt: string;
+  quota: number | null;
+  perUserLimit: number;
+  firstOrderOnly: boolean;
+  restaurantIds: string[];
+  batchIds: string[];
+  active: boolean;
+  usedCount: number;
+  totalDiscount: number;
+};
+
+export type OrderVoucher = {
+  code: string;
+  type: VoucherType;
+  value: number;
+  maxDiscount: number | null;
+  discount: number;
+  released?: boolean;
+};
+
+export type RequestStatus = "review" | "published" | "planned" | "added" | "rejected";
+
+export type RestaurantRequest = {
+  id: string;
+  name: string;
+  instagram: string;
+  menu?: string;
+  reason?: string;
+  status: RequestStatus;
+  voteCount: number;
+  restaurantId?: string | null;
+  createdBy: string;
+  createdAt: string;
+};
+
+export type ReviewStatus = "pending" | "published" | "hidden";
+export type ReviewSource = "order" | "invite";
+export type ReviewNameStyle = "full" | "first" | "initials";
+export type ReviewHideReason = "spam" | "abusive" | "personal-data" | "irrelevant";
+
+export type Review = {
+  id: string;
+  source: ReviewSource;
+  orderId?: string | null;
+  uid?: string;
+  displayName: string;
+  rating: number;
+  text: string;
+  favoriteRestaurantId?: string | null;
+  favoriteRestaurantName?: string | null;
+  photoUrl?: string | null;
+  hasPhoto?: boolean;
+  status: ReviewStatus;
+  hiddenReason?: ReviewHideReason | null;
+  reply?: { text: string; at: string } | null;
+  createdAt: string;
+  publishedAt?: string | null;
+};
+
+export type ReviewInviteStatus = "active" | "used" | "expired" | "revoked";
+
+export type ReviewInvite = {
+  id: string;
+  label: string;
+  status: ReviewInviteStatus;
+  createdAt: string;
+  expiresAt: string;
+  usedAt?: string | null;
+};
+
+export type ReviewStats = { count: number; sum: number; byRating: Record<string, number> };
 
 export type ShoppingItemState = { bought: number; done: boolean; updatedBy?: string };
 

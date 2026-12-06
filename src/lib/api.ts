@@ -2,15 +2,17 @@ import { firebaseAuth } from "@/lib/firebase/client";
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  data: Record<string, unknown>;
+  constructor(status: number, message: string, data: Record<string, unknown> = {}) {
     super(message);
     this.status = status;
+    this.data = data;
   }
 }
 
 async function parse<T>(res: Response): Promise<T> {
   const data = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) throw new ApiError(res.status, data.error ?? "Terjadi kesalahan, coba lagi ya.");
+  if (!res.ok) throw new ApiError(res.status, data.error ?? "Terjadi kesalahan, coba lagi ya.", data);
   return data as T;
 }
 

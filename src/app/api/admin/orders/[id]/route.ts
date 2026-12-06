@@ -5,6 +5,8 @@ import { ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/format";
 import { decideCancel, markItemRefunded, markRefunded, refundItem, replaceItem, type RuleResult } from "@/lib/order-rules";
 import { isAdmin, jsonError, readJson, verifyRequest } from "@/lib/server/auth";
 import { HttpError, normalizeOrderId } from "@/lib/server/orders";
+import { voucherWrites } from "@/lib/server/vouchers";
+import { releaseOnStatusChange } from "@/lib/voucher-redeem";
 import type { Order, OrderStatus, PaymentStatus, Product } from "@/lib/types";
 
 const ACTIONS = ["approve-cancel", "reject-cancel", "mark-refunded", "replace-item", "refund-item", "mark-item-refunded", "update"] as const;
@@ -80,7 +82,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
         const toggled = update.status !== undefined && (order.status === "cancelled") !== (update.status === "cancelled");
         const statusBatch = toggled && order.batchId ? db.collection("batches").doc(order.batchId) : null;
         const statusBatchExists = statusBatch ? (await tx.get(statusBatch)).exists : false;
-        tx.update(ref, { ...update.patch, updatedAt: FieldValue.serverTimestamp() });
+        const voucherPatch = releaseOnStatusChange(order, id, update.status, voucherWrites(db, tx));
+        tx.update(ref, { ...update.patch, ...voucherPatch, updatedAt: FieldValue.serverTimestamp() });
         if (statusBatch && statusBatchExists) tx.update(statusBatch, { orderCount: FieldValue.increment(update.status === "cancelled" ? -1 : 1) });
         return;
       }
@@ -108,7 +111,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
           throw new HttpError(400, "Aksi gak valid.");
       }
       if ("error" in result) throw new HttpError(result.status, result.error);
-      tx.update(ref, { ...result.patch, updatedAt: FieldValue.serverTimestamp() });
+      const voucherPatch = result.cancelled ? releaseOnStatusChange(order, id, "cancelled", voucherWrites(db, tx)) : {};
+      tx.update(ref, { ...result.patch, ...voucherPatch, updatedAt: FieldValue.serverTimestamp() });
       if (result.cancelled && batchRef && batchExists) tx.update(batchRef, { orderCount: FieldValue.increment(-1) });
     });
   } catch (err) {

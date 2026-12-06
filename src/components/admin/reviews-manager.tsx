@@ -1,0 +1,328 @@
+"use client";
+
+import { useState } from "react";
+import { BadgeCheck, Copy, Eye, EyeOff, ImageIcon, Link2, MessageSquareReply, Send, XCircle } from "lucide-react";
+import { Modal, PageHeader, StatCard } from "@/components/admin/admin-shell";
+import { Stars } from "@/components/shop/review-bits";
+import { EmptyState } from "@/components/ui";
+import { apiFetch, errorMessage } from "@/lib/api";
+import { useAdminInvites, useAdminReviewMeta, useAdminReviews, type ReviewMeta } from "@/lib/data/growth-admin";
+import { useReviewStats } from "@/lib/data/reviews";
+import { cn, formatDateTime } from "@/lib/format";
+import { averageRating, HIDE_REASON_LABEL, INVITE_BULK_MAX, INVITE_DEFAULT_DAYS, INVITE_STATUS_LABEL, inviteMessage, REVIEW_BADGE, REVIEW_STATUS_LABEL } from "@/lib/reviews";
+import { useStore } from "@/lib/store";
+import type { Review, ReviewHideReason, ReviewInviteStatus, ReviewStatus } from "@/lib/types";
+
+type FreshLink = { id: string; label: string; url: string };
+
+function shareWa(url: string) {
+  return `https://wa.me/?text=${encodeURIComponent(inviteMessage(url))}`;
+}
+
+function copy(text: string, notify: (m: string) => void, done = "Link disalin") {
+  navigator.clipboard.writeText(text).then(
+    () => notify(done),
+    () => notify("Gagal menyalin. Salin manual ya."),
+  );
+}
+
+function HideModal({ review, onClose }: { review: Review; onClose: () => void }) {
+  const { notify } = useStore();
+  const [reason, setReason] = useState<ReviewHideReason | "">("");
+  const submit = async () => {
+    try {
+      await apiFetch(`/api/admin/reviews/${encodeURIComponent(review.id)}`, "POST", { action: "hide", reason });
+      notify("Ulasan disembunyikan");
+      onClose();
+    } catch (err) {
+      notify(errorMessage(err, "Gagal menyembunyikan"));
+    }
+  };
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Sembunyikan ulasan"
+      footer={
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-ghost btn-sm min-h-11" onClick={onClose}>Batal</button>
+          <button type="button" className="btn-primary btn-sm min-h-11" disabled={!reason} onClick={submit}>Sembunyikan</button>
+        </div>
+      }
+    >
+      <p className="label">Alasan</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {(Object.keys(HIDE_REASON_LABEL) as ReviewHideReason[]).map((r) => (
+          <button key={r} type="button" aria-pressed={reason === r} onClick={() => setReason(r)} className={cn("min-h-11 rounded-lg border-2 border-ink px-3 text-sm font-bold", reason === r ? "bg-pink" : "bg-paper hover:bg-pink-soft")}>
+            {HIDE_REASON_LABEL[r]}
+          </button>
+        ))}
+      </div>
+    </Modal>
+  );
+}
+
+function ReplyModal({ review, onClose }: { review: Review; onClose: () => void }) {
+  const { notify } = useStore();
+  const [text, setText] = useState(review.reply?.text ?? "");
+  const submit = async () => {
+    try {
+      await apiFetch(`/api/admin/reviews/${encodeURIComponent(review.id)}`, "POST", { action: "reply", reply: text });
+      notify(text.trim() ? "Balasan disimpan" : "Balasan dihapus");
+      onClose();
+    } catch (err) {
+      notify(errorMessage(err, "Gagal menyimpan balasan"));
+    }
+  };
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Balasan Shop and Bite"
+      footer={
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-ghost btn-sm min-h-11" onClick={onClose}>Batal</button>
+          <button type="button" className="btn-primary btn-sm min-h-11" onClick={submit}>Simpan balasan</button>
+        </div>
+      }
+    >
+      <blockquote className="rounded-lg border-2 border-dashed border-ink bg-cream p-3 text-sm">{review.text}</blockquote>
+      <label htmlFor="reply-text" className="label mt-4">Balasan (kosongin buat hapus)</label>
+      <textarea id="reply-text" rows={4} maxLength={500} className="input py-3" value={text} onChange={(e) => setText(e.target.value)} />
+    </Modal>
+  );
+}
+
+function ReviewRow({ review, meta, onHide, onReply }: { review: Review; meta?: ReviewMeta; onHide: () => void; onReply: () => void }) {
+  const { notify } = useStore();
+  const [photo, setPhoto] = useState<string | null>(null);
+  const publish = async () => {
+    try {
+      await apiFetch(`/api/admin/reviews/${encodeURIComponent(review.id)}`, "POST", { action: "publish" });
+      notify("Ulasan dipublish");
+    } catch (err) {
+      notify(errorMessage(err, "Gagal publish"));
+    }
+  };
+  const viewPhoto = async () => {
+    try {
+      const { url } = await apiFetch<{ url: string }>(`/api/admin/reviews/${encodeURIComponent(review.id)}`, "GET");
+      setPhoto(url);
+    } catch (err) {
+      notify(errorMessage(err, "Gagal memuat foto"));
+    }
+  };
+  return (
+    <div className="panel p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-display text-lg font-bold">{review.displayName}</p>
+            <Stars value={review.rating} />
+            <span className={cn("rounded-full border-2 border-ink px-2 py-0.5 text-xs font-bold", review.status === "published" ? "bg-green" : review.status === "hidden" ? "bg-ink/10" : "bg-yellow")}>{REVIEW_STATUS_LABEL[review.status]}</span>
+          </div>
+          <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-pink-deep"><BadgeCheck className="size-3.5" /> {REVIEW_BADGE[review.source]}</p>
+          <p className="mt-0.5 text-xs text-ink/55">
+            {formatDateTime(review.createdAt)}
+            {meta?.fullName ? ` · ${meta.fullName}` : ""}
+            {meta?.orderId ? ` · ${meta.orderId}` : ""}
+            {review.favoriteRestaurantName ? ` · favorit ${review.favoriteRestaurantName}` : ""}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {review.status !== "published" && <button type="button" className="btn-primary btn-sm min-h-11" onClick={publish}><Eye className="size-4" /> Publish</button>}
+          {review.status !== "hidden" && <button type="button" className="btn-ghost btn-sm min-h-11" onClick={onHide}><EyeOff className="size-4" /> Sembunyikan</button>}
+          <button type="button" className="btn-ghost btn-sm min-h-11" onClick={onReply}><MessageSquareReply className="size-4" /> Balas</button>
+        </div>
+      </div>
+      <p className="mt-3 text-sm whitespace-pre-line">{review.text}</p>
+      {review.hiddenReason && <p className="mt-2 text-xs font-semibold text-red-700">Disembunyikan: {HIDE_REASON_LABEL[review.hiddenReason]}</p>}
+      {review.reply && <p className="mt-2 rounded-lg bg-cream px-3 py-2 text-sm"><strong>Balasan:</strong> {review.reply.text}</p>}
+      {review.hasPhoto && (
+        photo ? (
+          <a href={photo} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-sm font-bold underline underline-offset-4"><ImageIcon className="size-4" /> Buka foto (link 5 menit)</a>
+        ) : (
+          <button type="button" className="mt-2 inline-flex min-h-11 items-center gap-1 text-sm font-bold underline underline-offset-4" onClick={viewPhoto}><ImageIcon className="size-4" /> Lihat foto</button>
+        )
+      )}
+    </div>
+  );
+}
+
+function InvitesPanel() {
+  const { admin, notify } = useStore();
+  const invites = useAdminInvites(admin);
+  const [label, setLabel] = useState("");
+  const [count, setCount] = useState("1");
+  const [days, setDays] = useState(String(INVITE_DEFAULT_DAYS));
+  const [busy, setBusy] = useState(false);
+  const [fresh, setFresh] = useState<FreshLink[]>([]);
+  const [filter, setFilter] = useState<ReviewInviteStatus | "all">("all");
+
+  const create = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ links: { id: string; token: string; label: string }[] }>("/api/admin/review-invites", "POST", { action: "create", label, count: Number(count), days: Number(days) });
+      const origin = window.location.origin;
+      setFresh((f) => [...res.links.map((l) => ({ id: l.id, label: l.label, url: `${origin}/ulasan/${l.token}` })), ...f]);
+      setLabel("");
+      notify(`${res.links.length} link dibuat`);
+    } catch (err) {
+      notify(errorMessage(err, "Gagal bikin link"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const revoke = async (id: string) => {
+    try {
+      await apiFetch("/api/admin/review-invites", "POST", { action: "revoke", id });
+      notify("Link dicabut");
+    } catch (err) {
+      notify(errorMessage(err, "Gagal mencabut link"));
+    }
+  };
+
+  const list = [...(invites ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).filter((i) => filter === "all" || i.status === filter);
+  const freshById = new Map(fresh.map((f) => [f.id, f]));
+
+  return (
+    <div className="space-y-6">
+      <form onSubmit={create} className="panel grid gap-3 p-5 sm:grid-cols-[1fr_120px_140px_auto] sm:items-end">
+        <div>
+          <label htmlFor="inv-label" className="label">Label</label>
+          <input id="inv-label" className="input" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={80} placeholder="Contoh: Kak Rina (langganan)" />
+        </div>
+        <div>
+          <label htmlFor="inv-count" className="label">Jumlah</label>
+          <input id="inv-count" className="input" type="number" min={1} max={INVITE_BULK_MAX} value={count} onChange={(e) => setCount(e.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="inv-days" className="label">Berlaku (hari)</label>
+          <input id="inv-days" className="input" type="number" min={1} max={365} value={days} onChange={(e) => setDays(e.target.value)} />
+        </div>
+        <button type="submit" disabled={busy} className="btn-primary min-h-12"><Link2 className="size-4" /> Bikin link</button>
+      </form>
+
+      {fresh.length > 0 && (
+        <section className="panel border-pink-deep p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-lg font-bold">Link baru</h2>
+            {fresh.length > 1 && (
+              <button type="button" className="btn-ghost btn-sm min-h-11" onClick={() => copy(fresh.map((f) => `${f.label}: ${f.url}`).join("\n"), notify, "Semua link disalin")}>
+                <Copy className="size-4" /> Salin semua
+              </button>
+            )}
+          </div>
+          <p className="mt-1 text-xs font-semibold text-red-700">Link cuma bisa disalin sekarang. Yang disimpan di server cuma hash-nya, jadi kalau halaman ditutup link-nya gak bisa ditampilin lagi.</p>
+          <ul className="mt-3 divide-y divide-ink/15">
+            {fresh.map((f) => (
+              <li key={f.id} className="flex flex-wrap items-center gap-2 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold">{f.label}</p>
+                  <p className="truncate text-xs text-ink/55">{f.url}</p>
+                </div>
+                <button type="button" className="btn-ghost btn-sm min-h-11" onClick={() => copy(f.url, notify)}><Copy className="size-4" /> Salin link</button>
+                <a href={shareWa(f.url)} target="_blank" rel="noreferrer" className="btn-primary btn-sm min-h-11 !bg-green"><Send className="size-4" /> Kirim via WhatsApp</a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section>
+        <div className="no-scrollbar flex gap-2 overflow-x-auto">
+          {(["all", "active", "used", "expired", "revoked"] as const).map((f) => (
+            <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={cn("min-h-11 shrink-0 rounded-full border-2 border-ink px-4 text-sm font-bold", filter === f ? "bg-pink" : "bg-paper hover:bg-pink-soft")}>
+              {f === "all" ? "Semua" : INVITE_STATUS_LABEL[f]} <span className="opacity-60">{f === "all" ? invites?.length ?? 0 : (invites ?? []).filter((i) => i.status === f).length}</span>
+            </button>
+          ))}
+        </div>
+        <ul className="panel mt-4 divide-y divide-ink/15">
+          {list.length === 0 && <li className="p-4 text-sm text-ink/55">Belum ada link.</li>}
+          {list.map((i) => {
+            const f = freshById.get(i.id);
+            return (
+              <li key={i.id} className="flex flex-wrap items-center gap-3 p-4">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold">{i.label}</p>
+                  <p className="text-xs text-ink/55">Dibuat {formatDateTime(i.createdAt)} · berlaku sampai {formatDateTime(i.expiresAt)}{i.usedAt ? ` · dipakai ${formatDateTime(i.usedAt)}` : ""}</p>
+                </div>
+                <span className={cn("rounded-full border-2 border-ink px-2 py-0.5 text-xs font-bold", i.status === "active" ? "bg-yellow" : i.status === "used" ? "bg-green" : "bg-ink/10")}>{INVITE_STATUS_LABEL[i.status]}</span>
+                {f && i.status === "active" && (
+                  <>
+                    <button type="button" className="btn-ghost btn-sm min-h-11" onClick={() => copy(f.url, notify)} aria-label={`Salin link ${i.label}`}><Copy className="size-4" /></button>
+                    <a href={shareWa(f.url)} target="_blank" rel="noreferrer" className="btn-ghost btn-sm min-h-11" aria-label={`Kirim ${i.label} via WhatsApp`}><Send className="size-4" /></a>
+                  </>
+                )}
+                {i.status === "active" && (
+                  <button type="button" className="btn-ghost btn-sm min-h-11 hover:!bg-red-100" onClick={() => revoke(i.id)}><XCircle className="size-4" /> Cabut</button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
+export function ReviewsManager() {
+  const { admin } = useStore();
+  const reviews = useAdminReviews(admin);
+  const metas = useAdminReviewMeta(admin);
+  const stats = useReviewStats();
+  const [tab, setTab] = useState<"reviews" | "invites">("reviews");
+  const [filter, setFilter] = useState<ReviewStatus>("pending");
+  const [hiding, setHiding] = useState<Review | null>(null);
+  const [replying, setReplying] = useState<Review | null>(null);
+  const metaById = new Map((metas ?? []).map((m) => [m.id, m]));
+  const all = [...(reviews ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const shown = all.filter((r) => r.status === filter);
+
+  return (
+    <>
+      <PageHeader kicker="Komunitas" title="Ulasan" />
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
+        <StatCard label="Rata-rata" value={stats ? averageRating(stats).toFixed(1) : "-"} hint={`${stats?.count ?? 0} ulasan dipublish`} tone="pink" />
+        <StatCard label="Menunggu" value={String(all.filter((r) => r.status === "pending").length)} hint="perlu dimoderasi" tone="yellow" />
+        <StatCard label="Disembunyikan" value={String(all.filter((r) => r.status === "hidden").length)} hint="gak tampil publik" />
+      </div>
+      <div className="mt-6 flex gap-2">
+        {(["reviews", "invites"] as const).map((t) => (
+          <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)} className={cn("min-h-11 rounded-lg border-2 border-ink px-4 text-sm font-bold", tab === t ? "bg-ink text-cream" : "bg-paper hover:bg-pink-soft")}>
+            {t === "reviews" ? "Moderasi" : "Link undangan"}
+          </button>
+        ))}
+      </div>
+      <div className="mt-6">
+        {tab === "invites" ? (
+          <InvitesPanel />
+        ) : (
+          <>
+            <div className="no-scrollbar flex gap-2 overflow-x-auto">
+              {(["pending", "published", "hidden"] as const).map((f) => (
+                <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={cn("min-h-11 shrink-0 rounded-full border-2 border-ink px-4 text-sm font-bold", filter === f ? "bg-pink" : "bg-paper hover:bg-pink-soft")}>
+                  {REVIEW_STATUS_LABEL[f]} <span className="opacity-60">{all.filter((r) => r.status === f).length}</span>
+                </button>
+              ))}
+            </div>
+            <p className="mt-3 text-xs text-ink/55">Admin cuma bisa publish, sembunyiin, atau balas. Isi dan rating ulasan gak bisa diubah.</p>
+            <div className="mt-4 space-y-3">
+              {reviews === null ? (
+                <p className="text-sm text-ink/60">Memuat ulasan...</p>
+              ) : shown.length === 0 ? (
+                <EmptyState title="Kosong" body="Gak ada ulasan di kategori ini." />
+              ) : (
+                shown.map((r) => <ReviewRow key={r.id} review={r} meta={metaById.get(r.id)} onHide={() => setHiding(r)} onReply={() => setReplying(r)} />)
+              )}
+            </div>
+          </>
+        )}
+      </div>
+      {hiding && <HideModal review={hiding} onClose={() => setHiding(null)} />}
+      {replying && <ReplyModal review={replying} onClose={() => setReplying(null)} />}
+    </>
+  );
+}

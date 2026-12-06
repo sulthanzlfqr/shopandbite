@@ -26,6 +26,8 @@ export function Footer() {
               <li><Link className="hover:text-pink-deep" href="/restaurants">Jelajahi Resto</Link></li>
               <li><Link className="hover:text-pink-deep" href="/#cara-pesan">Cara Pesan</Link></li>
               <li><Link className="hover:text-pink-deep" href="/#jadwal">Jadwal Jastip</Link></li>
+              <li><Link className="hover:text-pink-deep" href="/request">Request Resto</Link></li>
+              <li><Link className="hover:text-pink-deep" href="/ulasan">Ulasan Pelanggan</Link></li>
               <li><Link className="hover:text-pink-deep" href="/account/orders">Cek Pesanan</Link></li>
               <li><Link className="hover:text-pink-deep" href="/account">Akun Saya</Link></li>
               <li><Link className="hover:text-pink-deep" href="/ketentuan">Ketentuan Jastip</Link></li>

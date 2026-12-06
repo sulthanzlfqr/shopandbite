@@ -1,9 +1,12 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { jsonError, readJson, verifyRequest } from "@/lib/server/auth";
-import { loadPaymentSettings, orderCode, parseCreateOrder } from "@/lib/server/orders";
+import { HttpError, loadPaymentSettings, orderCode, parseCreateOrder } from "@/lib/server/orders";
 import { priceOrder } from "@/lib/order-pricing";
 import { paymentMethodAllowed } from "@/lib/payment-settings";
+import { toLocalIso } from "@/lib/data/convert";
+import { voucherReads, voucherWrites } from "@/lib/server/vouchers";
+import { prepareRedemption } from "@/lib/voucher-redeem";
 import type { Address, Batch, OrderAddressSnapshot, Product, Restaurant } from "@/lib/types";
 
 export async function POST(request: Request) {
@@ -95,13 +98,25 @@ export async function POST(request: Request) {
 
   for (let attempt = 0; attempt < 8; attempt++) {
     const id = `SNB-${batch.number}-${orderCode()}`;
-    const write = db.batch();
-    write.create(db.collection("orders").doc(id), data);
-    write.update(batchRef, { orderCount: FieldValue.increment(1) });
+    const orderRef = db.collection("orders").doc(id);
     try {
-      await write.commit();
+      await db.runTransaction(async (tx) => {
+        if ((await tx.get(orderRef)).exists) throw Object.assign(new Error("exists"), { code: 6 });
+        let voucherFields: Record<string, unknown> = { voucher: null, voucherDiscount: 0 };
+        let redemption: { code: string; discount: number } | null = null;
+        if (input.voucherCode) {
+          const prepared = await prepareRedemption(voucherReads(db, tx), input.voucherCode, token.uid, { subtotal, batchId: input.batchId, items }, toLocalIso(new Date()));
+          if ("error" in prepared) throw new HttpError(409, prepared.error);
+          redemption = { code: prepared.code, discount: prepared.discount };
+          voucherFields = { voucher: prepared.snapshot, voucherDiscount: prepared.discount, total: total - prepared.discount };
+        }
+        tx.create(orderRef, { ...data, ...voucherFields });
+        tx.update(batchRef, { orderCount: FieldValue.increment(1) });
+        if (redemption) voucherWrites(db, tx).redeem(redemption.code, token.uid, id, redemption.discount);
+      });
       return Response.json({ id }, { status: 201 });
     } catch (err) {
+      if (err instanceof HttpError) return jsonError(err.status, err.message);
       const code = (err as { code?: unknown }).code;
       if (code === 6 || code === "already-exists") continue;
       return jsonError(500, "Gagal bikin pesanan. Coba lagi ya.");

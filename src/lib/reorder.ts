@@ -1,0 +1,90 @@
+import { resolveFee } from "./fees";
+import type { Batch, Order, Product, Restaurant } from "./types";
+
+export type ReorderLine = {
+  productId: string;
+  name: string;
+  restaurantName: string;
+  qty: number;
+  price: number;
+  jastipFee: number;
+  oldPrice: number;
+  oldFee: number;
+  priceChanged: boolean;
+};
+
+export type ReorderMissing = { name: string; restaurantName: string; reason: string };
+
+export type ReorderPlan = { batchId: string | null; available: ReorderLine[]; unavailable: ReorderMissing[] };
+
+type MergedLine = { productId: string; name: string; restaurantName: string; qty: number; price: number; fee: number };
+
+export const REORDER_STATUSES = ["completed", "cancelled"] as const;
+
+export function canReorder(order: Pick<Order, "status">) {
+  return (REORDER_STATUSES as readonly string[]).includes(order.status);
+}
+
+export function planReorder(order: Pick<Order, "items">, catalog: { products: Product[]; restaurants: Restaurant[]; batches: Batch[] }): ReorderPlan {
+  const products = new Map(catalog.products.map((p) => [p.id, p]));
+  const restaurants = new Map(catalog.restaurants.map((r) => [r.id, r]));
+  const open = catalog.batches.filter((b) => b.status === "open");
+  const merged = new Map<string, MergedLine>();
+  for (const item of order.items) {
+    const productId = item.stockOut?.action === "replace" ? item.stockOut.from.productId : item.productId;
+    const name = item.stockOut?.action === "replace" ? item.stockOut.from.name : item.name;
+    const prev = merged.get(productId);
+    if (prev) prev.qty += item.qty;
+    else merged.set(productId, { productId, name, restaurantName: item.restaurantName, qty: item.qty, price: item.price, fee: item.jastipFee });
+  }
+
+  const unavailable: ReorderMissing[] = [];
+  const candidates: { line: MergedLine; product: Product; restaurant: Restaurant }[] = [];
+  for (const line of merged.values()) {
+    const product = products.get(line.productId);
+    if (!product) {
+      unavailable.push({ name: line.name, restaurantName: line.restaurantName, reason: "Menu ini udah gak dijual" });
+      continue;
+    }
+    const restaurant = restaurants.get(product.restaurantId);
+    if (!restaurant || !restaurant.isAvailable) {
+      unavailable.push({ name: product.name, restaurantName: restaurant?.name ?? line.restaurantName, reason: "Restonya lagi gak tersedia" });
+      continue;
+    }
+    if (!product.isAvailable || product.stock === "sold-out") {
+      unavailable.push({ name: product.name, restaurantName: restaurant.name, reason: "Lagi habis" });
+      continue;
+    }
+    if (!open.some((b) => product.batchIds.includes(b.id))) {
+      unavailable.push({ name: product.name, restaurantName: restaurant.name, reason: "Belum ada batch buka buat menu ini" });
+      continue;
+    }
+    candidates.push({ line, product, restaurant });
+  }
+
+  const batch = [...open].sort((a, b) => {
+    const count = (x: Batch) => candidates.filter((c) => c.product.batchIds.includes(x.id)).length;
+    return count(b) - count(a) || a.shoppingDate.localeCompare(b.shoppingDate);
+  })[0];
+
+  const available: ReorderLine[] = [];
+  for (const { line, product, restaurant } of candidates) {
+    if (!batch || !product.batchIds.includes(batch.id)) {
+      unavailable.push({ name: product.name, restaurantName: restaurant.name, reason: "Gak ada di batch yang sama dengan menu lainnya" });
+      continue;
+    }
+    const fee = resolveFee(product, restaurant);
+    available.push({
+      productId: product.id,
+      name: product.name,
+      restaurantName: restaurant.name,
+      qty: Math.min(line.qty, 20),
+      price: product.price,
+      jastipFee: fee.amount,
+      oldPrice: line.price,
+      oldFee: line.fee,
+      priceChanged: product.price !== line.price || fee.amount !== line.fee,
+    });
+  }
+  return { batchId: available.length ? batch.id : null, available, unavailable };
+}

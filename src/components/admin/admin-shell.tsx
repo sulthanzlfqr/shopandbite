@@ -15,6 +15,9 @@ import {
   Settings,
   Store,
   Wallet,
+  BadgePercent,
+  MessageSquareHeart,
+  Star,
   Landmark,
   X,
 } from "lucide-react";
@@ -31,6 +34,9 @@ const nav = [
   { href: "/admin/shopping-list", label: "Shopping List", icon: ClipboardList },
   { href: "/admin/finance", label: "Finance", icon: Wallet },
   { href: "/admin/payments", label: "Pembayaran", icon: Landmark },
+  { href: "/admin/vouchers", label: "Voucher", icon: BadgePercent },
+  { href: "/admin/requests", label: "Request Resto", icon: MessageSquareHeart },
+  { href: "/admin/reviews", label: "Ulasan", icon: Star },
   { href: "/admin/settings", label: "Settings", icon: Settings },
 ];
 

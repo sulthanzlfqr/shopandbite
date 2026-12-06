@@ -349,6 +349,7 @@ function OrderDrawer({
           <div className="mt-3 space-y-1.5 border-t-2 border-dashed border-ink pt-3">
             <SummaryRow label="Product cost" value={rupiah(order.subtotal)} />
             <SummaryRow label="Jastip fee" value={rupiah(order.jastipTotal)} />
+            {order.voucher && <SummaryRow label={`Voucher ${order.voucher.code}${order.voucher.released ? " (kuota dikembalikan)" : ""}`} value={`-${rupiah(order.voucher.discount)}`} />}
             {order.deliveryFee > 0 && <SummaryRow label="Ongkir (order lama)" value={rupiah(order.deliveryFee)} />}
             <SummaryRow label="Total payment" value={rupiah(order.total)} strong />
           </div>

@@ -3,10 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ArrowLeft, ChevronRight, Loader2, LogOut, MapPin, MessageCircle, Pencil, Plus, ReceiptText, Settings, Store, Truck, XCircle } from "lucide-react";
+import { ArrowLeft, ChevronRight, Loader2, LogOut, MapPin, MessageCircle, Pencil, Plus, ReceiptText, RotateCcw, Settings, Star, Store, Truck, XCircle } from "lucide-react";
 import { AddressCard, AddressForm, blankAddress } from "@/components/account/address-form";
 import { CancelRefundStatus, OrderTimeline } from "@/components/account/order-timeline";
 import { ProofUpload } from "@/components/shop/proof-upload";
+import { ReorderModal } from "@/components/account/reorder-modal";
+import { ReviewForm } from "@/components/shop/review-form";
+import { useOrderReviewed } from "@/lib/data/reviews";
+import { canReorder } from "@/lib/reorder";
 import { Modal } from "@/components/modal";
 import { Avatar } from "@/components/shop/navbar";
 import { EmptyState, OrderStatusBadge, PaymentMethodBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
@@ -30,10 +34,10 @@ function LoginGate({ next }: { next: string }) {
   );
 }
 
-function OrderCard({ order }: { order: Order }) {
+function OrderCard({ order, onReorder }: { order: Order; onReorder?: () => void }) {
   const restaurants = Array.from(new Set(order.items.map((i) => i.restaurantName)));
   const count = order.items.reduce((s, i) => s + i.qty, 0);
-  return (
+  const card = (
     <Link href={`/account/orders/${order.id}`} className="group block rounded-xl border-2 border-ink bg-paper p-4 transition hover:-translate-y-0.5 hover:shadow-hard sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -60,6 +64,15 @@ function OrderCard({ order }: { order: Order }) {
         </p>
       </div>
     </Link>
+  );
+  if (!onReorder || !canReorder(order)) return card;
+  return (
+    <div className="space-y-2">
+      {card}
+      <button type="button" onClick={onReorder} className="btn-ghost btn-sm min-h-11 w-full">
+        <RotateCcw className="size-4" /> Pesan lagi
+      </button>
+    </div>
   );
 }
 
@@ -220,6 +233,7 @@ const TABS = [
 export function AccountOrdersPage() {
   const { customer, hydrated, ordersReady, orders } = useStore();
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("all");
+  const [reorder, setReorder] = useState<Order | null>(null);
   if (!hydrated || !ordersReady) return <div className="h-[70vh]" />;
   if (!customer) return <LoginGate next="/account/orders" />;
 
@@ -248,9 +262,10 @@ export function AccountOrdersPage() {
         {list.length === 0 ? (
           <EmptyState title="Belum ada di sini" body={tab === "all" ? "Kamu belum pernah pesan. Yuk mulai jajan!" : "Gak ada pesanan di kategori ini."} action={tab === "all" ? <Link href="/restaurants" className="btn-primary mt-2">Jelajahi resto</Link> : undefined} />
         ) : (
-          list.map((o) => <OrderCard key={o.id} order={o} />)
+          list.map((o) => <OrderCard key={o.id} order={o} onReorder={() => setReorder(o)} />)
         )}
       </div>
+      {reorder && <ReorderModal order={reorder} onClose={() => setReorder(null)} />}
     </div>
   );
 }
@@ -380,12 +395,16 @@ function EditOrderModal({ order, addresses, onClose }: { order: Order; addresses
 }
 
 export function AccountOrderDetail({ id }: { id: string }) {
-  const { customer, hydrated, ordersReady, orders, batches, paymentSettings } = useStore();
+  const { customer, hydrated, ordersReady, orders, batches, paymentSettings, restaurants, notify } = useStore();
   const [cancelOpen, setCancelOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [reorderOpen, setReorderOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const found = customer ? orders.find((o) => o.id === id && o.customerId === customer.id) : undefined;
+  const review = useOrderReviewed(id, found?.status === "completed");
   if (!hydrated || !ordersReady) return <div className="h-[70vh]" />;
   if (!customer) return <LoginGate next={`/account/orders/${id}`} />;
-  const order = orders.find((o) => o.id === id && o.customerId === customer.id);
+  const order = found;
   if (!order) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-20">
@@ -456,6 +475,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
             <div className="space-y-2">
               <SummaryRow label="Subtotal produk" value={rupiah(order.subtotal)} />
               <SummaryRow label="Fee jastip" value={rupiah(order.jastipTotal)} />
+              {order.voucher && <SummaryRow label={`Voucher ${order.voucher.code}`} value={`−${rupiah(order.voucher.discount)}`} />}
               {order.deliveryFee > 0 && <SummaryRow label="Ongkir (pesanan lama)" value={rupiah(order.deliveryFee)} />}
               <SummaryRow label="Total bayar" value={rupiah(order.total)} strong />
             </div>
@@ -483,6 +503,20 @@ export function AccountOrderDetail({ id }: { id: string }) {
           </section>
 
           <div className="space-y-2">
+            {order.status === "completed" && !review.loading && (
+              review.reviewed ? (
+                <p className="rounded-lg border-2 border-dashed border-ink px-3 py-2 text-center text-sm">Makasih udah kasih ulasan buat pesanan ini!</p>
+              ) : (
+                <button type="button" onClick={() => setReviewOpen(true)} className="btn-primary w-full">
+                  <Star className="size-4" /> Kasih ulasan
+                </button>
+              )
+            )}
+            {canReorder(order) && (
+              <button type="button" onClick={() => setReorderOpen(true)} className="btn-ghost w-full">
+                <RotateCcw className="size-4" /> Pesan lagi
+              </button>
+            )}
             {editable && (
               <button type="button" onClick={() => setEditOpen(true)} className="btn-ghost w-full">
                 <Pencil className="size-4" /> Ubah alamat atau catatan
@@ -504,6 +538,22 @@ export function AccountOrderDetail({ id }: { id: string }) {
 
       {cancelOpen && <CancelRequestModal order={order} onClose={() => setCancelOpen(false)} />}
       {editOpen && <EditOrderModal order={order} addresses={customer.addresses} onClose={() => setEditOpen(false)} />}
+      {reorderOpen && <ReorderModal order={order} onClose={() => setReorderOpen(false)} />}
+      {reviewOpen && (
+        <Modal open onClose={() => setReviewOpen(false)} title="Kasih ulasan">
+          <ReviewForm
+            target={{ source: "order", orderId: order.id }}
+            fullName={customer.name}
+            restaurants={restaurants.filter((r) => order.restaurantIds.includes(r.id))}
+            defaultRestaurantId={order.restaurantIds.length === 1 ? order.restaurantIds[0] : undefined}
+            onDone={() => {
+              setReviewOpen(false);
+              review.markReviewed();
+              notify("Ulasan terkirim! Bakal tampil setelah dicek admin.");
+            }}
+          />
+        </Modal>
+      )}
     </div>
   );
 }

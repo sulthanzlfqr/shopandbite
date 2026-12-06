@@ -27,9 +27,9 @@ npm start
 
 ## Routes
 
-Customer: `/`, `/restaurants`, `/restaurants/[slug]`, `/cart`, `/checkout`, `/payment?order=ID`, `/login`, `/account`, `/account/orders`, `/account/orders/[id]`, `/track`
+Customer: `/`, `/restaurants`, `/restaurants/[slug]`, `/cart`, `/checkout`, `/payment?order=ID`, `/login`, `/account`, `/account/orders`, `/account/orders/[id]`, `/track`, `/request`, `/ulasan`, `/ulasan/[token]`
 
-Owner: `/admin/login` (password bebas, min. 4 karakter), `/admin/dashboard`, `/admin/orders`, `/admin/restaurants`, `/admin/menu`, `/admin/batches`, `/admin/shopping-list`, `/admin/finance`
+Owner: `/admin/login` (password bebas, min. 4 karakter), `/admin/dashboard`, `/admin/orders`, `/admin/restaurants`, `/admin/menu`, `/admin/batches`, `/admin/shopping-list`, `/admin/finance`, `/admin/vouchers`, `/admin/requests`, `/admin/reviews`
 
 Akun demo customer: klik "Lanjut dengan Google" → pilih Nadia Putri (sudah punya 2 alamat & riwayat pesanan).
 
@@ -89,6 +89,13 @@ Label & nota packing dicetak dari `/admin/print?batch=<id>` atau `/admin/print?o
 Semua perubahan dokumen order lewat route handler + Admin SDK; rules Firestore menolak tulis order dari client.
 
 Koleksi Firestore yang dipakai server (gak bisa diakses dari client): `paymentRefs` (klaim nomor referensi), `proofHashes` (klaim hash gambar), `rateLimits`.
+
+## Request resto, voucher, ulasan
+
+- **Request resto** (`/request`): request disimpan di `restaurantRequests/ig_<username>`, jadi satu username IG cuma bisa punya satu request. Request baru berstatus `review` dan baru tampil setelah dipublish admin di `/admin/requests`. Vote disimpan di `restaurantRequests/<id>/votes/<uid>`, dan `voteCount` diubah dalam transaksi yang sama. Maksimal 3 request per user per 24 jam.
+- **Voucher** (`/admin/vouchers`): cuma motong fee jastip, harga produk gak kena. Dicek di `/api/vouchers/check` (maks 10 percobaan per 10 menit per user). Kalau lolos, order dan pemakaian voucher ditulis dalam satu transaksi di `/api/orders`, jadi kuota gak bisa kelebihan. Kuota balik kalau order dibatalkan (setujui pembatalan, atau status diubah ke `cancelled`). Snapshot voucher disimpan di `orders/<id>.voucher`.
+- **Ulasan**: dari pesanan selesai (badge "Pesanan terverifikasi") atau dari link undangan `/ulasan/<token>` (badge "Pelanggan setia"). Link dibuat di `/admin/reviews`. Yang disimpan di server cuma hash SHA-256 token-nya, jadi link cuma bisa disalin sesaat setelah dibuat. Ulasan baru berstatus `pending`, dan admin cuma bisa publish, sembunyikan (wajib alasan), atau balas. Foto disimpan di R2 private `review-photos/`, lalu baru disalin ke bucket publik `reviews/` waktu dipublish. Rata-rata rating ada di `stats/reviews`.
+- Query ulasan publik butuh index komposit `reviews (status, publishedAt desc)` di `firestore.indexes.json`. Deploy pakai `firebase deploy --only firestore:indexes`.
 
 ## Migrasi v1.3
 

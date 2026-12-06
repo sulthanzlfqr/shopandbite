@@ -7,6 +7,7 @@ import { batchLabel } from "@/lib/availability";
 import { cn, rupiah } from "@/lib/format";
 import { newId, useStore } from "@/lib/store";
 import { effectiveTotals, itemRefundTotal } from "@/lib/order-rules";
+import { effectiveVoucherDiscount, netJastip } from "@/lib/vouchers";
 
 export default function FinancePage() {
   const { orders, batches, expenses, addExpense, removeExpense, notify } = useStore();
@@ -20,7 +21,8 @@ export default function FinancePage() {
   const scopedExpenses = expenses.filter(inScope);
 
   const productCost = paid.reduce((s, o) => s + effectiveTotals(o).subtotal, 0);
-  const jastip = paid.reduce((s, o) => s + effectiveTotals(o).jastip, 0);
+  const jastip = paid.reduce((s, o) => s + netJastip(o, effectiveTotals(o).jastip), 0);
+  const voucherTotal = paid.reduce((s, o) => s + effectiveVoucherDiscount(o, effectiveTotals(o).jastip), 0);
   const itemRefunds = paid.reduce((s, o) => s + itemRefundTotal(o), 0);
   const opex = scopedExpenses.reduce((s, e) => s + e.amount, 0);
   const cashIn = productCost + jastip;
@@ -30,7 +32,7 @@ export default function FinancePage() {
   const perBatch = batches
     .map((b) => {
       const os = orders.filter((o) => o.batchId === b.id && o.paymentStatus === "paid" && o.status !== "cancelled");
-      const j = os.reduce((s, o) => s + effectiveTotals(o).jastip, 0);
+      const j = os.reduce((s, o) => s + netJastip(o, effectiveTotals(o).jastip), 0);
       const e = expenses.filter((x) => x.batchId === b.id).reduce((s, x) => s + x.amount, 0);
       return { b, orders: os.length, cost: os.reduce((s, o) => s + effectiveTotals(o).subtotal, 0), j, e, profit: j - e };
     })
@@ -65,7 +67,7 @@ export default function FinancePage() {
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5 [&>*:last-child]:col-span-2 xl:[&>*:last-child]:col-span-1">
         <StatCard label="Total product cost" value={rupiah(productCost)} hint="uang titipan, dibelanjakan" />
-        <StatCard label="Jastip revenue" value={rupiah(jastip)} hint="pendapatan inti" tone="pink" />
+        <StatCard label="Jastip revenue" value={rupiah(jastip)} hint={voucherTotal > 0 ? `bersih, udah dipotong voucher ${rupiah(voucherTotal)}` : "pendapatan inti"} tone="pink" />
         <StatCard label="Refund item" value={rupiah(itemRefunds)} hint="stok habis, dikembalikan" />
         <StatCard label="Operational expenses" value={rupiah(opex)} hint={`${scopedExpenses.length} catatan`} tone="yellow" />
         <StatCard label="Estimated profit" value={rupiah(profit)} hint={`margin ${margin}% dari fee`} tone="ink" />
@@ -81,7 +83,7 @@ export default function FinancePage() {
           <div className="flex items-center overflow-hidden border-l-2 border-ink bg-pink-strong px-2 whitespace-nowrap text-ink" style={{ width: share(jastip) }}>Jastip</div>
         </div>
         <p className="mt-3 text-sm text-ink/70">
-          Product cost adalah uang customer yang dipakai belanja di toko, <strong>bukan pendapatan</strong>. Ongkir dibayar customer langsung ke kurir, jadi gak masuk sini. Profit dihitung dari fee jastip dikurangi biaya operasional. Item yang direfund karena stok habis udah dikurangi.
+          Product cost adalah uang customer yang dipakai belanja di toko, <strong>bukan pendapatan</strong>. Ongkir dibayar customer langsung ke kurir, jadi gak masuk sini. Profit dihitung dari fee jastip dikurangi biaya operasional. Item yang direfund karena stok habis dan potongan voucher udah dikurangi.
         </p>
       </section>
 
