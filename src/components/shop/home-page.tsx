@@ -140,7 +140,6 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
                 </div>
               </Link>
             )}
-            <UrgentOrderNote compact enabled={acceptDadakan} className="mt-4 shadow-hard-sm" />
           </div>
 
           <div className="relative hidden sm:block lg:col-span-5">
