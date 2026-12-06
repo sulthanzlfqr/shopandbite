@@ -81,6 +81,7 @@ export type AdminValue = {
   paymentRecipientNames: string[];
   orderWindowDays: number;
   lookupOrder: (id: string) => Promise<Order | null>;
+  focusProofCheck: (id: string | null) => void;
   updateOrder: (id: string, patch: Partial<Order>) => void;
   adminOrderAction: (id: string, action: AdminOrderAction) => Promise<void>;
   saveBankAccounts: (accounts: BankAccount[]) => Promise<void>;

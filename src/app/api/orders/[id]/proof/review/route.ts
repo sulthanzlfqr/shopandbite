@@ -1,8 +1,8 @@
-import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { normalizeOrderId } from "@/lib/server/orders";
-import { releaseReferenceTx } from "@/lib/server/proof";
+import { fieldOps, proofCheckRef, releaseReferenceTx } from "@/lib/server/proof";
+import { reviewWrites } from "@/lib/proof/internal";
 import type { Order } from "@/lib/types";
 
 class HttpError extends Error {
@@ -27,31 +27,19 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]
   const db = adminDb();
   const ref = db.collection("orders").doc(id);
   const verifiedBy = token.email ?? token.uid;
+  const internalRef = proofCheckRef(db, id);
   try {
     await db.runTransaction(async (tx) => {
-      const order = (await tx.get(ref)).data() as Order | undefined;
+      const [orderSnap, internalSnap] = await Promise.all([tx.get(ref), tx.get(internalRef)]);
+      const order = orderSnap.data() as Order | undefined;
       if (!order) throw new HttpError(404, "Pesanan gak ketemu.");
       if (order.status === "cancelled") throw new HttpError(409, "Pesanan ini udah dibatalkan.");
       if (order.paymentStatus === "paid" || order.paymentStatus === "refunded") throw new HttpError(409, "Pembayaran pesanan ini udah diproses.");
-      const base = { verifiedBy, verifiedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() };
-      if (body.action === "approve") {
-        tx.update(ref, {
-          ...base,
-          paymentStatus: "paid",
-          proofRejection: null,
-          status: order.status === "awaiting-payment" || order.status === "pending-confirmation" ? "processing" : order.status,
-        });
-        return;
-      }
-      const claimed = order.proofCheck?.reference;
-      const release = claimed ? await releaseReferenceTx(db, tx, claimed, id) : null;
+      const writes = reviewWrites(body.action as "approve" | "reject", order, internalSnap.data() as Order["proofCheck"] | undefined ?? undefined, { reason, verifiedBy }, fieldOps);
+      const release = writes.releaseReference ? await releaseReferenceTx(db, tx, writes.releaseReference, id) : null;
       release?.();
-      tx.update(ref, {
-        ...base,
-        paymentStatus: "rejected",
-        proofRejection: { reason, at: FieldValue.serverTimestamp() },
-        ...(order.proofCheck ? { "proofCheck.reference": null } : {}),
-      });
+      if (writes.internalWrite) tx.set(internalRef, writes.internalWrite, { merge: true });
+      tx.update(ref, writes.orderPatch);
     });
   } catch (err) {
     if (err instanceof HttpError) return jsonError(err.status, err.message);

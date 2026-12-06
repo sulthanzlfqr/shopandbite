@@ -59,6 +59,11 @@ service cloud.firestore {
     match /orders/{orderId} {
       allow read: if isAdmin() || (signedIn() && resource.data.customerId == request.auth.uid);
       allow create, update, delete: if false;
+
+      match /internal/{docId} {
+        allow read: if isAdmin();
+        allow write: if false;
+      }
     }
 
     match /shopping/{batchId} {

@@ -176,3 +176,14 @@ Langkah mencabut:
 3. Kalau hasilnya benar, jalankan tanpa `--dry-run`. Script menghapus klaim `admin` dan memanggil `revokeRefreshTokens`, jadi semua sesi akun itu langsung putus.
 
 Kalau langkah 3 belum sempat dijalankan, akun yang udah dikeluarkan dari `OWNER_EMAILS` tetap ditolak semua route admin. Begitu akun itu login lagi lewat `/admin/login`, `/api/admin/claim` otomatis menghapus klaimnya dan mencabut refresh token-nya. Rules Firestore cuma bisa membaca klaim, jadi listener admin di browser yang masih terbuka baru berhenti setelah ID token yang lama kedaluwarsa (paling lama 1 jam).
+
+## Migrasi proofCheck ke dokumen internal
+
+Hasil pra-cek bukti bayar sekarang disimpan di `orders/{id}/internal/proofCheck` yang cuma bisa dibaca admin. Dokumen order cuma menyimpan `proofState`: `submitted`, `needs_reupload`, `verified`, atau `rejected`. `scripts/migrate-proofcheck-internal.ts` memindahkan `proofCheck` lama dan mengisi `proofState` untuk order yang udah ada.
+
+```bash
+npm run migrate:proofcheck -- --dry-run
+npm run migrate:proofcheck
+```
+
+Deploy rules Firestore yang baru dulu, baru jalankan migrasi tanpa `--dry-run`. Route admin tetap bisa membaca `proofCheck` lama selama migrasi belum jalan.

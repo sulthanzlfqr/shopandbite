@@ -7,7 +7,7 @@ export const UPLOAD_LIMIT_MESSAGE = "Kamu udah upload bukti 3 kali. Kirim buktin
 
 export const AWAITING_VERIFICATION: PaymentStatus[] = ["proof-submitted", "verification"];
 
-type ProofOrder = Pick<Order, "status" | "paymentStatus"> & Partial<Pick<Order, "proof" | "proofCheck" | "proofUploads">>;
+type ProofOrder = Pick<Order, "status" | "paymentStatus"> & Partial<Pick<Order, "proof" | "proofCheck" | "proofUploads" | "proofState">>;
 
 export function uploadsUsed(order: ProofOrder) {
   return order.proofUploads ?? 0;
@@ -18,6 +18,7 @@ export function uploadLimitReached(order: ProofOrder) {
 }
 
 export function proofNeedsReupload(order: ProofOrder) {
+  if (order.proofState) return order.proofState === "needs_reupload";
   return !!order.proofCheck && order.proofCheck.status === "unreadable" && order.proofCheck.unclear;
 }
 

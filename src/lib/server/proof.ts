@@ -5,6 +5,8 @@ import { FieldValue, type Firestore, type Transaction } from "firebase-admin/fir
 import type { ClaimStore } from "@/lib/proof/check";
 import { createExtractor, DEFAULT_GEMINI_MODEL } from "@/lib/proof/extract";
 import { takeSlot } from "@/lib/proof/rate-limit";
+import type { FieldOps } from "@/lib/proof/internal";
+import { INTERNAL_COLLECTION, PROOF_CHECK_DOC } from "@/lib/proof/state";
 
 export function geminiModel() {
   return process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
@@ -66,4 +68,14 @@ export async function recipientNames(db: Firestore) {
   const snap = await db.collection("settings").doc("payment").get();
   const names = snap.data()?.paymentRecipientNames;
   return Array.isArray(names) ? names.filter((n): n is string => typeof n === "string" && n.trim().length > 0) : [];
+}
+
+export const fieldOps: FieldOps = {
+  now: () => FieldValue.serverTimestamp(),
+  increment: (n) => FieldValue.increment(n),
+  remove: () => FieldValue.delete(),
+};
+
+export function proofCheckRef(db: Firestore, orderId: string) {
+  return db.collection("orders").doc(orderId).collection(INTERNAL_COLLECTION).doc(PROOF_CHECK_DOC);
 }

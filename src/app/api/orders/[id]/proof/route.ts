@@ -4,7 +4,8 @@ import { headObject, IMAGE_TYPES, presignPut, privateBucket } from "@/lib/r2";
 import { jsonError, readJson, verifyRequest } from "@/lib/server/auth";
 import { normalizeOrderId } from "@/lib/server/orders";
 import { proofStageOpen, UPLOAD_LIMIT_MESSAGE, uploadLimitReached, MAX_PROOF_SIZE } from "@/lib/proof/rules";
-import { releaseReferenceTx } from "@/lib/server/proof";
+import { fieldOps, proofCheckRef, releaseReferenceTx } from "@/lib/server/proof";
+import { previousReference, uploadPatch } from "@/lib/proof/internal";
 import type { Order } from "@/lib/types";
 import { PRESIGN_LIMIT_MESSAGE, presignAllowed } from "@/lib/rate/rules";
 
@@ -72,23 +73,17 @@ export async function PUT(request: Request, ctx: RouteContext<"/api/orders/[id]/
 
   const db = adminDb();
   const ref = db.collection("orders").doc(id);
+  const internalRef = proofCheckRef(db, id);
   try {
     await db.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
+      const [snap, internalSnap] = await Promise.all([tx.get(ref), tx.get(internalRef)]);
       const order = snap.data() as Order | undefined;
       checkOrder(order, token.uid);
-      const oldRef = order?.proofCheck?.reference;
+      const oldRef = previousReference(order, internalSnap.data() as { reference?: string | null } | undefined);
       const release = oldRef ? await releaseReferenceTx(db, tx, oldRef, id) : null;
       release?.();
-      tx.update(ref, {
-        proof: { key, uploadedAt: FieldValue.serverTimestamp(), contentType },
-        paymentStatus: "proof-submitted",
-        proofUploaded: true,
-        proofUploads: FieldValue.increment(1),
-        proofCheck: null,
-        proofRejection: null,
-        updatedAt: FieldValue.serverTimestamp(),
-      });
+      if (internalSnap.exists) tx.delete(internalRef);
+      tx.update(ref, uploadPatch({ key, contentType, uploadedBy: "customer", countUpload: true }, fieldOps));
     });
   } catch (err) {
     if (err instanceof HttpError) return jsonError(err.status, err.message);

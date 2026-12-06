@@ -1,10 +1,16 @@
 import { tsToLocal } from "@/lib/data/convert";
 import type { Order, OrderAddressSnapshot, OrderItem, ProofCheck } from "@/lib/types";
 
+export type ProofCheckDoc = Omit<ProofCheck, "checkedAt"> & { checkedAt: unknown; proofKey?: string | null };
+
+export function proofCheckFromDoc(d: ProofCheckDoc): ProofCheck & { proofKey?: string | null } {
+  return { ...d, reasons: d.reasons ?? [], checkedAt: tsToLocal(d.checkedAt) };
+}
+
 export type OrderDoc = Omit<Order, "id" | "createdAt" | "addressId" | "addressLabel" | "address" | "city" | "proof" | "notes" | "proofCheck" | "proofRejection" | "verifiedAt" | "termsAcceptedAt" | "printedAt"> & {
   termsAcceptedAt?: unknown;
   printedAt?: unknown;
-  proofCheck?: (Omit<ProofCheck, "checkedAt"> & { checkedAt: unknown }) | null;
+  proofCheck?: ProofCheckDoc | null;
   proofRejection?: { reason: string; at: unknown } | null;
   verifiedAt?: unknown;
   notes?: string | null;
@@ -51,7 +57,9 @@ export function orderFromDoc(id: string, d: OrderDoc): Order {
     proof: d.proof ? { key: d.proof.key, contentType: d.proof.contentType, uploadedAt: tsToLocal(d.proof.uploadedAt) } : null,
     courierTracking: d.courierTracking || undefined,
     proofUploads: d.proofUploads ?? 0,
-    proofCheck: d.proofCheck ? { ...d.proofCheck, reasons: d.proofCheck.reasons ?? [], checkedAt: tsToLocal(d.proofCheck.checkedAt) } : null,
+    proofState: d.proofState ?? null,
+    proofPresigns: d.proofPresigns ?? 0,
+    proofCheck: d.proofCheck ? proofCheckFromDoc(d.proofCheck) : null,
     proofRejection: d.proofRejection ? { reason: d.proofRejection.reason, at: tsToLocal(d.proofRejection.at) } : null,
     verifiedBy: d.verifiedBy || undefined,
     verifiedAt: d.verifiedAt ? tsToLocal(d.verifiedAt) : undefined,

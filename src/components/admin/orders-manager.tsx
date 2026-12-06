@@ -111,7 +111,7 @@ const PAYMENT_STATUSES = Object.keys(PAYMENT_STATUS_LABEL) as PaymentStatus[];
 
 export function OrdersManager() {
   const params = useSearchParams();
-  const { orders, batches, updateOrder, notify, paymentSettings, lookupOrder, orderWindowDays } = useStore();
+  const { orders, batches, updateOrder, notify, paymentSettings, lookupOrder, orderWindowDays, focusProofCheck } = useStore();
   const banks = paymentSettings.bankAccounts;
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<OrderStatus | "all" | "cancel-request">("all");
@@ -142,6 +142,12 @@ export function OrdersManager() {
 
   const selected = orders.find((o) => o.id === openId) ?? null;
   const missingOpen = openId && !selected ? openId : null;
+  const selectedId = selected?.id ?? null;
+
+  useEffect(() => {
+    focusProofCheck(selectedId);
+    return () => focusProofCheck(null);
+  }, [selectedId, focusProofCheck]);
 
   useEffect(() => {
     if (!missingOpen) return;

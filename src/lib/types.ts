@@ -259,6 +259,8 @@ export type Order = {
   courierTracking?: string;
   proofUploads?: number;
   proofCheck?: ProofCheck | null;
+  proofState?: "submitted" | "needs_reupload" | "verified" | "rejected" | null;
+  proofPresigns?: number;
   proofRejection?: ProofRejection | null;
   verifiedBy?: string;
   verifiedAt?: string;

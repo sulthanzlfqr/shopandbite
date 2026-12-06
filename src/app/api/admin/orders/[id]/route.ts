@@ -2,6 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { toLocalIso } from "@/lib/data/convert";
 import { ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/format";
+import { stateForPayment } from "@/lib/proof/state";
 import { cancelRefundPlan, decideCancel, markItemRefunded, markRefunded, refundItem, replaceItem, type RuleResult } from "@/lib/order-rules";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { HttpError, normalizeOrderId } from "@/lib/server/orders";
@@ -85,7 +86,9 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
         const voucherPatch = releaseOnStatusChange(order, id, update.status, voucherWrites(db, tx));
         const plan = update.status === "cancelled" && order.status !== "cancelled" && !order.refund ? cancelRefundPlan(order) : null;
         const refundPatch = plan ? { refund: { status: "pending", amount: plan.amount, ...(plan.needsCheck ? { needsCheck: true } : {}) } } : {};
-        tx.update(ref, { ...update.patch, ...voucherPatch, ...refundPatch, updatedAt: FieldValue.serverTimestamp() });
+        const nextState = update.patch.paymentStatus && order.proof ? stateForPayment(update.patch.paymentStatus as Order["paymentStatus"], order.proofState) : undefined;
+        const statePatch = nextState && nextState !== order.proofState ? { proofState: nextState } : {};
+        tx.update(ref, { ...update.patch, ...voucherPatch, ...refundPatch, ...statePatch, updatedAt: FieldValue.serverTimestamp() });
         if (statusBatch && statusBatchExists) tx.update(statusBatch, { orderCount: FieldValue.increment(update.status === "cancelled" ? -1 : 1) });
         return;
       }

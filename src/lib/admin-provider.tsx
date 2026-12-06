@@ -9,6 +9,8 @@ import { firestoreErrorMessage } from "./data/convert";
 import { orderFromDoc, type OrderDoc } from "./data/order-doc";
 import { ADMIN_ORDER_WINDOW_DAYS, useAdminOrders } from "./data/orders";
 import { usePaymentSettings } from "./data/payment-settings";
+import { useProofChecks } from "./data/proof-checks";
+import { AWAITING_VERIFICATION } from "./proof/rules";
 import { resolveFee } from "./fees";
 import { firestore } from "./firebase/client";
 import { putWithProgress } from "./image-canvas";
@@ -39,11 +41,25 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const raw = useMemo(() => ({ restaurants: live.restaurants, products: live.products, batches: live.batches, paymentSettings }), [live.restaurants, live.products, live.batches, paymentSettings]);
   const catalog = useCatalogValue(raw, { ready: live.catalogReady, effective: false, paymentReady: paymentSettingsReady });
 
-  const orders = useMemo(() => {
+  const [proofFocus, setProofFocus] = useState<string | null>(null);
+  const baseOrders = useMemo(() => {
     if (!extra.length) return recent.orders;
     const ids = new Set(recent.orders.map((o) => o.id));
     return [...recent.orders, ...extra.filter((o) => !ids.has(o.id))];
   }, [recent.orders, extra]);
+  const watchedProofIds = useMemo(() => {
+    const ids = baseOrders.filter((o) => o.status !== "cancelled" && AWAITING_VERIFICATION.includes(o.paymentStatus)).map((o) => o.id);
+    if (proofFocus) ids.unshift(proofFocus);
+    return ids;
+  }, [baseOrders, proofFocus]);
+  const proofChecks = useProofChecks(watchedProofIds);
+  const orders = useMemo(
+    () => baseOrders.map((o) => {
+      const entry = proofChecks[o.id];
+      return entry ? { ...o, proofCheck: entry.check ?? o.proofCheck ?? null } : o;
+    }),
+    [baseOrders, proofChecks],
+  );
 
   const stateRef = useRef({ restaurants: catalog.restaurants, products: catalog.products, rawProducts: catalog.rawProducts, batches: catalog.batches, orders });
   useEffect(() => {
@@ -303,6 +319,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     paymentRecipientNames: adminData.paymentRecipientNames,
     orderWindowDays: ADMIN_ORDER_WINDOW_DAYS,
     lookupOrder,
+    focusProofCheck: setProofFocus,
     updateOrder,
     adminOrderAction,
     saveBankAccounts,

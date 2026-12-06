@@ -1,4 +1,4 @@
-import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { Timestamp } from "firebase-admin/firestore";
 import { after } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
 import { paymentMethodLabel } from "@/lib/format";
@@ -8,28 +8,29 @@ import { runProofCheck } from "@/lib/proof/check";
 import { preprocessProof } from "@/lib/proof/image";
 import { MAX_PROOF_SIZE } from "@/lib/proof/rules";
 import { getObjectBuffer, privateBucket } from "@/lib/r2";
-import { jsonError, verifyRequest } from "@/lib/server/auth";
+import { jsonError, ownerEmails, verifyRequest } from "@/lib/server/auth";
+import { isAdminToken } from "@/lib/admin-check";
 import { loadPaymentSettings, normalizeOrderId } from "@/lib/server/orders";
-import { firestoreClaimStore, geminiExtractor, geminiModel, recipientNames, takeCheckSlot } from "@/lib/server/proof";
-import type { Order, PaymentStatus } from "@/lib/types";
+import { fieldOps, firestoreClaimStore, geminiExtractor, geminiModel, proofCheckRef, recipientNames, takeCheckSlot } from "@/lib/server/proof";
+import { CHECKABLE, checkWrites, previousReference } from "@/lib/proof/internal";
+import type { Order } from "@/lib/types";
 
 export const maxDuration = 60;
-
-const CHECKABLE: PaymentStatus[] = ["unpaid", "proof-submitted", "verification"];
 
 type OrderDoc = Pick<Order, "customerId" | "status" | "paymentStatus" | "total" | "proofCheck" | "paymentMethod"> & { proof?: { key?: string } | null; createdAt?: unknown };
 
 export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]/proof/check">) {
   const started = Date.now();
-  const token = await verifyRequest(request);
+  const token = await verifyRequest(request, true);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   const id = normalizeOrderId((await ctx.params).id);
   if (!id) return jsonError(404, "Pesanan gak ketemu.");
-  const admin = token.admin === true;
+  const admin = isAdminToken(token, ownerEmails());
 
   const db = adminDb();
   const ref = db.collection("orders").doc(id);
-  const snap = await ref.get();
+  const internalRef = proofCheckRef(db, id);
+  const [snap, internalSnap] = await Promise.all([ref.get(), internalRef.get()]);
   const order = snap.data() as OrderDoc | undefined;
   if (!order || (!admin && order.customerId !== token.uid)) return jsonError(404, "Pesanan gak ketemu.");
   if (order.status === "cancelled") return jsonError(409, "Pesanan ini udah dibatalkan.");
@@ -63,16 +64,16 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]
   const extract = geminiExtractor();
   const result = await runProofCheck(
     { ...firestoreClaimStore(db), extract, preprocess: preprocessProof, model: extract ? geminiModel() : null, now: Date.now },
-    { orderId: id, total: order.total, createdAtMs, recipientNames: await recipientNames(db), image, previousReference: order.proofCheck?.reference ?? null },
+    { orderId: id, total: order.total, createdAtMs, recipientNames: await recipientNames(db), image, previousReference: previousReference(order, internalSnap.data() as { reference?: string | null } | undefined) },
   );
 
   try {
     await db.runTransaction(async (tx) => {
       const fresh = (await tx.get(ref)).data() as OrderDoc | undefined;
       if (!fresh || fresh.proof?.key !== key) throw new Error("stale");
-      const patch: Record<string, unknown> = { proofCheck: { ...result, checkedAt: FieldValue.serverTimestamp() }, updatedAt: FieldValue.serverTimestamp() };
-      if (CHECKABLE.includes(fresh.paymentStatus)) patch.paymentStatus = "verification";
-      tx.update(ref, patch);
+      const writes = checkWrites(result, key, fresh.paymentStatus, fieldOps);
+      tx.set(internalRef, writes.internal);
+      tx.update(ref, writes.orderPatch);
     });
   } catch {
     if (result.reference) await firestoreClaimStore(db).releaseReference(result.reference, id).catch(() => {});
