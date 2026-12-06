@@ -4,8 +4,10 @@ import "@fontsource-variable/plus-jakarta-sans";
 import "./globals.css";
 import { StoreProvider } from "@/lib/store";
 import { Toast } from "@/components/toast";
+import { siteUrl } from "@/lib/site-url";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl()),
   title: {
     default: "Shop and Bite · Your Cravings. Our Mission.",
     template: "%s · Shop and Bite",
