@@ -59,7 +59,6 @@ describe("fee per resto", () => {
     for (const d of drinks) {
       const f = resolveFee(d, resto(d.restaurantId));
       assert.equal(`${f.amount}/${f.unit}`, "5000/cup", d.name);
-      assert.ok(d.batchIds.length > 0, d.name);
     }
   });
 

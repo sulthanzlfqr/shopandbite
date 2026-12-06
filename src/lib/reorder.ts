@@ -1,3 +1,4 @@
+import { productListedInBatch } from "./batch-availability";
 import { resolveFee } from "./fees";
 import type { Batch, Order, Product, Restaurant } from "./types";
 
@@ -55,7 +56,7 @@ export function planReorder(order: Pick<Order, "items">, catalog: { products: Pr
       unavailable.push({ name: product.name, restaurantName: restaurant.name, reason: "Lagi habis" });
       continue;
     }
-    if (!open.some((b) => product.batchIds.includes(b.id))) {
+    if (!open.some((b) => productListedInBatch(product, b))) {
       unavailable.push({ name: product.name, restaurantName: restaurant.name, reason: "Belum ada batch buka buat menu ini" });
       continue;
     }
@@ -63,13 +64,13 @@ export function planReorder(order: Pick<Order, "items">, catalog: { products: Pr
   }
 
   const batch = [...open].sort((a, b) => {
-    const count = (x: Batch) => candidates.filter((c) => c.product.batchIds.includes(x.id)).length;
+    const count = (x: Batch) => candidates.filter((c) => productListedInBatch(c.product, x)).length;
     return count(b) - count(a) || a.shoppingDate.localeCompare(b.shoppingDate);
   })[0];
 
   const available: ReorderLine[] = [];
   for (const { line, product, restaurant } of candidates) {
-    if (!batch || !product.batchIds.includes(batch.id)) {
+    if (!batch || !productListedInBatch(product, batch)) {
       unavailable.push({ name: product.name, restaurantName: restaurant.name, reason: "Gak ada di batch yang sama dengan menu lainnya" });
       continue;
     }

@@ -7,13 +7,14 @@ import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { BatchStatusBadge, EmptyState } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
 import { cn, formatDateTime, formatDay } from "@/lib/format";
-import { newId, useStore } from "@/lib/store";
-import type { Batch, BatchStatus } from "@/lib/types";
+import { useStore } from "@/lib/store";
+import { batchHasRestaurant, countProductsInBatch } from "@/lib/batch-availability";
+import type { Batch, BatchStatus, Restaurant } from "@/lib/types";
 
 const STATUSES: BatchStatus[] = ["open", "closed", "completed"];
 
 export default function BatchesPage() {
-  const { batches, orders, products, saveBatch, deleteBatch, notify } = useStore();
+  const { batches, orders, products, restaurants, saveBatch, deleteBatch, notify } = useStore();
   const [editing, setEditing] = useState<Batch | null>(null);
   const [confirm, setConfirm] = useState<Batch | null>(null);
   const [filter, setFilter] = useState<BatchStatus | "all">("all");
@@ -24,7 +25,7 @@ export default function BatchesPage() {
 
   const startNew = () => {
     const nextNo = Math.max(0, ...batches.map((b) => b.number)) + 1;
-    setEditing({ id: "", number: nextNo, name: "", shoppingDate: "", deadline: "", status: "closed", capacity: 50 });
+    setEditing({ id: "", number: nextNo, name: "", shoppingDate: "", deadline: "", status: "closed", capacity: 50, restaurantIds: restaurants.map((r) => r.id) });
   };
 
   return (
@@ -82,7 +83,7 @@ export default function BatchesPage() {
                     <div className={cn("h-full", pct >= 90 ? "bg-pink-deep" : "bg-ink")} style={{ width: `${pct}%` }} />
                   </div>
                 </div>
-                <p className="mt-3 text-xs text-ink/60">{products.filter((p) => p.batchIds.includes(b.id)).length} menu tersedia · atur di menu Menu</p>
+                <p className="mt-3 text-xs text-ink/60">{restaurants.filter((r) => batchHasRestaurant(b, r.id)).length} resto · {countProductsInBatch(products, b)} menu ikut batch ini</p>
                 <div className="mt-4 grid grid-cols-2 gap-2">
                   <Link href={`/admin/shopping/${encodeURIComponent(b.id)}`} className="btn-primary btn-sm min-h-11">
                     <ShoppingBasket className="size-4" /> Mode belanja
@@ -96,9 +97,9 @@ export default function BatchesPage() {
                     aria-label={`Status ${batchLabel(b)}`}
                     className="input min-h-10 flex-1 py-0 text-sm"
                     value={b.status}
-                    onChange={(e) => {
-                      saveBatch({ ...b, status: e.target.value as BatchStatus });
-                      notify(`Batch #${b.number} → ${e.target.value}`);
+                    onChange={async (e) => {
+                      const status = e.target.value as BatchStatus;
+                      if (await saveBatch({ ...b, status })) notify(`Batch #${b.number} → ${status}`);
                     }}
                   >
                     {STATUSES.map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
@@ -115,9 +116,10 @@ export default function BatchesPage() {
       {editing && (
         <BatchForm
           initial={editing}
+          restaurants={restaurants}
           onClose={() => setEditing(null)}
-          onSave={(b) => {
-            saveBatch({ ...b, id: b.id || newId("b") });
+          onSave={async (b) => {
+            if (!(await saveBatch(b))) return;
             notify(b.id ? "Batch diperbarui" : "Batch dibuat");
             setEditing(null);
           }}
@@ -131,7 +133,7 @@ export default function BatchesPage() {
         footer={
           <div className="flex justify-end gap-2">
             <button type="button" className="btn-ghost btn-sm min-h-11" onClick={() => setConfirm(null)}>Batal</button>
-            <button type="button" className="btn-primary btn-sm min-h-11 !bg-red-600" onClick={() => { if (confirm) { deleteBatch(confirm.id); notify("Batch dihapus"); } setConfirm(null); }}>Ya, hapus</button>
+            <button type="button" className="btn-primary btn-sm min-h-11 !bg-red-600" onClick={async () => { const target = confirm; setConfirm(null); if (target && (await deleteBatch(target.id))) notify("Batch dihapus"); }}>Ya, hapus</button>
           </div>
         }
       >
@@ -141,21 +143,28 @@ export default function BatchesPage() {
   );
 }
 
-function BatchForm({ initial, onClose, onSave }: { initial: Batch; onClose: () => void; onSave: (b: Batch) => void }) {
-  const [form, setForm] = useState<Batch>(initial);
+function BatchForm({ initial, restaurants, onClose, onSave }: { initial: Batch; restaurants: Restaurant[]; onClose: () => void; onSave: (b: Batch) => Promise<void> }) {
+  const [form, setForm] = useState<Batch>({ ...initial, restaurantIds: initial.restaurantIds ?? restaurants.map((r) => r.id) });
+  const [saving, setSaving] = useState(false);
+  const selected = form.restaurantIds ?? [];
+  const allSelected = restaurants.length > 0 && restaurants.every((r) => selected.includes(r.id));
+  const toggleRestaurant = (id: string) => set("restaurantIds", selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = <K extends keyof Batch>(k: K, v: Batch[K]) => setForm((f) => ({ ...f, [k]: v }));
 
-  const submit = () => {
+  const submit = async () => {
     const e: Record<string, string> = {};
     if (form.name.trim().length < 3) e.name = "Nama batch minimal 3 karakter";
     if (!form.shoppingDate) e.shoppingDate = "Tanggal belanja wajib";
     if (!form.deadline) e.deadline = "Deadline wajib";
     if (form.deadline && form.shoppingDate && form.deadline.slice(0, 10) > form.shoppingDate) e.deadline = "Deadline harus sebelum hari belanja";
     if (!(form.capacity > 0)) e.capacity = "Kapasitas minimal 1";
+    if (!selected.length) e.restaurantIds = "Pilih minimal satu resto";
     setErrors(e);
     if (Object.keys(e).length) return;
-    onSave({ ...form, name: form.name.trim() });
+    setSaving(true);
+    await onSave({ ...form, name: form.name.trim() });
+    setSaving(false);
   };
 
   const err = (k: string) => errors[k] && <p className="mt-1 text-xs font-medium text-red-700">{errors[k]}</p>;
@@ -168,7 +177,7 @@ function BatchForm({ initial, onClose, onSave }: { initial: Batch; onClose: () =
       footer={
         <div className="flex justify-end gap-2">
           <button type="button" className="btn-ghost btn-sm min-h-11" onClick={onClose}>Batal</button>
-          <button type="button" className="btn-primary btn-sm min-h-11" onClick={submit}>Simpan batch</button>
+          <button type="button" className="btn-primary btn-sm min-h-11" disabled={saving} onClick={submit}>{saving ? "Menyimpan..." : "Simpan batch"}</button>
         </div>
       }
     >
@@ -203,7 +212,27 @@ function BatchForm({ initial, onClose, onSave }: { initial: Batch; onClose: () =
           <input id="bf-cap" type="number" min={1} className="input" value={form.capacity} onChange={(e) => set("capacity", Number(e.target.value))} />
           {err("capacity")}
         </div>
-        <p className="text-xs text-ink/60 sm:col-span-2">Menu yang bisa dipesan di batch ini diatur dari halaman Menu (kolom Batch availability tiap menu).</p>
+        <fieldset className="sm:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <legend className="label mb-0">Resto yang ikut batch ini ({selected.length}/{restaurants.length})</legend>
+            <button type="button" className="btn-ghost btn-sm min-h-9" onClick={() => set("restaurantIds", allSelected ? [] : restaurants.map((r) => r.id))}>
+              {allSelected ? "Kosongkan" : "Pilih semua"}
+            </button>
+          </div>
+          <ul className="mt-2 grid max-h-64 gap-1 overflow-y-auto rounded-lg border-2 border-ink bg-paper p-2 sm:grid-cols-2">
+            {restaurants.map((r) => (
+              <li key={r.id}>
+                <label className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-cream">
+                  <input type="checkbox" className="size-4 accent-ink" checked={selected.includes(r.id)} onChange={() => toggleRestaurant(r.id)} />
+                  <span className="flex-1">{r.name}</span>
+                  {!r.isAvailable && <span className="text-[11px] text-ink/50">nonaktif</span>}
+                </label>
+              </li>
+            ))}
+          </ul>
+          {err("restaurantIds")}
+          <p className="mt-1 text-xs text-ink/60">Semua menu dari resto terpilih otomatis bisa dipesan di batch ini. Menu tertentu bisa dikecualikan dari halaman Menu.</p>
+        </fieldset>
       </div>
     </Modal>
   );

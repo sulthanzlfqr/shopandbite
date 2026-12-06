@@ -9,6 +9,7 @@ import { FoodImage } from "@/components/food-image";
 import { RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { AvailabilityBadge, EmptyState } from "@/components/ui";
 import { getAvailability } from "@/lib/availability";
+import { batchHasRestaurant, productListedInBatch } from "@/lib/batch-availability";
 import { FEE_UNITS, formatFee, resolveFee, restaurantFee } from "@/lib/fees";
 import { cn, rupiah, slugify } from "@/lib/format";
 import { productImageUrls } from "@/lib/image-crop";
@@ -20,6 +21,10 @@ const STOCK_LABEL: Record<StockLevel, string> = {
   limited: "Limited stock",
   "sold-out": "Sold out",
 };
+
+function batchNumbers(p: Product, batches: Batch[]) {
+  return batches.filter((b) => b.status !== "completed" && productListedInBatch(p, b)).map((b) => `#${b.number}`).join(", ") || "-";
+}
 
 export function MenuManager() {
   const params = useSearchParams();
@@ -55,7 +60,7 @@ export function MenuManager() {
       category: restaurant?.menuCategories[0] ?? "Menu",
       stock: "in-stock",
       isAvailable: true,
-      batchIds: batches.filter((b) => b.status === "open").map((b) => b.id),
+      excludedBatchIds: [],
       unit: "",
     };
   };
@@ -140,7 +145,7 @@ export function MenuManager() {
                             <span className="text-[11px] text-ink/50">{STOCK_LABEL[p.stock]}</span>
                           </div>
                         </td>
-                        <td className="hidden px-4 py-3 text-xs lg:table-cell">{p.batchIds.map((id) => `#${batches.find((b) => b.id === id)?.number ?? "?"}`).join(", ") || "-"}</td>
+                        <td className="hidden px-4 py-3 text-xs lg:table-cell">{batchNumbers(p, batches)}</td>
                         <td className="px-4 py-3">
                           <div className="flex justify-end gap-1">
                             <button type="button" onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`} className="grid size-10 place-items-center rounded-md border-2 border-ink bg-paper hover:bg-yellow"><Pencil className="size-4" /></button>
@@ -158,7 +163,7 @@ export function MenuManager() {
                     <FoodImage src={p.image} alt={p.name} label="" tone={restaurant?.tone} className="size-20 shrink-0 rounded-md border-2 border-ink" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold">{p.name}</p>
-                      <p className="truncate text-xs text-ink/50">{p.category} · batch {p.batchIds.map((id) => `#${batches.find((b) => b.id === id)?.number ?? "?"}`).join(", ") || "-"}</p>
+                      <p className="truncate text-xs text-ink/50">{p.category} · batch {batchNumbers(p, batches)}</p>
                       <p className="mt-1 text-sm tabular-nums">{rupiah(p.price)} <span className="text-pink-deep">+{formatFee(p.jastipFee, p.feeUnit)}</span> <span className="text-[11px] text-ink/50">{feeSourceLabel(p, restaurant)}</span></p>
                       <div className="mt-2 flex items-center justify-between gap-2">
                         <AvailabilityBadge value={getAvailability(p, batches, undefined, restaurant)} />
@@ -356,24 +361,39 @@ function MenuForm({
           <p className="mt-2 text-xs text-ink/55">Urutan fee: override produk, lalu minuman (Rp5.000/cup), lalu fee bundling resto, lalu fee resto. Tanpa override, fee otomatis ikut berubah kalau fee resto diubah. Minuman ikut jastip, jadi pastikan masuk batch.</p>
         </fieldset>
         <div className="sm:col-span-2">
-          <p className="label">Batch availability</p>
-          <div className="flex flex-wrap gap-2">
-            {batches.map((b) => {
-              const on = form.batchIds.includes(b.id);
-              return (
-                <button
-                  key={b.id}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => set("batchIds", on ? form.batchIds.filter((x) => x !== b.id) : [...form.batchIds, b.id])}
-                  className={cn("min-h-11 rounded-full border-2 border-ink px-4 text-sm font-semibold", on ? "bg-pink-strong text-ink" : "bg-paper")}
-                >
-                  #{b.number} {b.name} <span className="opacity-70">({b.status})</span>
-                </button>
-              );
-            })}
-          </div>
-          <p className="mt-1 text-xs text-ink/55">Customer hanya bisa pesan menu ini kalau salah satu batch terpilih statusnya Open.</p>
+          <p className="label">Batch</p>
+          {batches.filter((b) => b.status !== "completed").length === 0 ? (
+            <p className="text-sm text-ink/60">Belum ada batch aktif.</p>
+          ) : (
+            <ul className="space-y-2">
+              {batches.filter((b) => b.status !== "completed").map((b) => {
+                const restaurantIn = batchHasRestaurant(b, form.restaurantId);
+                const excluded = (form.excludedBatchIds ?? []).includes(b.id);
+                return (
+                  <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border-2 border-ink bg-paper px-3 py-2">
+                    <span className="text-sm font-semibold">#{b.number} {b.name} <span className="font-normal opacity-70">({b.status})</span></span>
+                    {restaurantIn ? (
+                      <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-ink"
+                          checked={excluded}
+                          onChange={(e) => {
+                            const rest = (form.excludedBatchIds ?? []).filter((x) => x !== b.id);
+                            set("excludedBatchIds", e.target.checked ? [...rest, b.id] : rest);
+                          }}
+                        />
+                        Gak ikut batch ini
+                      </label>
+                    ) : (
+                      <span className="text-xs text-ink/60">Resto gak ikut batch ini</span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <p className="mt-1 text-xs text-ink/55">Menu otomatis ikut semua batch yang mengikutsertakan restonya. Centang cuma kalau menu ini mau dikecualikan.</p>
         </div>
         <div className="sm:col-span-2">
           <label className="label" htmlFor="mf-desc">Deskripsi</label>

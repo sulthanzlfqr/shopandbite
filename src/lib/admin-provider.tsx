@@ -269,27 +269,40 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   );
 
   const saveBatch = useCallback(
-    (batch: Batch) => {
-      const list = stateRef.current.batches;
-      const exists = list.some((b) => b.id === batch.id);
-      const { orderCount: _count, ...rest } = batch;
-      void _count;
-      const data = { ...rest, position: exists ? batch.position : nextPosition(list) };
-      setDoc(doc(firestore(), "batches", batch.id), data, { merge: true })
-        .then(refreshCatalog)
-        .catch(fail("Gagal menyimpan batch"));
+    async (batch: Batch) => {
+      const body = {
+        id: batch.id || null,
+        number: batch.number,
+        name: batch.name,
+        shoppingDate: batch.shoppingDate,
+        deadline: batch.deadline,
+        status: batch.status,
+        capacity: batch.capacity,
+        restaurantIds: batch.restaurantIds ?? stateRef.current.restaurants.map((r) => r.id),
+      };
+      try {
+        await apiFetch("/api/admin/batches", "POST", body);
+        return true;
+      } catch (err) {
+        notify(errorMessage(err, "Gagal menyimpan batch"));
+        return false;
+      }
     },
-    [fail, refreshCatalog],
+    [notify],
   );
 
   const deleteBatch = useCallback(
-    (id: string) => {
-      removeFromCartWhere((c) => c.batchId === id);
-      deleteDoc(doc(firestore(), "batches", id))
-        .then(refreshCatalog)
-        .catch(fail("Gagal menghapus batch"));
+    async (id: string) => {
+      try {
+        await apiFetch("/api/admin/batches", "DELETE", { id });
+        removeFromCartWhere((c) => c.batchId === id);
+        return true;
+      } catch (err) {
+        notify(errorMessage(err, "Gagal menghapus batch"));
+        return false;
+      }
     },
-    [fail, removeFromCartWhere, refreshCatalog],
+    [notify, removeFromCartWhere],
   );
 
   const checklistRef = useRef(adminData.checklist);

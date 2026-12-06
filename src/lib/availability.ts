@@ -1,25 +1,26 @@
+import { batchIsOpen, openBatchesForProduct, productBatchIssue, productListedInBatch } from "./batch-availability";
 import type { Availability, Batch, Product, Restaurant } from "./types";
 
-export function openBatches(batches: Batch[]) {
-  return batches.filter((b) => b.status === "open");
+export function openBatches(batches: Batch[], nowIso?: string | null) {
+  return batches.filter((b) => batchIsOpen(b, nowIso));
 }
 
-export function openBatchesFor(product: Product, batches: Batch[]) {
-  return batches.filter((b) => b.status === "open" && product.batchIds.includes(b.id));
+export function openBatchesFor(product: Product, batches: Batch[], nowIso?: string | null) {
+  return openBatchesForProduct(product, batches, nowIso);
 }
 
 export function nextBatchFor(product: Product, batches: Batch[]) {
   return batches
-    .filter((b) => b.status === "closed" && product.batchIds.includes(b.id))
+    .filter((b) => b.status === "closed" && productListedInBatch(product, b))
     .sort((a, b) => a.shoppingDate.localeCompare(b.shoppingDate))[0];
 }
 
-export function getAvailability(product: Product, batches: Batch[], batchId?: string, restaurant?: Restaurant): Availability {
+export function getAvailability(product: Product, batches: Batch[], batchId?: string, restaurant?: Restaurant, nowIso?: string | null): Availability {
   if (product.stock === "sold-out" || !product.isAvailable) return "sold-out";
-  if (restaurant && !restaurant.isAvailable) return "next";
+  const scope = restaurant ?? { id: product.restaurantId, isAvailable: true };
+  if (!scope.isAvailable) return "next";
   const pool = batchId ? batches.filter((b) => b.id === batchId) : batches;
-  const inOpen = pool.some((b) => b.status === "open" && product.batchIds.includes(b.id));
-  if (!inOpen) return "next";
+  if (!pool.some((b) => productBatchIssue(product, scope, b, nowIso) === null)) return "next";
   return product.stock === "limited" ? "limited" : "available";
 }
 

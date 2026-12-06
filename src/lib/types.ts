@@ -71,7 +71,8 @@ export type Product = {
   category: string;
   stock: StockLevel;
   isAvailable: boolean;
-  batchIds: string[];
+  batchIds?: string[];
+  excludedBatchIds?: string[];
   popular?: boolean;
   isDemo?: boolean;
   unit?: string;
@@ -88,6 +89,7 @@ export type Batch = {
   deadline: string;
   status: BatchStatus;
   capacity: number;
+  restaurantIds?: string[];
   orderCount?: number;
   position?: number;
 };

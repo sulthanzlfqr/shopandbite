@@ -8,7 +8,7 @@ function item(patch: Partial<OrderItem> & Pick<OrderItem, "productId">): OrderIt
 }
 
 function product(id: string, patch: Partial<Product> = {}): Product {
-  return { id, restaurantId: "r-a", slug: id, name: `Menu ${id}`, description: "", image: "", price: 20000, jastipFee: 10000, feeUnit: "pcs", category: "Menu", stock: "in-stock", isAvailable: true, batchIds: ["b2"], ...patch };
+  return { id, restaurantId: "r-a", slug: id, name: `Menu ${id}`, description: "", image: "", price: 20000, jastipFee: 10000, feeUnit: "pcs", category: "Menu", stock: "in-stock", isAvailable: true, ...patch };
 }
 
 function restaurant(id: string, patch: Partial<Restaurant> = {}): Restaurant {
@@ -76,7 +76,7 @@ describe("pesan lagi", () => {
     const plan = planReorder(
       order([item({ productId: "gone" }), item({ productId: "soldout" }), item({ productId: "closed-resto", restaurantId: "r-x" }), item({ productId: "nobatch" }), item({ productId: "ok" })]),
       {
-        products: [product("soldout", { stock: "sold-out" }), product("closed-resto", { restaurantId: "r-x" }), product("nobatch", { batchIds: ["b1"] }), product("ok")],
+        products: [product("soldout", { stock: "sold-out" }), product("closed-resto", { restaurantId: "r-x" }), product("nobatch", { excludedBatchIds: ["b2"] }), product("ok")],
         restaurants: [restaurant("r-a"), restaurant("r-x", { isAvailable: false })],
         batches: [batch("b1", { status: "closed" }), batch("b2")],
       },
@@ -91,7 +91,7 @@ describe("pesan lagi", () => {
 
   it("pilih batch yang nampung menu paling banyak", () => {
     const plan = planReorder(order([item({ productId: "a" }), item({ productId: "b" }), item({ productId: "c" })]), {
-      products: [product("a", { batchIds: ["b2", "b3"] }), product("b", { batchIds: ["b3"] }), product("c", { batchIds: ["b2"] })],
+      products: [product("a"), product("b", { excludedBatchIds: ["b2"] }), product("c", { excludedBatchIds: ["b3"] })],
       restaurants: [restaurant("r-a")],
       batches: [batch("b2"), batch("b3", { shoppingDate: "2026-12-12" })],
     });

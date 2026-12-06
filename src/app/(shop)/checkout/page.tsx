@@ -18,6 +18,7 @@ import { defaultPaymentMethod, paymentMethodAllowed } from "@/lib/payment-settin
 import { errorMessage } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { batchOrderBlock } from "@/lib/catalog-data";
+import { productBatchIssue } from "@/lib/batch-availability";
 import { useNowIso } from "@/lib/use-mounted";
 import type { Address, DeliveryMethod, PaymentMethod } from "@/lib/types";
 
@@ -96,7 +97,7 @@ export default function CheckoutPage() {
     if (delivery === "courier" && !selectedAddress) e.address = "Pilih atau tambahin alamat pengiriman dulu ya.";
     if (!batch || batch.status !== "open") e.batch = "Pilih batch yang lagi buka.";
     else if (batchBlock) e.batch = batchBlock;
-    else if (cartLines.some((l) => !l.product.batchIds.includes(batch.id))) e.batch = "Ada menu yang gak tersedia di batch ini.";
+    else if (cartLines.some((l) => productBatchIssue(l.product, l.restaurant, batch, nowIso) !== null)) e.batch = "Ada menu yang gak tersedia di batch ini.";
     if (unavailable.length > 0 || mixed) e.cart = "Cek keranjang, ada menu yang gak bisa dipesan.";
     else if (rules.length > 0) e.cart = rules.map((r) => r.message).join(". ") + ".";
     if (!payment) e.payment = "Metode pembayaran belum tersedia. Chat admin dulu ya.";

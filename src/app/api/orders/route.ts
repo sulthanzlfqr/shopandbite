@@ -10,6 +10,7 @@ import { voucherReads, voucherWrites } from "@/lib/server/vouchers";
 import { prepareRedemption } from "@/lib/voucher-redeem";
 import { batchLabel } from "@/lib/availability";
 import { BATCH_CLOSED_MESSAGE, batchOrderBlock, plainDoc } from "@/lib/catalog-data";
+import { orderBatchError } from "@/lib/batch-availability";
 import { notifyAdmin } from "@/lib/server/notify";
 import { takeRateSlot } from "@/lib/rate/slot";
 import { ACTIVE_ORDER_SCAN, ACTIVE_UNPAID_MESSAGE, activeUnpaidCount, MAX_ACTIVE_UNPAID, ORDER_RATE, ORDER_RATE_MESSAGE, retryAfterSeconds } from "@/lib/rate/rules";
@@ -47,20 +48,15 @@ export async function POST(request: Request) {
     if (!snap.exists) return jsonError(409, "Ada menu yang udah gak tersedia. Cek keranjangmu ya.");
     products.push({ ...(snap.data() as Product), id: snap.id });
   }
-  for (const p of products) {
-    if (!Array.isArray(p.batchIds) || !p.batchIds.includes(input.batchId)) return jsonError(409, `${p.name} gak tersedia di batch ini.`);
-    if (p.stock === "sold-out" || !p.isAvailable) return jsonError(409, `${p.name} lagi habis. Hapus dari keranjang dulu ya.`);
-  }
-
   const restaurantIds = Array.from(new Set(products.map((p) => p.restaurantId)));
   const restaurantSnaps = await db.getAll(...restaurantIds.map((id) => db.collection("restaurants").doc(id)));
   const restaurants = new Map<string, Restaurant>();
   for (const snap of restaurantSnaps) {
     if (!snap.exists) return jsonError(409, "Ada resto yang udah gak tersedia. Cek keranjangmu ya.");
-    const r = { ...(snap.data() as Restaurant), id: snap.id };
-    if (!r.isAvailable) return jsonError(409, `${r.name} lagi gak tersedia. Hapus menunya dari keranjang dulu ya.`);
-    restaurants.set(snap.id, r);
+    restaurants.set(snap.id, { ...(snap.data() as Restaurant), id: snap.id });
   }
+  const batchError = orderBatchError(products, restaurants, batch, toLocalIso(new Date()), BATCH_CLOSED_MESSAGE);
+  if (batchError) return jsonError(409, batchError);
 
   let address: OrderAddressSnapshot | null = null;
   if (input.delivery === "courier" && input.addressId) {

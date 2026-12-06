@@ -26,6 +26,7 @@ import { batchLabel, getAvailability, isPurchasable, openBatches } from "@/lib/a
 import { CONTACT, instagramUrl } from "@/lib/config";
 import { cn, formatDateTime, formatDay, shortDate } from "@/lib/format";
 import { useStore } from "@/lib/store";
+import { productAvailableInBatch } from "@/lib/batch-availability";
 import type { Review, ReviewStats } from "@/lib/types";
 
 const steps = [
@@ -50,7 +51,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
 
   const groups = restaurants.map((r) =>
     products
-      .filter((p) => p.restaurantId === r.id && p.batchIds.length > 0)
+      .filter((p) => p.restaurantId === r.id && p.isAvailable)
       .sort((a, b) => Number(!!b.popular) - Number(!!a.popular))
       .slice(0, 2)
       .sort((a, b) => Number(isPurchasable(getAvailability(b, batches, undefined, r))) - Number(isPurchasable(getAvailability(a, batches, undefined, r))))
@@ -307,7 +308,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
                     </div>
                   </dl>
                   <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="text-sm text-ink/70">{products.filter((p) => p.batchIds.includes(active.id)).length} menu bisa dipesan di batch ini</p>
+                    <p className="text-sm text-ink/70">{products.filter((p) => productAvailableInBatch(p, restaurants.find((r) => r.id === p.restaurantId), active)).length} menu bisa dipesan di batch ini</p>
                     <Link href="/restaurants" className="btn-primary">
                       Pesan sekarang <ArrowRight className="size-4" />
                     </Link>
