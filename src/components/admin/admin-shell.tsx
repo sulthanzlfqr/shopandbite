@@ -21,6 +21,7 @@ import {
   Landmark,
   X,
 } from "lucide-react";
+import { SoundToggle, useAdminAlerts } from "@/components/admin/admin-alerts";
 import { Wordmark } from "@/components/brand";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/format";
@@ -43,9 +44,9 @@ const nav = [
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { admin, hydrated, logout, orders, customer } = useStore();
+  const { admin, hydrated, logout, customer } = useStore();
   const [open, setOpen] = useState(false);
-  const pending = orders.filter((o) => ["proof-submitted", "verification"].includes(o.paymentStatus) && o.status !== "cancelled").length;
+  const { count: pending, soundOn, toggleSound } = useAdminAlerts(pathname);
 
   useEffect(() => {
     if (hydrated && !admin) router.replace("/admin/login");
@@ -82,7 +83,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <Icon className="size-[18px]" />
               <span className="flex-1">{label}</span>
               {href === "/admin/orders" && pending > 0 && (
-                <span className={cn("rounded-full px-2 text-[11px] font-bold", active ? "bg-pink text-ink" : "bg-yellow text-ink")}>{pending}</span>
+                <span aria-label={`${pending} order perlu tindakan`} className={cn("rounded-full px-2 text-[11px] font-bold", active ? "bg-pink text-ink" : "bg-yellow text-ink")}>{pending}</span>
               )}
             </Link>
           </li>
@@ -96,6 +97,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       <Link href="/" target="_blank" className="flex min-h-10 items-center gap-3 rounded-md px-3 text-sm text-cream/60 hover:text-cream">
         <ExternalLink className="size-4" /> Lihat website
       </Link>
+      <SoundToggle on={soundOn} onToggle={toggleSound} />
       <button
         type="button"
         onClick={async () => {
@@ -156,8 +158,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             const active = pathname.startsWith(href);
             return (
               <li key={href}>
-                <Link href={href} className={cn("flex h-full flex-col items-center justify-center gap-0.5 text-[10px] font-bold uppercase", active ? "text-pink-deep" : "text-ink/60")}>
+                <Link href={href} className={cn("relative flex h-full flex-col items-center justify-center gap-0.5 text-[10px] font-bold uppercase", active ? "text-pink-deep" : "text-ink/60")}>
                   <Icon className="size-5" strokeWidth={active ? 2.6 : 2} />
+                  {href === "/admin/orders" && pending > 0 && (
+                    <span aria-label={`${pending} order perlu tindakan`} className="absolute top-1.5 left-1/2 ml-1.5 min-w-4 rounded-full border border-ink bg-yellow px-1 text-center text-[10px] leading-4 text-ink">{pending}</span>
+                  )}
                   {label.split(" ")[0]}
                 </Link>
               </li>

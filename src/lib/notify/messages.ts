@@ -1,0 +1,198 @@
+import type { DeliveryMethod, ProofCheckStatus } from "../types";
+
+export const NOTIFY_EVENT_TYPES = ["order", "proof", "cancel", "review", "request"] as const;
+
+export type NotifyEventType = (typeof NOTIFY_EVENT_TYPES)[number];
+
+export const NOTIFY_EVENT_LABEL: Record<NotifyEventType, string> = {
+  order: "Order baru",
+  proof: "Bukti bayar diupload",
+  cancel: "Pengajuan pembatalan",
+  review: "Ulasan baru",
+  request: "Request resto baru",
+};
+
+export type OrderNotifyEvent = {
+  type: "order";
+  orderId: string;
+  customerName: string;
+  total: number;
+  restaurants: { name: string; qty: number }[];
+  delivery: DeliveryMethod;
+  batch: string;
+};
+
+export type ProofNotifyEvent = {
+  type: "proof";
+  orderId: string;
+  proofKey: string;
+  total: number;
+  paymentMethod: string;
+  check: { status: ProofCheckStatus; reasons: string[] } | null;
+};
+
+export type CancelNotifyEvent = {
+  type: "cancel";
+  orderId: string;
+  requestedAt: string;
+  reason: string;
+  paymentStatus: string;
+};
+
+export type ReviewNotifyEvent = {
+  type: "review";
+  reviewId: string;
+  rating: number;
+  text: string;
+};
+
+export type RequestNotifyEvent = {
+  type: "request";
+  requestId: string;
+  name: string;
+  instagram: string;
+};
+
+export type NotifyEvent = OrderNotifyEvent | ProofNotifyEvent | CancelNotifyEvent | ReviewNotifyEvent | RequestNotifyEvent;
+
+export type NotifySettings = { events: Record<NotifyEventType, boolean> };
+
+export function parseNotifySettings(raw: unknown): NotifySettings {
+  const data = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const events = data.events && typeof data.events === "object" ? (data.events as Record<string, unknown>) : {};
+  return { events: Object.fromEntries(NOTIFY_EVENT_TYPES.map((t) => [t, events[t] !== false])) as Record<NotifyEventType, boolean> };
+}
+
+export type NotifyTarget = { collection: string; id: string; key: NotifyEventType; ref: string };
+
+export function notifyTarget(event: NotifyEvent): NotifyTarget {
+  switch (event.type) {
+    case "order":
+      return { collection: "orders", id: event.orderId, key: "order", ref: event.orderId };
+    case "proof":
+      return { collection: "orders", id: event.orderId, key: "proof", ref: event.proofKey };
+    case "cancel":
+      return { collection: "orders", id: event.orderId, key: "cancel", ref: event.requestedAt };
+    case "review":
+      return { collection: "reviewMeta", id: event.reviewId, key: "review", ref: event.reviewId };
+    case "request":
+      return { collection: "restaurantRequests", id: event.requestId, key: "request", ref: event.requestId };
+  }
+}
+
+export function alreadyNotified(notifiedAt: unknown, target: NotifyTarget) {
+  if (!notifiedAt || typeof notifiedAt !== "object") return false;
+  const prev = (notifiedAt as Record<string, unknown>)[target.key];
+  return !!prev && typeof prev === "object" && (prev as { ref?: unknown }).ref === target.ref;
+}
+
+export function escapeHtml(value: unknown) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+export function truncate(value: string, max: number) {
+  const clean = value.replace(/\s+/g, " ").trim();
+  return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
+}
+
+function rupiah(value: number) {
+  const digits = Math.abs(Math.round(value))
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `${value < 0 ? "-" : ""}Rp${digits}`;
+}
+
+export const CHECK_ICON: Record<ProofCheckStatus, string> = {
+  match: "✅",
+  mismatch: "⚠️",
+  needs_review: "⚠️",
+  unreadable: "❌",
+  duplicate: "🔁",
+};
+
+const CHECK_TEXT: Record<ProofCheckStatus, string> = {
+  match: "Cocok",
+  mismatch: "Perlu dicek",
+  needs_review: "Perlu dicek",
+  unreadable: "Gak kebaca",
+  duplicate: "Duplikat",
+};
+
+export function adminUrl(baseUrl: string | undefined, path: string) {
+  const base = (baseUrl ?? "").trim().replace(/\/+$/, "");
+  if (!/^https?:\/\//i.test(base)) return null;
+  return `${base}${path}`;
+}
+
+function link(baseUrl: string | undefined, path: string) {
+  const url = adminUrl(baseUrl, path);
+  return url ? `<a href="${escapeHtml(url)}">Buka di admin</a>` : null;
+}
+
+const orderPath = (id: string) => `/admin/orders?open=${encodeURIComponent(id)}`;
+
+function lines(...parts: (string | null | undefined | false)[]) {
+  return parts.filter((p): p is string => typeof p === "string").join("\n");
+}
+
+export function formatNotifyMessage(event: NotifyEvent, baseUrl?: string) {
+  const e = escapeHtml;
+  switch (event.type) {
+    case "order": {
+      const items = event.restaurants.map((r) => `• ${e(r.name)}: ${r.qty} item`);
+      return lines(
+        `🛍️ <b>Order baru #${e(event.orderId)}</b>`,
+        `Nama: ${e(event.customerName)}`,
+        `Total: <b>${rupiah(event.total)}</b>`,
+        items.length ? `Item:\n${items.join("\n")}` : null,
+        `Metode: ${event.delivery === "courier" ? "Diantar" : "Ambil sendiri"}`,
+        `Batch: ${e(event.batch)}`,
+        link(baseUrl, orderPath(event.orderId)),
+      );
+    }
+    case "proof": {
+      const check = event.check;
+      const reasons = check ? check.reasons.filter(Boolean).slice(0, 3).map((r) => `  - ${e(truncate(r, 120))}`) : [];
+      return lines(
+        `💸 <b>Bukti bayar masuk #${e(event.orderId)}</b>`,
+        `Total: <b>${rupiah(event.total)}</b>`,
+        `Metode bayar: ${e(event.paymentMethod)}`,
+        check ? `Pra-cek: ${CHECK_ICON[check.status]} ${CHECK_TEXT[check.status]}` : null,
+        reasons.length ? reasons.join("\n") : null,
+        link(baseUrl, orderPath(event.orderId)),
+      );
+    }
+    case "cancel":
+      return lines(
+        `🚫 <b>Minta batal #${e(event.orderId)}</b>`,
+        `Alasan: ${e(truncate(event.reason, 300))}`,
+        `Status bayar: ${e(event.paymentStatus)}`,
+        link(baseUrl, orderPath(event.orderId)),
+      );
+    case "review": {
+      const rating = Math.max(0, Math.min(5, Math.round(event.rating)));
+      return lines(
+        `⭐ <b>Ulasan baru</b>`,
+        `Rating: ${"★".repeat(rating)}${"☆".repeat(5 - rating)} (${rating}/5)`,
+        event.text.trim() ? `"${e(truncate(event.text, 160))}"` : null,
+        `Menunggu moderasi.`,
+        link(baseUrl, "/admin/reviews"),
+      );
+    }
+    case "request":
+      return lines(
+        `📍 <b>Request resto</b>`,
+        `Nama: ${e(event.name)}`,
+        `IG: @${e(event.instagram.replace(/^@+/, ""))}`,
+        link(baseUrl, "/admin/requests"),
+      );
+  }
+}
+
+export function formatTestMessage(baseUrl?: string) {
+  return lines(`🔔 <b>Notif tes Shop and Bite</b>`, `Bot Telegram udah tersambung.`, link(baseUrl, "/admin/settings"));
+}

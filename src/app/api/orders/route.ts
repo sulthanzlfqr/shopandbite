@@ -1,4 +1,5 @@
 import { FieldValue } from "firebase-admin/firestore";
+import { after } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
 import { jsonError, readJson, verifyRequest } from "@/lib/server/auth";
 import { HttpError, loadPaymentSettings, orderCode, parseCreateOrder } from "@/lib/server/orders";
@@ -7,7 +8,19 @@ import { paymentMethodAllowed } from "@/lib/payment-settings";
 import { toLocalIso } from "@/lib/data/convert";
 import { voucherReads, voucherWrites } from "@/lib/server/vouchers";
 import { prepareRedemption } from "@/lib/voucher-redeem";
-import type { Address, Batch, OrderAddressSnapshot, Product, Restaurant } from "@/lib/types";
+import { batchLabel } from "@/lib/availability";
+import { notifyAdmin } from "@/lib/server/notify";
+import type { Address, Batch, OrderAddressSnapshot, OrderItem, Product, Restaurant } from "@/lib/types";
+
+function restaurantQty(items: OrderItem[]) {
+  const map = new Map<string, { name: string; qty: number }>();
+  for (const item of items) {
+    const entry = map.get(item.restaurantId) ?? { name: item.restaurantName, qty: 0 };
+    entry.qty += item.qty;
+    map.set(item.restaurantId, entry);
+  }
+  return Array.from(map.values());
+}
 
 export async function POST(request: Request) {
   const token = await verifyRequest(request);
@@ -100,7 +113,7 @@ export async function POST(request: Request) {
     const id = `SNB-${batch.number}-${orderCode()}`;
     const orderRef = db.collection("orders").doc(id);
     try {
-      await db.runTransaction(async (tx) => {
+      const finalTotal = await db.runTransaction(async (tx) => {
         if ((await tx.get(orderRef)).exists) throw Object.assign(new Error("exists"), { code: 6 });
         let voucherFields: Record<string, unknown> = { voucher: null, voucherDiscount: 0 };
         let redemption: { code: string; discount: number } | null = null;
@@ -113,7 +126,19 @@ export async function POST(request: Request) {
         tx.create(orderRef, { ...data, ...voucherFields });
         tx.update(batchRef, { orderCount: FieldValue.increment(1) });
         if (redemption) voucherWrites(db, tx).redeem(redemption.code, token.uid, id, redemption.discount);
+        return redemption ? total - redemption.discount : total;
       });
+      after(() =>
+        notifyAdmin({
+          type: "order",
+          orderId: id,
+          customerName: input.customerName,
+          total: finalTotal,
+          restaurants: restaurantQty(items),
+          delivery: input.delivery,
+          batch: batchLabel(batch),
+        }),
+      );
       return Response.json({ id }, { status: 201 });
     } catch (err) {
       if (err instanceof HttpError) return jsonError(err.status, err.message);

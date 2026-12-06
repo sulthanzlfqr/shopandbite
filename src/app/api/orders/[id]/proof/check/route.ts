@@ -1,11 +1,15 @@
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { after } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
+import { paymentMethodLabel } from "@/lib/format";
+import type { ProofNotifyEvent } from "@/lib/notify/messages";
+import { notifyAdmin } from "@/lib/server/notify";
 import { runProofCheck } from "@/lib/proof/check";
 import { preprocessProof } from "@/lib/proof/image";
 import { MAX_PROOF_SIZE } from "@/lib/proof/rules";
 import { getObjectBuffer, privateBucket } from "@/lib/r2";
 import { jsonError, verifyRequest } from "@/lib/server/auth";
-import { normalizeOrderId } from "@/lib/server/orders";
+import { loadPaymentSettings, normalizeOrderId } from "@/lib/server/orders";
 import { firestoreClaimStore, geminiExtractor, geminiModel, recipientNames, takeCheckSlot } from "@/lib/server/proof";
 import type { Order, PaymentStatus } from "@/lib/types";
 
@@ -13,7 +17,7 @@ export const maxDuration = 60;
 
 const CHECKABLE: PaymentStatus[] = ["unpaid", "proof-submitted", "verification"];
 
-type OrderDoc = Pick<Order, "customerId" | "status" | "paymentStatus" | "total" | "proofCheck"> & { proof?: { key?: string } | null; createdAt?: unknown };
+type OrderDoc = Pick<Order, "customerId" | "status" | "paymentStatus" | "total" | "proofCheck" | "paymentMethod"> & { proof?: { key?: string } | null; createdAt?: unknown };
 
 export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]/proof/check">) {
   const started = Date.now();
@@ -33,13 +37,27 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]
   const key = order.proof?.key;
   if (!key) return jsonError(400, "Belum ada bukti bayar yang diupload.");
 
+  const notifyProof = (check: ProofNotifyEvent["check"]) => {
+    if (admin) return;
+    after(async () => {
+      const settings = await loadPaymentSettings(db).catch(() => null);
+      await notifyAdmin({ type: "proof", orderId: id, proofKey: key, total: order.total, paymentMethod: paymentMethodLabel(order.paymentMethod, settings?.bankAccounts), check });
+    });
+  };
+
   if (!admin) {
     const slot = await takeCheckSlot(db, token.uid);
-    if (!slot.allowed) return jsonError(429, "Terlalu sering. Coba lagi beberapa menit lagi ya.");
+    if (!slot.allowed) {
+      notifyProof(null);
+      return jsonError(429, "Terlalu sering. Coba lagi beberapa menit lagi ya.");
+    }
   }
 
   const image = await getObjectBuffer(privateBucket(), key, MAX_PROOF_SIZE).catch(() => null);
-  if (!image) return jsonError(400, "File bukti gak bisa dibaca. Coba upload ulang ya.");
+  if (!image) {
+    notifyProof(null);
+    return jsonError(400, "File bukti gak bisa dibaca. Coba upload ulang ya.");
+  }
 
   const createdAtMs = order.createdAt instanceof Timestamp ? order.createdAt.toMillis() : Date.now();
   const extract = geminiExtractor();
@@ -61,6 +79,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]
     return jsonError(409, "Bukti udah diganti, cek ulang dibatalkan.");
   }
 
+  notifyProof({ status: result.status, reasons: result.reasons });
   console.info(JSON.stringify({ event: "proof-check", orderId: id, status: result.status, ms: Date.now() - started }));
   return Response.json(admin ? { ok: true, status: result.status } : { ok: true, reupload: result.status === "unreadable" && result.unclear });
 }
