@@ -1,7 +1,7 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { mergeVotes, REQUEST_STATUS_LABEL } from "@/lib/requests";
-import { isAdmin, jsonError, readJson, verifyRequest } from "@/lib/server/auth";
+import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { HttpError } from "@/lib/server/orders";
 import { expireTags } from "@/lib/server/revalidate";
 import { REQUEST_ID_PATTERN } from "@/lib/server/requests";
@@ -10,7 +10,7 @@ import type { RequestStatus } from "@/lib/types";
 type Body = { action?: unknown; status?: unknown; restaurantId?: unknown; targetId?: unknown };
 
 export async function POST(request: Request, ctx: RouteContext<"/api/admin/requests/[id]">) {
-  const token = await verifyRequest(request);
+  const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
   const id = (await ctx.params).id;

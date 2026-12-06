@@ -159,3 +159,20 @@ Bukti bayar disimpan di bucket privat dengan prefix `proofs/`. Atur lifecycle se
 2. Aturan `proofs-old`: prefix `proofs/`, *Delete objects* setelah 180 hari.
 
 Catatan: lifecycle R2 cuma bisa memfilter prefix dan umur file, gak bisa tahu bukti mana yang udah dikonfirmasi di Firestore. File yang udah keupload tapi gak pernah dikonfirmasi tetap tersimpan sampai aturan 180 hari, tapi jumlahnya kecil karena tiap pesanan cuma dapat 6 link upload.
+
+## Cara mencabut akses admin
+
+Akses admin butuh tiga syarat sekaligus: klaim `admin` di Firebase Auth, email ada di `OWNER_EMAILS` (dibandingkan setelah trim dan huruf kecil), dan email udah terverifikasi. Semua route `/api/admin/*` ngecek token dengan `verifyIdToken(token, true)`, jadi token yang udah dicabut langsung ditolak. Dashboard juga nanya ulang ke server (`/api/admin/session`) sebelum memuat data.
+
+Langkah mencabut:
+
+1. Hapus email dari `OWNER_EMAILS` di `.env.local` dan Environment Variables Vercel, lalu redeploy.
+2. Cek dulu akunnya:
+
+   ```bash
+   npm run revoke-admin -- --email orang@contoh.com --dry-run
+   ```
+
+3. Kalau hasilnya benar, jalankan tanpa `--dry-run`. Script menghapus klaim `admin` dan memanggil `revokeRefreshTokens`, jadi semua sesi akun itu langsung putus.
+
+Kalau langkah 3 belum sempat dijalankan, akun yang udah dikeluarkan dari `OWNER_EMAILS` tetap ditolak semua route admin. Begitu akun itu login lagi lewat `/admin/login`, `/api/admin/claim` otomatis menghapus klaimnya dan mencabut refresh token-nya. Rules Firestore cuma bisa membaca klaim, jadi listener admin di browser yang masih terbuka baru berhenti setelah ID token yang lama kedaluwarsa (paling lama 1 jam).

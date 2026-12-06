@@ -1,13 +1,13 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
-import { isAdmin, jsonError, readJson, verifyRequest } from "@/lib/server/auth";
+import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { HttpError } from "@/lib/server/orders";
 import { normalizeCode, parseVoucherInput } from "@/lib/vouchers";
 
 type Body = { action?: unknown; voucher?: unknown; code?: unknown; active?: unknown };
 
 export async function POST(request: Request) {
-  const token = await verifyRequest(request);
+  const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
   const body = (await readJson<Body>(request)) ?? {};

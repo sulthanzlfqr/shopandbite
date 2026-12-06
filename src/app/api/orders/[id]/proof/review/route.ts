@@ -1,6 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
-import { isAdmin, jsonError, readJson, verifyRequest } from "@/lib/server/auth";
+import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { normalizeOrderId } from "@/lib/server/orders";
 import { releaseReferenceTx } from "@/lib/server/proof";
 import type { Order } from "@/lib/types";
@@ -14,7 +14,7 @@ class HttpError extends Error {
 }
 
 export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]/proof/review">) {
-  const token = await verifyRequest(request);
+  const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
   const id = normalizeOrderId((await ctx.params).id);

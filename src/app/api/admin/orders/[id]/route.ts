@@ -3,7 +3,7 @@ import { adminDb } from "@/lib/firebase/admin";
 import { toLocalIso } from "@/lib/data/convert";
 import { ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/format";
 import { decideCancel, markItemRefunded, markRefunded, refundItem, replaceItem, type RuleResult } from "@/lib/order-rules";
-import { isAdmin, jsonError, readJson, verifyRequest } from "@/lib/server/auth";
+import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { HttpError, normalizeOrderId } from "@/lib/server/orders";
 import { voucherWrites } from "@/lib/server/vouchers";
 import { releaseOnStatusChange } from "@/lib/voucher-redeem";
@@ -50,7 +50,7 @@ function parseUpdate(body: Body): { patch: Record<string, unknown>; status?: Ord
 }
 
 export async function POST(request: Request, ctx: RouteContext<"/api/admin/orders/[id]">) {
-  const token = await verifyRequest(request);
+  const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
   const id = normalizeOrderId((await ctx.params).id);

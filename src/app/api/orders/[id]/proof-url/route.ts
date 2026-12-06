@@ -1,10 +1,10 @@
 import { adminDb } from "@/lib/firebase/admin";
 import { presignGet, privateBucket } from "@/lib/r2";
-import { isAdmin, jsonError, verifyRequest } from "@/lib/server/auth";
+import { isAdmin, jsonError, verifyAdminRequest } from "@/lib/server/auth";
 import { normalizeOrderId } from "@/lib/server/orders";
 
 export async function GET(request: Request, ctx: RouteContext<"/api/orders/[id]/proof-url">) {
-  const token = await verifyRequest(request);
+  const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
   const id = normalizeOrderId((await ctx.params).id);

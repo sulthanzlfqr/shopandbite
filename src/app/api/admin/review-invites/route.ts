@@ -2,13 +2,13 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { generateInviteToken, hashInviteToken, INVITE_ID_PATTERN } from "@/lib/review-tokens";
 import { INVITE_BULK_MAX, INVITE_DEFAULT_DAYS, INVITE_MAX_DAYS } from "@/lib/reviews";
-import { isAdmin, jsonError, readJson, verifyRequest } from "@/lib/server/auth";
+import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { HttpError } from "@/lib/server/orders";
 
 type Body = { action?: unknown; label?: unknown; count?: unknown; days?: unknown; id?: unknown };
 
 export async function POST(request: Request) {
-  const token = await verifyRequest(request);
+  const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
   const body = (await readJson<Body>(request)) ?? {};

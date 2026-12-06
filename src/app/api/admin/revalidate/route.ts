@@ -1,8 +1,8 @@
-import { isAdmin, jsonError, readJson, verifyRequest } from "@/lib/server/auth";
+import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { expireTags, isPublicTag } from "@/lib/server/revalidate";
 
 export async function POST(request: Request) {
-  const token = await verifyRequest(request);
+  const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
   const body = (await readJson<{ tags?: unknown }>(request)) ?? {};

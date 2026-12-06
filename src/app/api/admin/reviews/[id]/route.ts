@@ -3,7 +3,7 @@ import { adminDb } from "@/lib/firebase/admin";
 import { toLocalIso } from "@/lib/data/convert";
 import { presignGet, privateBucket } from "@/lib/r2";
 import { moderateReview } from "@/lib/reviews";
-import { isAdmin, jsonError, readJson, verifyRequest } from "@/lib/server/auth";
+import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { HttpError } from "@/lib/server/orders";
 import { expireTags } from "@/lib/server/revalidate";
 import { nextStats, publishPhoto, statsRef, unpublishPhoto } from "@/lib/server/reviews";
@@ -12,7 +12,7 @@ import type { Review } from "@/lib/types";
 const ID = /^(order_SNB-\d{1,6}-[A-HJ-NP-Z2-9]{4}|invite_[a-f0-9]{40})$/;
 
 export async function POST(request: Request, ctx: RouteContext<"/api/admin/reviews/[id]">) {
-  const token = await verifyRequest(request);
+  const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
   const id = (await ctx.params).id;
@@ -68,7 +68,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/revie
 }
 
 export async function GET(request: Request, ctx: RouteContext<"/api/admin/reviews/[id]">) {
-  const token = await verifyRequest(request);
+  const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
   const id = (await ctx.params).id;

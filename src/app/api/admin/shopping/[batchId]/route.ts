@@ -3,7 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { toLocalIso } from "@/lib/data/convert";
 import { deleteObject, headObject, IMAGE_TYPES, presignGet, presignPut, privateBucket } from "@/lib/r2";
-import { isAdmin, jsonError, readJson, verifyRequest } from "@/lib/server/auth";
+import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { HttpError, normalizeOrderId } from "@/lib/server/orders";
 import { PACKING_STATUS, parseActualTotal, planFinish, planStart, planStockOut, shoppingExpense } from "@/lib/shopping";
 import type { Order, Product } from "@/lib/types";
@@ -30,7 +30,7 @@ const receiptPattern = (batchId: string, restaurantId: string) =>
   new RegExp(`^receipts/${batchId}/${restaurantId}/[a-f0-9-]{36}\\.(jpg|png|webp)$`);
 
 async function authorize(request: Request) {
-  const token = await verifyRequest(request);
+  const token = await verifyAdminRequest(request);
   if (!token) return { error: jsonError(401, "Kamu perlu masuk dulu.") };
   if (!isAdmin(token)) return { error: jsonError(403, "Khusus owner.") };
   return { by: token.email ?? token.uid };

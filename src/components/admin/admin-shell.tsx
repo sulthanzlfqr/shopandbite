@@ -24,6 +24,7 @@ import {
 import { SoundToggle, useAdminAlerts } from "@/components/admin/admin-alerts";
 import { Wordmark } from "@/components/brand";
 import { AdminProvider } from "@/lib/admin-provider";
+import { apiFetch, ApiError } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/format";
 
@@ -46,15 +47,54 @@ function AdminLoading() {
   return <div className="grid min-h-dvh place-items-center bg-cream"><p className="display animate-pulse text-2xl">Loading…</p></div>;
 }
 
+type ServerCheck = { uid: string; state: "ok" | "error" };
+
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const { admin, hydrated } = useStore();
+  const { admin, hydrated, customer, logout } = useStore();
+  const uid = admin ? customer?.id ?? null : null;
+  const [check, setCheck] = useState<ServerCheck | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (hydrated && !admin) router.replace("/admin/login");
   }, [hydrated, admin, router]);
 
+  useEffect(() => {
+    if (!hydrated || !uid) return;
+    let alive = true;
+    apiFetch("/api/admin/session", "GET")
+      .then(() => {
+        if (alive) setCheck({ uid, state: "ok" });
+      })
+      .catch(async (err) => {
+        if (!alive) return;
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          await logout();
+          router.replace("/admin/login");
+          return;
+        }
+        setCheck({ uid, state: "error" });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [hydrated, uid, attempt, logout, router]);
+
   if (!hydrated || !admin) return <AdminLoading />;
+  const current = check?.uid === uid ? check.state : null;
+  if (current === "error") {
+    return (
+      <div className="grid min-h-dvh place-items-center bg-cream p-6 text-center">
+        <div>
+          <p className="font-display text-xl font-bold">Gagal memeriksa akses owner</p>
+          <p className="mt-1 text-sm text-ink/65">Cek koneksi internet, lalu coba lagi.</p>
+          <button type="button" className="btn-primary mt-4" onClick={() => { setCheck(null); setAttempt((n) => n + 1); }}>Coba lagi</button>
+        </div>
+      </div>
+    );
+  }
+  if (current !== "ok") return <AdminLoading />;
 
   return (
     <AdminProvider>

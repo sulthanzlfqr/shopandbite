@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { adminDb } from "@/lib/firebase/admin";
 import { createImageHandlers } from "@/lib/image-routes";
 import { deleteObject, presignPut, publicBucket, publicUrlFor } from "@/lib/r2";
-import { verifyRequest } from "@/lib/server/auth";
+import { isAdmin, verifyAdminRequest } from "@/lib/server/auth";
 
 const REFERENCES = [
   ["restaurants", "logo"],
@@ -20,7 +20,8 @@ async function isReferenced(url: string) {
 }
 
 const handlers = createImageHandlers({
-  verify: verifyRequest,
+  verify: verifyAdminRequest,
+  isAdmin: (token) => isAdmin(token as Parameters<typeof isAdmin>[0]),
   presign: (key, contentType, size) => presignPut(publicBucket(), key, contentType, size, 300),
   publicPrefix: () => publicUrlFor(""),
   newId: randomUUID,

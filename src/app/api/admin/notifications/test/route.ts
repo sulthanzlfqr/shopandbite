@@ -1,8 +1,8 @@
-import { isAdmin, jsonError, verifyRequest } from "@/lib/server/auth";
+import { isAdmin, jsonError, verifyAdminRequest } from "@/lib/server/auth";
 import { sendTestNotification } from "@/lib/server/notify";
 
 export async function POST(request: Request) {
-  const token = await verifyRequest(request);
+  const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
   const result = await sendTestNotification();

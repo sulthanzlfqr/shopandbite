@@ -4,6 +4,7 @@ type Token = { [claim: string]: unknown } | null;
 
 export type ImageRouteDeps = {
   verify: (request: Request) => Promise<Token>;
+  isAdmin?: (token: NonNullable<Token>) => boolean;
   presign: (key: string, contentType: string, size: number) => Promise<string>;
   publicPrefix: () => string;
   newId: () => string;
@@ -46,7 +47,7 @@ export function createImageHandlers(deps: ImageRouteDeps) {
   async function authorize(request: Request) {
     const token = await deps.verify(request);
     if (!token) return json(401, { error: "Kamu perlu masuk dulu." });
-    if (token.admin !== true) return json(403, { error: "Khusus owner." });
+    if (!(deps.isAdmin ? deps.isAdmin(token) : token.admin === true)) return json(403, { error: "Khusus owner." });
     return null;
   }
 
