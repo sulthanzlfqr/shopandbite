@@ -142,6 +142,22 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     return status;
   }, []);
 
+  const adminUploadProof = useCallback(
+    async (id: string, file: File) => {
+      if (!IMAGE_TYPES.includes(file.type)) throw new Error("Format file harus JPG, PNG, atau WEBP.");
+      if (file.size > 5 * 1024 * 1024) throw new Error("Ukuran file maksimal 5 MB.");
+      const path = `/api/admin/orders/${encodeURIComponent(id)}/proof`;
+      const { uploadUrl, key } = await apiFetch<{ uploadUrl: string; key: string }>(path, "POST", { contentType: file.type, size: file.size });
+      await uploadToSignedUrl(uploadUrl, file);
+      await apiFetch(path, "PUT", { key });
+      await refreshExtra(id).catch(() => null);
+      const status = await recheckProof(id).catch(() => null);
+      await refreshExtra(id).catch(() => null);
+      return status;
+    },
+    [recheckProof, refreshExtra],
+  );
+
   const reviewProof = useCallback(async (id: string, action: "approve" | "reject", reason?: string) => {
     await apiFetch(`/api/orders/${encodeURIComponent(id)}/proof/review`, "POST", { action, reason });
   }, []);
@@ -327,6 +343,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     removeQris,
     getProofUrl,
     recheckProof,
+    adminUploadProof,
     reviewProof,
     savePaymentRecipients,
     uploadPublicImage,

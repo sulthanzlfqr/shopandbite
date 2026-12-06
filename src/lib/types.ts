@@ -199,6 +199,9 @@ export type OrderProof = {
   key: string;
   uploadedAt: string;
   contentType: string;
+  uploadedBy?: "customer" | "admin";
+  source?: string;
+  addedBy?: string;
 };
 
 export type ProofCheckStatus = "match" | "mismatch" | "unreadable" | "duplicate" | "needs_review";

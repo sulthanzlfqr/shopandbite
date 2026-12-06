@@ -3,6 +3,8 @@ import { adminDb } from "@/lib/firebase/admin";
 import { toLocalIso } from "@/lib/data/convert";
 import { ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/format";
 import { stateForPayment } from "@/lib/proof/state";
+import { resetUploadsPatch } from "@/lib/proof/admin-upload";
+import { fieldOps } from "@/lib/server/proof";
 import { cancelRefundPlan, decideCancel, markItemRefunded, markRefunded, refundItem, replaceItem, type RuleResult } from "@/lib/order-rules";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { HttpError, normalizeOrderId } from "@/lib/server/orders";
@@ -10,7 +12,7 @@ import { voucherWrites } from "@/lib/server/vouchers";
 import { releaseOnStatusChange } from "@/lib/voucher-redeem";
 import type { Order, OrderStatus, PaymentStatus, Product } from "@/lib/types";
 
-const ACTIONS = ["approve-cancel", "reject-cancel", "mark-refunded", "replace-item", "refund-item", "mark-item-refunded", "update"] as const;
+const ACTIONS = ["approve-cancel", "reject-cancel", "mark-refunded", "replace-item", "refund-item", "mark-item-refunded", "reset-proof-uploads", "update"] as const;
 type Action = (typeof ACTIONS)[number];
 
 type Body = {
@@ -90,6 +92,11 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
         const statePatch = nextState && nextState !== order.proofState ? { proofState: nextState } : {};
         tx.update(ref, { ...update.patch, ...voucherPatch, ...refundPatch, ...statePatch, updatedAt: FieldValue.serverTimestamp() });
         if (statusBatch && statusBatchExists) tx.update(statusBatch, { orderCount: FieldValue.increment(update.status === "cancelled" ? -1 : 1) });
+        return;
+      }
+      if (action === "reset-proof-uploads") {
+        if (order.status === "cancelled") throw new HttpError(409, "Pesanan ini udah dibatalkan.");
+        tx.update(ref, resetUploadsPatch(fieldOps));
         return;
       }
       const batchRef = action === "approve-cancel" && order.batchId ? db.collection("batches").doc(order.batchId) : null;

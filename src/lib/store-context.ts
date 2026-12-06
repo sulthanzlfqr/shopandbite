@@ -23,7 +23,8 @@ export type AdminOrderAction =
   | { action: "mark-refunded"; note?: string; refundedAt?: string }
   | { action: "replace-item"; productId: string; replacementId: string }
   | { action: "refund-item"; productId: string }
-  | { action: "mark-item-refunded"; productId: string; note?: string; refundedAt?: string };
+  | { action: "mark-item-refunded"; productId: string; note?: string; refundedAt?: string }
+  | { action: "reset-proof-uploads" };
 
 export type BaseValue = {
   cart: CartItem[];
@@ -88,6 +89,7 @@ export type AdminValue = {
   uploadQris: (file: File) => Promise<void>;
   removeQris: () => Promise<void>;
   getProofUrl: (id: string) => Promise<string>;
+  adminUploadProof: (id: string, file: File) => Promise<string | null>;
   recheckProof: (id: string) => Promise<string>;
   reviewProof: (id: string, action: "approve" | "reject", reason?: string) => Promise<void>;
   savePaymentRecipients: (names: string[]) => void;

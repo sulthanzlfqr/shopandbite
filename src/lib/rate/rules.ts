@@ -11,7 +11,7 @@ export const INVITE_RATE = { limit: 30, windowSec: 10 * 60 };
 export const ORDER_RATE_MESSAGE = "Kamu bikin pesanan terlalu sering. Tunggu sebentar lalu coba lagi ya.";
 export const ACTIVE_UNPAID_MESSAGE = "Kamu masih punya 3 pesanan yang belum dibayar. Selesaikan atau batalkan dulu salah satunya ya.";
 export const VOTE_RATE_MESSAGE = "Kebanyakan vote dalam sejam. Coba lagi nanti ya.";
-export const PRESIGN_LIMIT_MESSAGE = "Batas upload bukti untuk pesanan ini udah habis. Kirim buktinya ke admin lewat WhatsApp ya.";
+export const PRESIGN_LIMIT_MESSAGE = "Batas upload bukti untuk pesanan ini udah habis. Gagal upload? Kirim buktinya ke admin lewat WhatsApp ya, nanti admin yang masukin ke pesananmu.";
 export const PUBLIC_RATE_MESSAGE = "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi ya.";
 
 const CLOSED: OrderStatus[] = ["cancelled", "completed"];

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronRight, ExternalLink, ImageIcon, Loader2, MessageCircle, Printer, RefreshCw, Search, Store, Truck, X } from "lucide-react";
+import { Check, ChevronRight, ExternalLink, ImageIcon, Loader2, MessageCircle, Printer, RefreshCw, Search, Store, Truck, Upload, X } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { FoodImage } from "@/components/food-image";
 import { errorMessage } from "@/lib/api";
@@ -14,7 +14,8 @@ import { formatFee } from "@/lib/fees";
 import { toLocalIso } from "@/lib/data/convert";
 import { cancelRefundPlan, hasPendingCancel, itemRefundTotal, LOCKED_MESSAGE, orderLocked, REFUND_NEEDS_CHECK_MESSAGE } from "@/lib/order-rules";
 import { useStore, type AdminOrderAction } from "@/lib/store";
-import { AWAITING_VERIFICATION } from "@/lib/proof/rules";
+import { AWAITING_VERIFICATION, MAX_PROOF_UPLOADS } from "@/lib/proof/rules";
+import { adminProofBlock } from "@/lib/proof/admin-upload";
 import type { Order, OrderItem, OrderProof, OrderStatus, PaymentStatus, PaymentType, ProofCheck, ProofCheckStatus } from "@/lib/types";
 
 const CHECK_BADGE: Record<ProofCheckStatus, { label: string; className: string }> = {
@@ -415,7 +416,10 @@ function OrderDrawer({
         <section className="rounded-lg border-2 border-ink bg-paper p-4">
           <p className="kicker text-[10px] text-pink-deep">Payment proof · {paymentMethodLabel(order.paymentMethod, banks)}</p>
           {order.proof ? (
-            <p className="mt-2 text-sm text-ink/60">Bukti terupload, lihat panel verifikasi di atas. Upload ke-{order.proofUploads ?? 1} dari 3.</p>
+            <p className="mt-2 text-sm text-ink/60">
+              Bukti terupload, lihat panel verifikasi di atas.{" "}
+              {order.proof.uploadedBy === "admin" ? `Dimasukin admin dari ${order.proof.source ?? "WhatsApp"}${order.proof.addedBy ? ` (${order.proof.addedBy})` : ""}.` : `Upload customer ke-${order.proofUploads ?? 1} dari ${MAX_PROOF_UPLOADS}.`}
+            </p>
           ) : order.proofUploaded ? (
             <div className="mt-2 grid aspect-[4/3] place-items-center rounded-md border-2 border-dashed border-ink bg-cream stripe-bg text-center text-sm">
               <div>
@@ -430,6 +434,7 @@ function OrderDrawer({
           <button type="button" className="mt-3 text-sm font-semibold underline underline-offset-4" onClick={() => onUpdate({ proofUploaded: !order.proofUploaded })}>
             {order.proofUploaded ? "Tandai belum ada bukti" : "Tandai bukti sudah diterima di WA"}
           </button>
+          <AdminProofTools order={order} />
         </section>
 
         {order.delivery === "courier" && (
@@ -611,6 +616,52 @@ function fieldValue(key: string, value: unknown) {
   if (key === "amount" && typeof value === "number") return rupiah(value);
   if (key === "confidence" && typeof value === "number") return `${Math.round(value * 100)}%`;
   return String(value);
+}
+
+function AdminProofTools({ order }: { order: Order }) {
+  const { adminUploadProof, notify } = useStore();
+  const { busy: resetBusy, run } = useAdminAction(order.id);
+  const [uploading, setUploading] = useState(false);
+  if (adminProofBlock(order)) return null;
+  const used = order.proofUploads ?? 0;
+  const presigns = order.proofPresigns ?? 0;
+
+  const upload = async (file: File) => {
+    setUploading(true);
+    try {
+      const status = await adminUploadProof(order.id, file);
+      notify(status ? `Bukti dari WA dimasukin · pra-cek: ${status}` : "Bukti dari WA dimasukin. Pra-cek belum jalan, klik Cek ulang.");
+    } catch (err) {
+      notify(errorMessage(err, "Gagal upload bukti"));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div className="mt-4 space-y-2 border-t-2 border-dashed border-ink/30 pt-3">
+      <div className="flex flex-wrap gap-2">
+        <label className={cn("btn-dark btn-sm min-h-10 cursor-pointer", uploading && "pointer-events-none opacity-60")}>
+          {uploading ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />} Upload bukti dari WA
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="sr-only"
+            disabled={uploading}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) upload(f);
+            }}
+          />
+        </label>
+        <button type="button" disabled={!!resetBusy || (used === 0 && presigns === 0)} className="btn-ghost btn-sm min-h-10" onClick={() => run("reset-uploads", { action: "reset-proof-uploads" }, "Batas upload customer direset")}>
+          {resetBusy === "reset-uploads" ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Reset batas upload
+        </button>
+      </div>
+      <p className="text-xs text-ink/55">Upload dari WA gak dihitung ke batas {MAX_PROOF_UPLOADS}x customer dan tetap dipra-cek Gemini. Customer udah upload {used}/{MAX_PROOF_UPLOADS} kali.</p>
+    </div>
+  );
 }
 
 function ProofReview({ order }: { order: Order }) {

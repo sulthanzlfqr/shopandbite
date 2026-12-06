@@ -5,6 +5,7 @@ import { AlertTriangle, Check, ImagePlus, Loader2, Upload } from "lucide-react";
 import { FoodImage } from "@/components/food-image";
 import { errorMessage } from "@/lib/api";
 import { cn, formatDateTime, rupiah, waLink } from "@/lib/format";
+import { WHATSAPP_FALLBACK_COPY } from "@/lib/proof/admin-upload";
 import { AWAITING_VERIFICATION, canUploadProof, MAX_PROOF_SIZE, MAX_PROOF_UPLOADS, PROOF_TYPES, proofNeedsReupload, proofStageOpen, uploadLimitReached, uploadsUsed } from "@/lib/proof/rules";
 import { useStore } from "@/lib/store";
 import type { Order } from "@/lib/types";
@@ -78,7 +79,7 @@ export function ProofUpload({ order, className }: { order: Order; className?: st
           <AlertTriangle className="mt-0.5 size-4 shrink-0" /> Bukti ditolak admin: {order.proofRejection.reason}
         </p>
       )}
-      {limitReached && <p className="mt-3 text-sm font-semibold">Kamu udah upload bukti {MAX_PROOF_UPLOADS} kali. Kirim buktinya lewat WhatsApp aja ya.</p>}
+      {limitReached && <p className="mt-3 text-sm font-semibold">Kamu udah upload bukti {MAX_PROOF_UPLOADS} kali. {WHATSAPP_FALLBACK_COPY}</p>}
       {editable && (
         <div className="mt-3 space-y-3">
           {preview && <FoodImage key={preview} src={preview} alt="Preview bukti bayar" label="" className="aspect-[4/3] w-full max-w-xs rounded-lg border-2 border-ink" />}
@@ -109,7 +110,7 @@ export function ProofUpload({ order, className }: { order: Order; className?: st
       )}
       {(editable || limitReached) && (
         <a href={proofFallbackLink(order)} target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs font-semibold text-ink/70 underline underline-offset-4 hover:text-ink">
-          Gagal upload bukti? Kirim lewat WhatsApp
+          {WHATSAPP_FALLBACK_COPY}
         </a>
       )}
     </div>

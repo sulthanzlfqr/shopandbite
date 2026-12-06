@@ -227,6 +227,7 @@ const ADMIN_DEFAULTS: AdminValue = {
   orderWindowDays: 0,
   lookupOrder: () => Promise.resolve(null),
   focusProofCheck: () => undefined,
+  adminUploadProof: () => Promise.resolve(null),
   updateOrder: noop,
   adminOrderAction: rejectAdmin,
   saveBankAccounts: rejectAdmin,

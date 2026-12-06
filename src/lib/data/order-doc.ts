@@ -15,7 +15,7 @@ export type OrderDoc = Omit<Order, "id" | "createdAt" | "addressId" | "addressLa
   verifiedAt?: unknown;
   notes?: string | null;
   address: OrderAddressSnapshot | null;
-  proof: { key: string; uploadedAt: unknown; contentType: string } | null;
+  proof: { key: string; uploadedAt: unknown; contentType: string; uploadedBy?: "customer" | "admin"; source?: string; addedBy?: string } | null;
   createdAt: unknown;
   updatedAt?: unknown;
 };
@@ -54,7 +54,16 @@ export function orderFromDoc(id: string, d: OrderDoc): Order {
     status: d.status,
     paymentStatus: d.paymentStatus,
     proofUploaded: d.proofUploaded ?? !!d.proof,
-    proof: d.proof ? { key: d.proof.key, contentType: d.proof.contentType, uploadedAt: tsToLocal(d.proof.uploadedAt) } : null,
+    proof: d.proof
+      ? {
+          key: d.proof.key,
+          contentType: d.proof.contentType,
+          uploadedAt: tsToLocal(d.proof.uploadedAt),
+          ...(d.proof.uploadedBy ? { uploadedBy: d.proof.uploadedBy } : {}),
+          ...(d.proof.source ? { source: d.proof.source } : {}),
+          ...(d.proof.addedBy ? { addedBy: d.proof.addedBy } : {}),
+        }
+      : null,
     courierTracking: d.courierTracking || undefined,
     proofUploads: d.proofUploads ?? 0,
     proofState: d.proofState ?? null,
