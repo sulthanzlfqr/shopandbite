@@ -1,5 +1,7 @@
 import { itemRefundTotal } from "./order-rules";
-import { chargesOf, chargeTotals, cheaperOf, priceDiffTotal } from "./price-adjust";
+import { chargesOf, chargeTotals, cheaperOf, priceDiffTotal, shortageOf, shortageRefundAmount } from "./price-adjust";
+import { deliveredLines } from "./shortage";
+import { modifierLabel } from "./modifiers";
 import { PACKING_STATUS } from "./shopping";
 import { dadakanDateFromKey, orderTypeOf, shoppingKeyOf } from "./dadakan";
 import type { Order, OrderItem, Product } from "./types";
@@ -41,7 +43,7 @@ export function printableOrders<T extends PrintOrder>(orders: T[], query: { batc
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 }
 
-export type LabelLine = { name: string; qty: number; unit: string; replacedFrom?: string };
+export type LabelLine = { name: string; qty: number; unit: string; replacedFrom?: string; ordered?: number; modifiers?: string };
 
 export function labelGroups(order: Pick<Order, "items">, products: Pick<Product, "id" | "unit">[] = []) {
   const units = new Map(products.map((p) => [p.id, p.unit]));
@@ -49,13 +51,21 @@ export function labelGroups(order: Pick<Order, "items">, products: Pick<Product,
   for (const item of order.items) {
     if (item.stockOut?.action === "refund") continue;
     const list = groups.get(item.restaurantName) ?? [];
-    list.push({
-      name: item.name,
-      qty: item.qty,
-      unit: units.get(item.productId) || item.feeUnit || "pcs",
-      replacedFrom: item.stockOut?.action === "replace" ? item.stockOut.from.name : undefined,
-    });
-    groups.set(item.restaurantName, list);
+    const mods = item.modifiers?.length ? modifierLabel(item.modifiers) : undefined;
+    if (shortageOf(item) || typeof item.fulfilledQty === "number") {
+      for (const l of deliveredLines(item)) {
+        list.push({ name: l.name, qty: l.qty, unit: units.get(l.productId) || item.feeUnit || "pcs", ...(l.substituteFor ? { replacedFrom: l.substituteFor } : { ordered: item.qty, ...(mods ? { modifiers: mods } : {}) }) });
+      }
+    } else {
+      list.push({
+        name: item.name,
+        qty: item.qty,
+        unit: units.get(item.productId) || item.feeUnit || "pcs",
+        replacedFrom: item.stockOut?.action === "replace" ? item.stockOut.from.name : undefined,
+        ...(mods ? { modifiers: mods } : {}),
+      });
+    }
+    if (list.length) groups.set(item.restaurantName, list);
   }
   return Array.from(groups.entries()).map(([restaurant, items]) => ({ restaurant, items }));
 }
@@ -66,16 +76,24 @@ export function notaLines(order: Pick<Order, "items" | "subtotal" | "jastipTotal
     const adj = cheaperOf(i);
     return adj?.resolution === "refund" ? [{ productId: `${i.productId}-diff`, name: `selisih ${i.name}`, amount: adj.amount }] : [];
   });
+  const shortages = order.items.flatMap((i) => {
+    const amount = shortageRefundAmount(i);
+    return amount > 0 ? [{ productId: `${i.productId}-short`, name: `kurang ${shortageOf(i)?.qty ?? 0}× ${i.name}`, amount }] : [];
+  });
   const refundTotal = itemRefundTotal(order);
   const charges = chargeTotals(order);
   return {
-    items: order.items.map((i) => ({ productId: i.productId, name: i.name, qty: i.qty, price: i.price, fee: i.jastipFee, refunded: i.stockOut?.action === "refund" })),
+    items: order.items.flatMap((i) =>
+      shortageOf(i) || typeof i.fulfilledQty === "number"
+        ? deliveredLines(i).map((l) => ({ productId: l.substituteFor ? `${i.productId}-sub-${l.productId}` : i.productId, name: l.substituteFor ? `${l.name} (ganti ${l.substituteFor})` : `${l.name} (dapat ${l.qty}/${i.qty})`, qty: l.qty, price: l.price, fee: l.fee, refunded: false }))
+        : [{ productId: i.productId, name: i.name, qty: i.qty, price: i.price, fee: i.jastipFee, refunded: i.stockOut?.action === "refund" }],
+    ),
     subtotal: order.subtotal,
     jastip: order.jastipTotal,
     voucher: order.voucher ? { code: order.voucher.code, discount: order.voucher.discount } : null,
     legacyDelivery: order.deliveryFee,
     total: order.total,
-    refunds: [...refunds.map((i) => ({ productId: i.productId, name: i.name, amount: i.stockOut.amount })), ...cheaper],
+    refunds: [...refunds.map((i) => ({ productId: i.productId, name: i.name, amount: i.stockOut.amount })), ...cheaper, ...shortages],
     refundTotal,
     priceDiff: priceDiffTotal(order),
     charges: chargesOf(order).map((c) => ({ id: c.id, reason: c.reason, amount: c.amount, status: c.status })),

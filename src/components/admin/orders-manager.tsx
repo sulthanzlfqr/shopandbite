@@ -14,7 +14,7 @@ import { formatFee } from "@/lib/fees";
 import { toLocalIso } from "@/lib/data/convert";
 import { cancelRefundPlan, hasPendingCancel, itemRefundTotal, LOCKED_MESSAGE, orderLocked, REFUND_NEEDS_CHECK_MESSAGE } from "@/lib/order-rules";
 import { useStore, type AdminOrderAction } from "@/lib/store";
-import { chargeTotals, completionNeedsConfirm, moneySummary, OUTSTANDING_COMPLETE_MESSAGE, outstandingCharges, pendingItemRefunds } from "@/lib/price-adjust";
+import { chargeTotals, completionNeedsConfirm, fulfilledQtyOf, moneySummary, OUTSTANDING_COMPLETE_MESSAGE, outstandingCharges, pendingItemRefunds, shortageRefundAmount } from "@/lib/price-adjust";
 import { EMPTY_REPLACEMENT, ReplacementPicker, replacementDraftError, type ReplacementDraft } from "@/components/admin/replacement-picker";
 import { ExtraChargesSection } from "@/components/admin/extra-charges-admin";
 import { AntriNotifyTools } from "@/components/admin/antri-tools";
@@ -26,6 +26,8 @@ import { useNowIso } from "@/lib/use-mounted";
 import { antriActions, orderStatusLabel, statusFilterOptions, statusKey, type AntriAction, type StatusKey } from "@/lib/order-status";
 import { QUEUE_STATUS_LABEL } from "@/lib/antri";
 import { COMPLETED_BY_LABEL, completionReminders } from "@/lib/order-complete";
+import { allUnfulfilled, shortageHandling, shortageSummary, shortageWarnings } from "@/lib/shortage";
+import { modifierLabel } from "@/lib/modifiers";
 import type { Order, OrderItem, OrderProof, OrderStatus, PaymentStatus, PaymentType, ProofCheck, ProofCheckStatus, QueueStatus } from "@/lib/types";
 
 const CHECK_BADGE: Record<ProofCheckStatus, { label: string; className: string }> = {
@@ -477,6 +479,7 @@ function OrderDrawer({
         <RefundSection order={order} />
         <ExtraChargesSection order={order} />
         <CompletionInfo order={order} />
+        <ShortageSection order={order} onCancel={() => onUpdate({ status: "cancelled" })} />
 
         <div className="grid gap-3 sm:grid-cols-2">
           {isQueue ? <AntriStatusControls order={order} onCancel={() => onUpdate({ status: "cancelled" })} /> : (
@@ -527,6 +530,7 @@ function OrderDrawer({
               <li key={i.productId} className="flex justify-between gap-3 py-2">
                 <div className="min-w-0">
                   <p className={cn("font-semibold", i.stockOut?.action === "refund" && "line-through")}>{i.name} <span className="text-ink/50">×{i.qty}</span></p>
+                  {i.modifiers?.length ? <p className="text-xs font-semibold">{modifierLabel(i.modifiers)}</p> : null}
                   <p className="text-xs text-ink/50">{i.restaurantName}{order.boxRestaurantIds?.includes(i.restaurantId) ? " (pakai box)" : ""} · {rupiah(i.price)} + jastip {i.feeUnit ? formatFee(i.jastipFee, i.feeUnit) : rupiah(i.jastipFee)}</p>
                   <ItemStockOutControls order={order} item={i} />
                 </div>
@@ -587,6 +591,35 @@ function OrderDrawer({
         </section>
       </div>
     </Modal>
+  );
+}
+
+function ShortageSection({ order, onCancel }: { order: Order; onCancel: () => void }) {
+  const { restaurants, products } = useStore();
+  const summary = shortageSummary(order);
+  if (!summary) return null;
+  const warnings = shortageWarnings(order, restaurants, new Set(products.filter((p) => p.isDrink).map((p) => p.id)));
+  const fullCancel = allUnfulfilled(order) && order.status !== "cancelled" && order.status !== "completed";
+  return (
+    <section data-testid="shortage-section" className="rounded-lg border-2 border-ink bg-pink-soft p-4 text-sm">
+      <p className="kicker text-[10px] text-pink-deep">Stok kurang</p>
+      <ul className="mt-1 space-y-1">
+        {order.items.filter((i) => i.shortage).map((i) => <li key={i.productId}>{i.name}: dapat {fulfilledQtyOf(i)} dari {i.qty} · {shortageHandling(i)}</li>)}
+      </ul>
+      {warnings.map((w) => <p key={w} className="mt-1 text-xs font-semibold">⚠️ {w}</p>)}
+      <a href={waLink(summary, order.whatsapp)} target="_blank" rel="noreferrer" className="btn-primary btn-sm mt-3 min-h-11 !bg-green">
+        <MessageCircle className="size-4" /> Kirim info ke customer
+      </a>
+      {fullCancel && (
+        <div className="mt-3 rounded-md border-2 border-ink bg-paper p-3">
+          <p className="font-semibold">Semua item gak terpenuhi.</p>
+          <p className="text-xs text-ink/65">Batalkan pesanan, refund penuh dihitung dari total bayar dikurangi refund item yang udah tercatat, jadi gak dobel.</p>
+          <button type="button" className="btn-ghost btn-sm mt-2 min-h-11 hover:!bg-red-100" onClick={() => { if (window.confirm("Batalkan pesanan ini dan refund penuh?")) onCancel(); }}>
+            Batalkan & refund penuh
+          </button>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -789,6 +822,18 @@ function ItemStockOutControls({ order, item }: { order: Order; item: OrderItem }
   const [error, setError] = useState<string | null>(null);
   const so = item.stockOut;
   const closed = order.status === "cancelled" || order.status === "completed";
+  const sh = item.shortage;
+
+  if (!so && sh && sh.qty > 0) {
+    const owed = shortageRefundAmount(item);
+    return (
+      <div className="mt-1" data-testid="admin-item-shortage">
+        <p className="text-xs font-semibold text-pink-deep">Dapat {fulfilledQtyOf(item)} dari {item.qty} · {shortageHandling(item)}</p>
+        {owed > 0 && <p className="text-xs font-semibold text-red-700">Refund kekurangan {rupiah(owed)} · {sh.status === "refunded" ? `sudah direfund${sh.refundedAt ? ` ${formatDate(sh.refundedAt)}` : ""}${sh.refundNote ? ` · ${sh.refundNote}` : ""}` : "pending"}</p>}
+        {owed > 0 && sh.status === "pending" && <RefundForm busy={busy === "item-refunded"} onSubmit={(note, refundedAt) => run("item-refunded", { action: "mark-item-refunded", productId: item.productId, note: note || undefined, refundedAt }, "Refund kekurangan ditandai selesai")} />}
+      </div>
+    );
+  }
 
   if (so?.action === "replace") {
     const adj = so.priceAdjustment;
@@ -814,7 +859,7 @@ function ItemStockOutControls({ order, item }: { order: Order; item: OrderItem }
       </div>
     );
   }
-  if (closed) return null;
+  if (closed || typeof item.fulfilledQty === "number") return null;
 
   const options = products.filter((p) => p.restaurantId === item.restaurantId && p.id !== item.productId && !order.items.some((i) => i.productId === p.id));
   const replace = async () => {

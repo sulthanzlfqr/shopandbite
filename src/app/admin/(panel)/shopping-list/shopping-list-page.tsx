@@ -10,6 +10,7 @@ import { batchLabel, openBatches } from "@/lib/availability";
 import { cn, formatDay, rupiah } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import { activeItems } from "@/lib/order-rules";
+import { deliveredLines } from "@/lib/shortage";
 import { dadakanDays, shoppingKeyLabel, shoppingKeyOf, shoppingPath } from "@/lib/dadakan";
 
 type Row = { productId: string; name: string; price: number; qty: number; orders: number };
@@ -35,10 +36,12 @@ export default function ShoppingListPage() {
     }
     for (const i of activeItems(o)) {
       const store = byStore.get(i.restaurantName) ?? new Map<string, Row>();
-      const row = store.get(i.productId) ?? { productId: i.productId, name: i.name, price: i.price, qty: 0, orders: 0 };
-      row.qty += i.qty;
-      row.orders += 1;
-      store.set(i.productId, row);
+      for (const l of deliveredLines(i)) {
+        const row = store.get(l.productId) ?? { productId: l.productId, name: l.name, price: l.price, qty: 0, orders: 0 };
+        row.qty += l.qty;
+        row.orders += 1;
+        store.set(l.productId, row);
+      }
       byStore.set(i.restaurantName, store);
     }
   }

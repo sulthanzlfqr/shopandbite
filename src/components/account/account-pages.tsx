@@ -8,7 +8,8 @@ import { AddressCard, AddressForm, blankAddress } from "@/components/account/add
 import { CancelRefundStatus, OrderTimeline } from "@/components/account/order-timeline";
 import { ProofUpload } from "@/components/shop/proof-upload";
 import { ExtraChargePay } from "@/components/shop/extra-charge-pay";
-import { moneySummary } from "@/lib/price-adjust";
+import { fulfilledQtyOf, moneySummary, shortageRefundAmount } from "@/lib/price-adjust";
+import { SHORTAGE_STATUS_LABEL, shortageHandling } from "@/lib/shortage";
 import { antriStage, orderStatusLabel, paymentNotice } from "@/lib/order-status";
 import { modifierLabel } from "@/lib/modifiers";
 import { ReorderModal } from "@/components/account/reorder-modal";
@@ -283,6 +284,15 @@ export function AccountOrdersPage() {
 
 function ItemChange({ item }: { item: Order["items"][number] }) {
   const so = item.stockOut;
+  const sh = item.shortage;
+  if (!so && sh && sh.qty > 0) {
+    return (
+      <span data-testid="item-shortage" className="block text-xs font-semibold text-pink-deep">
+        Dapat {fulfilledQtyOf(item)} dari {item.qty} · {shortageHandling(item)}
+        {shortageRefundAmount(item) > 0 && ` · ${SHORTAGE_STATUS_LABEL[sh.status]}${sh.refundedAt ? ` ${formatDate(sh.refundedAt)}` : ""}`}
+      </span>
+    );
+  }
   if (!so) return null;
   if (so.action === "replace") {
     const adj = so.priceAdjustment;
@@ -556,6 +566,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
                       <li key={i.productId} className="flex justify-between gap-3">
                         <span className="min-w-0">
                           <span className={cn(i.stockOut?.action === "refund" && "line-through")}>{i.qty}× {i.name}</span>
+                          {i.modifiers?.length ? <span className="block text-xs text-ink/60">{modifierLabel(i.modifiers)}</span> : null}
                           <ItemChange item={i} />
                         </span>
                         <span className="shrink-0 tabular-nums">{rupiah((i.price + i.jastipFee) * i.qty)}</span>

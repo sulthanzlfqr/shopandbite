@@ -10,11 +10,15 @@ import { PACKING_STATUS, parseActualTotal, planFinish, planStart, planStockOut, 
 import { flexKeyInfo, isFlexKey, shoppingKeyOf } from "@/lib/dadakan";
 import { newChargeId } from "@/lib/extra-charges";
 import { handoverPatch } from "@/lib/order-complete";
+import { parseAllocations, planShortage, shortageNotifyOrders } from "@/lib/shortage";
+import { shoppingKeyLabel } from "@/lib/dadakan";
+import { notifyAdmin } from "@/lib/server/notify";
+import { after } from "next/server";
 import type { Order, Product } from "@/lib/types";
 
 const ID = /^[A-Za-z0-9_-]{1,100}$/;
 const RECEIPT_MAX = 5 * 1024 * 1024;
-const ACTIONS = ["start", "finish", "stock-out", "receipt-upload", "set-actual"] as const;
+const ACTIONS = ["start", "finish", "stock-out", "allocate", "receipt-upload", "set-actual"] as const;
 type Action = (typeof ACTIONS)[number];
 
 type Body = {
@@ -30,6 +34,8 @@ type Body = {
   receiptKey?: unknown;
   resolution?: unknown;
   note?: unknown;
+  bought?: unknown;
+  allocations?: unknown;
 };
 
 const receiptPattern = (batchId: string, restaurantId: string) =>
@@ -99,15 +105,22 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/shopp
       return Response.json(result);
     }
 
+    let shortOrders: ReturnType<typeof shortageNotifyOrders> = [];
     if (action === "finish") {
       const result = await db.runTransaction(async (tx) => {
         const orders = toOrders((await tx.get(ordersQuery)).docs);
         const plan = planFinish(orders, batchId);
+        shortOrders = shortageNotifyOrders(plan.finish);
         if (plan.finish.length > 450) throw new HttpError(400, "Order kebanyakan buat diproses sekaligus.");
         for (const o of plan.finish) tx.update(db.collection("orders").doc(o.id), { status: PACKING_STATUS, ...handoverPatch(o, PACKING_STATUS, now), updatedAt: FieldValue.serverTimestamp() });
         tx.set(shoppingRef, { batchId, finishedAt: FieldValue.serverTimestamp(), finishedBy: by, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
         return { finished: plan.finish.length, status: PACKING_STATUS };
       });
+      if (shortOrders.length) {
+        const label = dadakanDate ? shoppingKeyLabel(batchId, []) : batch.number ? `Batch #${batch.number}` : batchId;
+        const orders = shortOrders;
+        after(() => notifyAdmin({ type: "shortage", batchId, batchLabel: label, finishedAt: now, orders }));
+      }
       return Response.json(result);
     }
 
@@ -128,6 +141,29 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/shopp
         const plan = planStockOut(orders, { productId: body.productId, orderIds: ids, action: body.stockAction, replacement, resolution: body.resolution, note: body.note, newChargeId: () => newChargeId(() => randomInt(0, 1_000_000_000) / 1_000_000_000) }, by, now);
         if ("error" in plan) throw new HttpError(plan.status, plan.error);
         for (const u of plan.updates) tx.update(db.collection("orders").doc(u.orderId), { ...u.patch, updatedAt: FieldValue.serverTimestamp() });
+        return { updated: plan.updates.length };
+      });
+      return Response.json(result);
+    }
+
+    if (action === "allocate") {
+      if (typeof body.productId !== "string" || !ID.test(body.productId)) return jsonError(400, "Item gak valid.");
+      const productId = body.productId;
+      const allocations = parseAllocations(body.allocations);
+      if (!allocations) return jsonError(400, "Daftar alokasi gak valid.");
+      const ids = allocations.map((a) => normalizeOrderId(a.orderId));
+      if (ids.some((id) => !id)) return jsonError(400, "Nomor pesanan gak valid.");
+      const subIds = Array.from(new Set(allocations.flatMap((a) => (typeof a.substitute?.productId === "string" ? [a.substitute.productId] : []))));
+      if (subIds.some((id) => !ID.test(id))) return jsonError(400, "Produk pengganti gak valid.");
+      const subSnaps = subIds.length ? await db.getAll(...subIds.map((id) => db.collection("products").doc(id))) : [];
+      const replacements = new Map(subSnaps.filter((s) => s.exists).map((s) => [s.id, { ...(s.data() as Product), id: s.id }]));
+      const result = await db.runTransaction(async (tx) => {
+        const all = toOrders((await tx.get(ordersQuery)).docs).filter((o) => o.status === "shopping" && shoppingKeyOf(o) === batchId);
+        await tx.get(shoppingRef);
+        const plan = planShortage(all, { productId, bought: body.bought, allocations, replacements, newChargeId: () => newChargeId(() => randomInt(0, 1_000_000_000) / 1_000_000_000) }, by, now);
+        if ("error" in plan) throw new HttpError(plan.status, plan.error);
+        for (const u of plan.updates) tx.update(db.collection("orders").doc(u.orderId), { ...u.patch, updatedAt: FieldValue.serverTimestamp() });
+        tx.set(shoppingRef, { batchId, items: { [productId]: { bought: plan.bought, done: true, allocated: true, updatedBy: by } }, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
         return { updated: plan.updates.length };
       });
       return Response.json(result);

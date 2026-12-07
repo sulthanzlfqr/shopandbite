@@ -146,6 +146,12 @@ export function stockOut(batchId: string, input: { productId: string; orderIds: 
   return apiFetch<{ updated: number }>(path(batchId), "POST", { action: "stock-out", ...input });
 }
 
+export type AllocationPayload = { orderId: string; qty: number; substitute?: { productId: string; qty: number; resolution?: "refund" | "other"; note?: string } | null };
+
+export function allocateStock(batchId: string, input: { productId: string; bought: number; allocations: AllocationPayload[] }) {
+  return apiFetch<{ updated: number }>(path(batchId), "POST", { action: "allocate", ...input });
+}
+
 export async function saveActualTotal(batchId: string, restaurantId: string, amount: number | null, receipt?: File | null, onProgress?: (pct: number) => void) {
   let receiptKey: string | null | undefined;
   if (receipt) {

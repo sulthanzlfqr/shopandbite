@@ -1,7 +1,9 @@
 import { flexKeyInfo, orderTypeOf, shoppingKeyOf } from "./dadakan";
 import { formatDay, ORDER_FLOW } from "./format";
 import { activeItems, refundItem, replaceItem } from "./order-rules";
-import type { Order, OrderStatus, Product, Restaurant, ShoppingState } from "./types";
+import { modifierLabel } from "./modifiers";
+import { paidAtOf } from "./shortage";
+import type { Order, OrderStatus, OrderType, Product, Restaurant, ShoppingState } from "./types";
 
 export const PRE_SHOPPING_STATUSES: OrderStatus[] = ["pending-confirmation", "awaiting-payment", "processing"];
 
@@ -30,7 +32,7 @@ export function planFinish<T extends PlanOrder>(orders: T[], batchId: string) {
   return { finish: orders.filter((o) => orderTypeOf(o) !== "antri" && shoppingKeyOf(o) === batchId && o.status === "shopping"), next: PACKING_STATUS };
 }
 
-export type ShoppingOrderRef = { orderId: string; customerName: string; createdAt: string; qty: number };
+export type ShoppingOrderRef = { orderId: string; customerName: string; createdAt: string; qty: number; orderType?: OrderType; paidAt?: string; fulfilled?: number; modifiers?: string };
 
 export type ShoppingItem = {
   productId: string;
@@ -40,6 +42,7 @@ export type ShoppingItem = {
   price: number;
   qty: number;
   orders: ShoppingOrderRef[];
+  allocated?: boolean;
 };
 
 export type ShoppingGroup = {
@@ -77,7 +80,9 @@ export function aggregateShopping(
         group.items.push(row);
       }
       row.qty += item.qty;
-      row.orders.push({ orderId: order.id, customerName: order.customerName, createdAt: order.createdAt, qty: item.qty });
+      if (typeof item.fulfilledQty === "number" || item.shortage) row.allocated = true;
+      const mods = item.modifiers?.length ? modifierLabel(item.modifiers) : "";
+      row.orders.push({ orderId: order.id, customerName: order.customerName, createdAt: order.createdAt, qty: item.qty, orderType: orderTypeOf(order), paidAt: paidAtOf(order), ...(typeof item.fulfilledQty === "number" ? { fulfilled: item.fulfilledQty } : {}), ...(mods ? { modifiers: mods } : {}) });
       groups.set(item.restaurantId, group);
     }
   }

@@ -194,6 +194,27 @@ export type OrderItem = {
   feeUnit?: FeeUnit;
   qty: number;
   stockOut?: ItemStockOut | null;
+  fulfilledQty?: number;
+  shortage?: ItemShortage | null;
+  modifiers?: ChosenModifier[];
+};
+
+export type ShortageSubstitute = { productId: string; name: string; price: number; qty: number; priceAdjustment?: PriceAdjustment | null };
+
+export type ShortageRefundStatus = "pending" | "refunded" | "none";
+
+export type ItemShortage = {
+  qty: number;
+  resolution: "refund" | "substitute";
+  refundQty: number;
+  refundAmount: number;
+  substitute?: ShortageSubstitute | null;
+  status: ShortageRefundStatus;
+  note?: string;
+  at: string;
+  by: string;
+  refundedAt?: string;
+  refundNote?: string;
 };
 
 export type CancelRequestStatus = "pending" | "approved" | "rejected";

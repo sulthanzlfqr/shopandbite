@@ -1,4 +1,4 @@
-import type { CheaperAdjustment, ExtraCharge, ExtraChargeStatus, Order, OrderItem, PriceAdjustment } from "./types";
+import type { CheaperAdjustment, ExtraCharge, ExtraChargeStatus, ItemShortage, Order, OrderItem, PriceAdjustment } from "./types";
 
 export const OUTSTANDING_CHARGE: ExtraChargeStatus[] = ["unpaid", "submitted"];
 
@@ -21,11 +21,46 @@ export function cheaperOf(item: Pick<OrderItem, "stockOut">): CheaperAdjustment 
   return adj && adj.type === "cheaper" ? adj : null;
 }
 
+export function shortageOf(item: Pick<OrderItem, "shortage">): ItemShortage | null {
+  return item.shortage && typeof item.shortage.qty === "number" && item.shortage.qty > 0 ? item.shortage : null;
+}
+
+export function shortageAdjustment(item: Pick<OrderItem, "shortage">): PriceAdjustment | null {
+  return shortageOf(item)?.substitute?.priceAdjustment ?? null;
+}
+
+export function shortageCheaper(item: Pick<OrderItem, "shortage">): CheaperAdjustment | null {
+  const adj = shortageAdjustment(item);
+  return adj && adj.type === "cheaper" ? adj : null;
+}
+
+export function shortageRefundAmount(item: Pick<OrderItem, "shortage">) {
+  const sh = shortageOf(item);
+  if (!sh) return 0;
+  const cheaper = shortageCheaper(item);
+  return sh.refundAmount + (cheaper?.resolution === "refund" ? cheaper.amount : 0);
+}
+
+export function shortageRefundTotal(order: Items, status?: "pending" | "refunded") {
+  return order.items.reduce((s, i) => {
+    const sh = shortageOf(i);
+    if (!sh || (status && sh.status !== status)) return s;
+    return s + shortageRefundAmount(i);
+  }, 0);
+}
+
+export function fulfilledQtyOf(item: Pick<OrderItem, "qty" | "fulfilledQty" | "stockOut">) {
+  if (item.stockOut?.action === "refund") return 0;
+  return typeof item.fulfilledQty === "number" ? Math.max(0, Math.min(item.qty, item.fulfilledQty)) : item.qty;
+}
+
 export function priceDiffTotal(order: Items) {
   return order.items.reduce((s, i) => {
-    const adj = adjustmentOf(i);
-    if (!adj) return s;
-    return s + (adj.type === "pricier" ? adj.amount : -adj.amount);
+    let next = s;
+    for (const adj of [adjustmentOf(i), shortageAdjustment(i)]) {
+      if (adj) next += adj.type === "pricier" ? adj.amount : -adj.amount;
+    }
+    return next;
   }, 0);
 }
 
@@ -39,7 +74,7 @@ export function cheaperRefundTotal(order: Items, status?: "pending" | "refunded"
 }
 
 export function pendingItemRefunds(order: Items) {
-  return order.items.filter((i) => (i.stockOut?.action === "refund" && i.stockOut.status === "pending") || cheaperOf(i)?.status === "pending");
+  return order.items.filter((i) => (i.stockOut?.action === "refund" && i.stockOut.status === "pending") || cheaperOf(i)?.status === "pending" || (shortageOf(i)?.status === "pending" && shortageRefundAmount(i) > 0));
 }
 
 export function chargesOf(order: Charges): ExtraCharge[] {
@@ -56,7 +91,7 @@ export function chargeTotals(order: Charges) {
 }
 
 export function stockRefundTotal(order: Items) {
-  return order.items.reduce((s, i) => s + (i.stockOut?.action === "refund" ? i.stockOut.amount : 0), 0);
+  return order.items.reduce((s, i) => s + (i.stockOut?.action === "refund" ? i.stockOut.amount : 0), 0) + shortageRefundTotal(order);
 }
 
 export type MoneySummary = {

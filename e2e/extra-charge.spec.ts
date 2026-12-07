@@ -22,17 +22,15 @@ test("varian lebih mahal → tagihan kekurangan bayar, struk dan bukti kekuranga
   const row = admin.locator("div").filter({ has: tick }).filter({ has: admin.getByRole("button", { name: /Habis/ }) }).last();
   await row.getByRole("button", { name: /Habis/ }).click();
 
-  const dialog = admin.getByRole("dialog");
-  await expect(dialog).toContainText("Stok habis");
-  for (const box of await dialog.locator("ul input[type=checkbox]").all()) {
-    const label = await box.locator("xpath=..").innerText();
-    if (label.includes(id) !== (await box.isChecked())) await box.click();
-  }
-  const picker = dialog.getByLabel("Produk pengganti");
+  const dialog = admin.getByTestId("allocate-dialog");
+  await expect(dialog).toContainText(ITEM);
+  const mine = dialog.locator(`[data-order="${id}"]`);
+  await mine.getByRole("radio", { name: "Ganti varian" }).click();
+  const picker = mine.getByLabel("Produk pengganti");
   const option = picker.locator("option").filter({ hasText: MENU.pricier });
   await picker.selectOption((await option.getAttribute("value"))!);
-  await expect(dialog).toContainText("Lebih mahal");
-  await dialog.getByRole("button", { name: /Ganti varian/ }).click();
+  await expect(mine).toContainText("Lebih mahal");
+  await admin.getByTestId("allocate-submit").click();
   await expect(dialog).toHaveCount(0, { timeout: 20_000 });
 
   const restaurantId = "r-roti-macan";

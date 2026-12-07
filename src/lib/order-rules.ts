@@ -1,6 +1,6 @@
 import { lineTotal } from "./cart-check";
 import { newCharge } from "./extra-charges";
-import { chargesOf, chargeTotals, cheaperOf, cheaperRefundTotal, priceDiffTotal } from "./price-adjust";
+import { chargesOf, chargeTotals, cheaperOf, cheaperRefundTotal, priceDiffTotal, shortageCheaper, shortageOf, shortageRefundAmount, stockRefundTotal } from "./price-adjust";
 import { AWAITING_VERIFICATION } from "./proof/rules";
 import { ANTRI_LOCKED_MESSAGE, queueStarted } from "./antri";
 import { rupiah } from "./format";
@@ -127,6 +127,7 @@ export function replaceItem(order: RuleOrder, input: ReplaceInput): RuleResult {
   if (idx < 0) return fail(404, "Item gak ada di pesanan ini.");
   const item = order.items[idx];
   if (item.stockOut) return fail(409, "Item ini udah ditandai habis.");
+  if (item.shortage) return fail(409, "Stok item ini udah dibagi di mode belanja.");
   const r = input.replacement;
   if (!r) return fail(404, "Produk pengganti gak ketemu.");
   if (r.id === item.productId) return fail(400, "Pilih produk pengganti yang beda.");
@@ -167,6 +168,7 @@ export function refundItem(order: RuleOrder, input: { productId: unknown; by: st
   if (idx < 0) return fail(404, "Item gak ada di pesanan ini.");
   const item = order.items[idx];
   if (item.stockOut) return fail(409, "Item ini udah ditandai habis.");
+  if (item.shortage) return fail(409, "Stok item ini udah dibagi di mode belanja.");
   const next: OrderItem = { ...item, stockOut: { action: "refund", amount: lineTotal(item) - voucherShare(order, item), status: "pending", at: input.now, by: input.by } };
   return { patch: { items: order.items.map((i, j) => (j === idx ? next : i)) } };
 }
@@ -177,6 +179,18 @@ export function markItemRefunded(order: RuleOrder, input: { productId: unknown; 
   const item = order.items[idx];
   const so = item.stockOut;
   const cheaper = cheaperOf(item);
+  const shortage = shortageOf(item);
+  if (!so && shortage && shortageRefundAmount(item) > 0) {
+    if (shortage.status === "refunded") return fail(409, "Refund kekurangan item ini udah ditandai selesai.");
+    const refundedAtShort = parseDate(input.refundedAt, input.now);
+    if (!refundedAtShort) return fail(400, "Tanggal refund gak valid.");
+    const noteShort = typeof input.note === "string" ? input.note.trim() : "";
+    if (noteShort.length > 300) return fail(400, "Catatan maksimal 300 karakter.");
+    const sc = shortageCheaper(item);
+    const substitute = shortage.substitute && sc?.resolution === "refund" ? { ...shortage.substitute, priceAdjustment: { ...sc, status: "refunded" as const, refundedAt: refundedAtShort } } : shortage.substitute;
+    const next: OrderItem = { ...item, shortage: { ...shortage, status: "refunded", refundedAt: refundedAtShort, ...(noteShort ? { refundNote: noteShort } : {}), ...(substitute ? { substitute } : {}) } };
+    return { patch: { items: order.items.map((i, j) => (j === idx ? next : i)) } };
+  }
   const refundable = (so?.action === "refund" && so.status) || (cheaper?.resolution === "refund" && cheaper.status) || null;
   if (!so || !refundable) return fail(409, "Item ini gak punya refund.");
   if (refundable === "refunded") return fail(409, "Refund item ini udah ditandai selesai.");
@@ -199,7 +213,7 @@ export function customerEditGuard(order: Pick<Order, "status">): RuleResult | nu
 }
 
 export function itemRefundTotal(order: Pick<Order, "items">) {
-  return order.items.reduce((s, i) => s + (i.stockOut?.action === "refund" ? i.stockOut.amount : 0), 0) + cheaperRefundTotal(order);
+  return stockRefundTotal(order) + cheaperRefundTotal(order);
 }
 
 export function cancelRefundPlan(order: Pick<Order, "paymentStatus" | "total" | "items"> & Partial<Pick<Order, "extraCharges">>) {
@@ -218,9 +232,9 @@ export function activeItems(order: Pick<Order, "items">) {
 }
 
 export function effectiveTotals(order: Pick<Order, "items" | "subtotal" | "jastipTotal">) {
-  const refunded = order.items.filter((i) => i.stockOut?.action === "refund");
+  const refundedQty = (i: OrderItem) => (i.stockOut?.action === "refund" ? i.qty : shortageOf(i)?.refundQty ?? 0);
   return {
-    subtotal: order.subtotal - refunded.reduce((s, i) => s + i.price * i.qty, 0) + priceDiffTotal(order),
-    jastip: order.jastipTotal - refunded.reduce((s, i) => s + i.jastipFee * i.qty, 0),
+    subtotal: order.subtotal - order.items.reduce((s, i) => s + i.price * refundedQty(i), 0) + priceDiffTotal(order),
+    jastip: order.jastipTotal - order.items.reduce((s, i) => s + i.jastipFee * refundedQty(i), 0),
   };
 }

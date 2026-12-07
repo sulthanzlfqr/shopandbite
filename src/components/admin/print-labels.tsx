@@ -243,6 +243,8 @@ function Label({ order, batch, products, qr }: { order: Order; batch?: Batch; pr
                   <span className="w-[9mm] shrink-0 text-right font-bold">{i.qty}×</span>
                   <span className="min-w-0 flex-1">
                     {i.name} <span className="opacity-70">({i.unit})</span>
+                    {i.modifiers && <span className="block text-[7pt]">{i.modifiers}</span>}
+                    {i.ordered !== undefined && i.ordered !== i.qty && <span className="block text-[7pt] italic">dapat {i.qty} dari {i.ordered}</span>}
                     {i.replacedFrom && <span className="block text-[7pt] italic">ganti dari {i.replacedFrom}</span>}
                   </span>
                 </li>

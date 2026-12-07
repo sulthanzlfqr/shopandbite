@@ -6,14 +6,14 @@ import { ArrowLeft, Check, ChevronDown, Clock, ExternalLink, Loader2, MapPin, Mi
 import { Modal } from "@/components/modal";
 import { EmptyState } from "@/components/ui";
 import { NumberInput } from "@/components/number-input";
-import { EMPTY_REPLACEMENT, ReplacementPicker, replacementDraftError, type ReplacementDraft } from "@/components/admin/replacement-picker";
+import { AllocateDialog } from "@/components/admin/allocate-dialog";
 import { errorMessage } from "@/lib/api";
 import { batchLabel } from "@/lib/availability";
 import { dadakanDateFromKey, flexKeyInfo, shoppingKeyLabel, shoppingKeyOf } from "@/lib/dadakan";
 import { PrivateImage } from "@/components/admin/private-image";
-import { changeBought, finishShopping, receiptPath, saveActualTotal, setItemDone, startShopping, stockOut, useOnline, useShoppingState, useWakeLock } from "@/lib/data/shopping";
+import { changeBought, finishShopping, receiptPath, saveActualTotal, setItemDone, startShopping, useOnline, useShoppingState, useWakeLock } from "@/lib/data/shopping";
 import { cn, formatDateTime, ORDER_STATUS_ID, rupiah } from "@/lib/format";
-import { aggregateShopping, groupProgress, itemProgress, mapsUrl, PACKING_STATUS, planStart, suggestShortage, unfinishedItems, type ShoppingGroup, type ShoppingItem } from "@/lib/shopping";
+import { aggregateShopping, groupProgress, itemProgress, mapsUrl, PACKING_STATUS, planStart, unfinishedItems, type ShoppingGroup, type ShoppingItem } from "@/lib/shopping";
 import { useStore } from "@/lib/store";
 import type { ShoppingState } from "@/lib/types";
 
@@ -27,7 +27,7 @@ export function ShoppingMode({ batchId }: { batchId: string }) {
   const [confirmFinish, setConfirmFinish] = useState(false);
   const [busy, setBusy] = useState<"start" | "finish" | null>(null);
   const [finished, setFinished] = useState<number | null>(null);
-  const [stockItem, setStockItem] = useState<ShoppingItem | null>(null);
+  const [allocating, setAllocating] = useState<{ item: ShoppingItem; bought: number } | null>(null);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
   const plan = useMemo(() => planStart(orders, batchId), [orders, batchId]);
@@ -171,7 +171,7 @@ export function ShoppingMode({ batchId }: { batchId: string }) {
                 online={online}
                 open={!collapsed[g.restaurantId]}
                 onToggle={() => setCollapsed((c) => ({ ...c, [g.restaurantId]: !c[g.restaurantId] }))}
-                onStockOut={setStockItem}
+                onAllocate={(item, bought) => setAllocating({ item, bought })}
               />
             ))}
           </div>
@@ -243,7 +243,7 @@ export function ShoppingMode({ batchId }: { batchId: string }) {
         <p className="mt-3 text-sm">Semua order yang lagi dibelanjakan bakal pindah ke {ORDER_STATUS_ID[PACKING_STATUS]}. Item yang habis sebaiknya ditandai dulu lewat tombol Habis.</p>
       </Modal>
 
-      {stockItem && <StockOutDialog key={stockItem.productId} batchId={batchId} item={stockItem} bought={itemProgress(stockItem, state).bought} onClose={() => setStockItem(null)} />}
+      {allocating && <AllocateDialog key={allocating.item.productId} batchId={batchId} item={allocating.item} initialBought={allocating.bought} onClose={() => setAllocating(null)} />}
     </div>
   );
 }
@@ -256,7 +256,7 @@ function RestaurantCard({
   online,
   open,
   onToggle,
-  onStockOut,
+  onAllocate,
 }: {
   batchId: string;
   group: ShoppingGroup;
@@ -265,7 +265,7 @@ function RestaurantCard({
   online: boolean;
   open: boolean;
   onToggle: () => void;
-  onStockOut: (item: ShoppingItem) => void;
+  onAllocate: (item: ShoppingItem, bought: number) => void;
 }) {
   const { notify } = useStore();
   const progress = groupProgress(group, state);
@@ -304,7 +304,7 @@ function RestaurantCard({
                 <li key={item.productId} className={cn("px-4 py-3", p.done && "bg-green/15")}>
                   <div className="flex items-start gap-3">
                     <label className="relative grid size-12 shrink-0 cursor-pointer place-items-center">
-                      <input type="checkbox" className="peer sr-only" checked={p.done} onChange={(e) => write(setItemDone(batchId, item.productId, e.target.checked, item.qty, by))} aria-label={`Selesai ${item.name}`} />
+                      <input type="checkbox" className="peer sr-only" checked={p.done} disabled={item.allocated} onChange={(e) => (e.target.checked && p.bought < item.qty ? onAllocate(item, p.bought) : write(setItemDone(batchId, item.productId, e.target.checked, item.qty, by)))} aria-label={`Selesai ${item.name}`} />
                       <span className={cn("grid size-12 place-items-center rounded-lg border-2 border-ink peer-focus-visible:ring-4 peer-focus-visible:ring-pink-deep/30", p.done ? "bg-pink" : "bg-cream")}>
                         {p.done && <Check className="size-7" strokeWidth={3} />}
                       </span>
@@ -314,12 +314,14 @@ function RestaurantCard({
                       <p className="text-xs text-ink/60">
                         {item.qty} {item.unit} · dari {item.orders.length} order
                       </p>
+                      {item.orders.some((o) => o.modifiers) && <p className="text-xs font-semibold">{item.orders.filter((o) => o.modifiers).map((o) => `${o.qty}× ${o.modifiers}`).join(" · ")}</p>}
+                      {item.allocated && <p data-testid="allocated-note" className="text-xs font-bold text-pink-deep">Stok udah dibagi: {item.orders.map((o) => `${o.orderId} dapat ${o.fulfilled ?? o.qty}/${o.qty}`).join(", ")}</p>}
                     </div>
-                    <button type="button" onClick={() => onStockOut(item)} disabled={!online} className="inline-flex min-h-12 shrink-0 items-center gap-1 rounded-lg border-2 border-ink bg-paper px-3 text-xs font-bold hover:bg-red-100">
+                    <button type="button" onClick={() => onAllocate(item, 0)} disabled={!online || item.allocated} className="inline-flex min-h-12 shrink-0 items-center gap-1 rounded-lg border-2 border-ink bg-paper px-3 text-xs font-bold hover:bg-red-100">
                       <PackageX className="size-4" /> Habis
                     </button>
                   </div>
-                  <div className="mt-3 flex items-center gap-2">
+                  {!item.allocated && <div className="mt-3 flex items-center gap-2">
                     <button
                       type="button"
                       aria-label={`Kurangi ${item.name}`}
@@ -341,7 +343,7 @@ function RestaurantCard({
                     >
                       <Plus className="size-6" strokeWidth={3} />
                     </button>
-                  </div>
+                  </div>}
                 </li>
               );
             })}
@@ -419,105 +421,5 @@ function ActualTotalForm({ batchId, group, state, online }: { batchId: string; g
       {!online && <p className="mt-1 text-xs font-semibold text-ink/60">Simpan total butuh internet.</p>}
       {error && <p className="mt-1 text-xs font-medium text-red-700">{error}</p>}
     </div>
-  );
-}
-
-function StockOutDialog({ batchId, item, bought, onClose }: { batchId: string; item: ShoppingItem; bought: number; onClose: () => void }) {
-  const { products, notify } = useStore();
-  const short = Math.max(1, item.qty - bought);
-  const [selected, setSelected] = useState<string[]>(() => suggestShortage(item.orders, short));
-  const candidates = products.filter((p) => p.restaurantId === item.restaurantId && p.id !== item.productId);
-  const [mode, setMode] = useState<"replace" | "refund">(candidates.length ? "replace" : "refund");
-  const [draft, setDraft] = useState<ReplacementDraft>(EMPTY_REPLACEMENT);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const affected = item.orders.filter((o) => selected.includes(o.orderId)).reduce((s, o) => s + o.qty, 0);
-
-  const submit = async () => {
-    setError(null);
-    if (!selected.length) {
-      setError("Pilih minimal satu pesanan.");
-      return;
-    }
-    const draftError = mode === "replace" ? replacementDraftError(draft, item.price, candidates) : null;
-    if (draftError) {
-      setError(draftError);
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await stockOut(batchId, {
-        productId: item.productId,
-        orderIds: selected,
-        stockAction: mode,
-        ...(mode === "replace" ? { replacementId: draft.replacementId, resolution: draft.resolution || undefined, note: draft.note.trim() || undefined } : {}),
-      });
-      notify(`${res.updated} pesanan diperbarui`);
-      onClose();
-    } catch (err) {
-      setError(errorMessage(err, "Gagal menyimpan."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Modal
-      open
-      onClose={() => !busy && onClose()}
-      title="Stok habis"
-      footer={
-        <div className="flex justify-end gap-2">
-          <button type="button" className="btn-ghost btn-sm min-h-12" onClick={onClose} disabled={busy}>
-            Batal
-          </button>
-          <button type="button" className="btn-primary btn-sm min-h-12" onClick={submit} disabled={busy || !selected.length}>
-            {busy && <Loader2 className="size-4 animate-spin" />} {mode === "replace" ? "Ganti varian" : "Refund item"}
-          </button>
-        </div>
-      }
-    >
-      <p className="font-display text-lg font-bold">{item.name}</p>
-      <p className="text-sm text-ink/70">
-        Dibeli {bought} dari {item.qty} {item.unit}. Kurang {item.qty - bought}.
-      </p>
-
-      <p className="label mt-4">Pesanan yang kena (terbaru di atas)</p>
-      <ul className="space-y-2">
-        {item.orders.map((o) => {
-          const on = selected.includes(o.orderId);
-          return (
-            <li key={o.orderId}>
-              <label className={cn("flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border-2 border-ink px-3 py-2", on ? "bg-pink-soft" : "bg-paper")}>
-                <input type="checkbox" className="size-5 accent-[#F28AB8]" checked={on} onChange={(e) => setSelected((s) => (e.target.checked ? [...s, o.orderId] : s.filter((x) => x !== o.orderId)))} />
-                <span className="min-w-0 flex-1">
-                  <span className="block font-semibold">{o.orderId}</span>
-                  <span className="text-xs text-ink/60">
-                    {o.customerName} · {formatDateTime(o.createdAt)}
-                  </span>
-                </span>
-                <span className="font-display text-lg font-bold">×{o.qty}</span>
-              </label>
-            </li>
-          );
-        })}
-      </ul>
-      <p className="mt-2 text-xs text-ink/60">Terpilih {affected} {item.unit}. Ganti varian atau refund berlaku untuk seluruh item ini di pesanan yang dipilih.</p>
-
-      <fieldset className="mt-4 space-y-2">
-        <legend className="label">Tindakan</legend>
-        <label className={cn("flex min-h-12 items-center gap-3 rounded-lg border-2 border-ink px-3", !candidates.length && "opacity-50")}>
-          <input type="radio" name="so-mode" className="size-5 accent-[#F28AB8]" checked={mode === "replace"} disabled={!candidates.length} onChange={() => setMode("replace")} />
-          <span className="text-sm font-semibold">Ganti varian (harga awal {rupiah(item.price)})</span>
-        </label>
-        {mode === "replace" && <ReplacementPicker candidates={candidates} itemPrice={item.price} value={draft} onChange={setDraft} />}
-        {!candidates.length && <p className="text-xs text-ink/60">Gak ada produk lain dari resto ini.</p>}
-        <label className="flex min-h-12 items-center gap-3 rounded-lg border-2 border-ink px-3">
-          <input type="radio" name="so-mode" className="size-5 accent-[#F28AB8]" checked={mode === "refund"} onChange={() => setMode("refund")} />
-          <span className="text-sm font-semibold">Refund item (dicatat pending)</span>
-        </label>
-      </fieldset>
-      {error && <p className="mt-3 text-sm font-medium text-red-700">{error}</p>}
-    </Modal>
   );
 }
