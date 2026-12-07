@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { adminChatMessage, orderIdFromLocation } from "./format";
+import { orderIdFromLocation } from "./format";
 import { PRODUCTS } from "./menu-data";
 import { parseCreateOrder, TERMS_REQUIRED_MESSAGE } from "./order-input";
 import { cancelRefundPlan, canRequestCancel, decideCancel, effectiveTotals, markItemRefunded, markRefunded, REFUND_NEEDS_CHECK_MESSAGE, refundItem, replaceItem, requestCancel } from "./order-rules";
@@ -208,8 +208,6 @@ describe("tombol chat admin", () => {
     assert.equal(orderIdFromLocation("/account/orders/SNB-14-ABCD", null), "SNB-14-ABCD");
     assert.equal(orderIdFromLocation("/payment", new URLSearchParams("order=SNB-14-ABCD")), "SNB-14-ABCD");
     assert.equal(orderIdFromLocation("/restaurants", null), null);
-    assert.equal(adminChatMessage("SNB-14-ABCD"), "Halo admin Shop and Bite, aku mau tanya soal pesanan #SNB-14-ABCD");
-    assert.equal(adminChatMessage(null), "Halo admin Shop and Bite, aku mau tanya dong");
   });
 });
 

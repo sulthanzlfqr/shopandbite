@@ -4,18 +4,16 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, BadgeCheck, Check, Clock, ImagePlus, Loader2, Upload } from "lucide-react";
 import { FoodImage } from "@/components/food-image";
 import { errorMessage } from "@/lib/api";
-import { cn, formatDateTime, rupiah, waLink } from "@/lib/format";
+import { cn, formatDateTime } from "@/lib/format";
 import { WHATSAPP_FALLBACK_COPY } from "@/lib/proof/admin-upload";
 import { AWAITING_VERIFICATION, canUploadProof, MAX_PROOF_SIZE, MAX_PROOF_UPLOADS, PROOF_TYPES, proofNeedsReupload, proofStageOpen, uploadLimitReached, uploadsUsed } from "@/lib/proof/rules";
 import { proofCardMode } from "@/lib/order-status";
 import { useStore } from "@/lib/store";
 import type { Order } from "@/lib/types";
-
-export function proofFallbackLink(order: Pick<Order, "id" | "total">) {
-  return waLink(`Halo admin Shop and Bite, aku gagal upload bukti bayar pesanan #${order.id} (total ${rupiah(order.total)}). Aku kirim buktinya lewat chat ini ya.`);
-}
+import { useWaLink } from "@/lib/use-wa";
 
 export function ProofUpload({ order, className }: { order: Order; className?: string }) {
+  const waHref = useWaLink();
   const { uploadProof, notify } = useStore();
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -133,7 +131,7 @@ export function ProofUpload({ order, className }: { order: Order; className?: st
         </div>
       )}
       {(editable || limitReached) && (
-        <a href={proofFallbackLink(order)} target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs font-semibold text-ink/70 underline underline-offset-4 hover:text-ink">
+        <a href={waHref("c-proof-failed", order)} target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs font-semibold text-ink/70 underline underline-offset-4 hover:text-ink">
           {WHATSAPP_FALLBACK_COPY}
         </a>
       )}

@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { Loader2, RotateCcw } from "lucide-react";
+import { Loader2, MessageCircle, RotateCcw } from "lucide-react";
 import { apiFetch, errorMessage } from "@/lib/api";
 import { rejoinSecondsLeft } from "@/lib/antri";
 import type { Order } from "@/lib/types";
+import { useWaLink } from "@/lib/use-wa";
 
 const subscribeSecond = (cb: () => void) => {
   const t = window.setInterval(cb, 1000);
@@ -20,6 +21,7 @@ export function formatCountdown(seconds: number) {
 
 export function RejoinQueue({ order, minutes }: { order: Order; minutes: number }) {
   const nowSec = useSyncExternalStore(subscribeSecond, secondNow, () => 0);
+  const waHref = useWaLink();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const q = order.queue;
@@ -29,6 +31,11 @@ export function RejoinQueue({ order, minutes }: { order: Order; minutes: number 
     return (
       <p data-testid="rejoin-status" data-status={req.status} className="mt-2 rounded-md bg-yellow px-3 py-2 text-sm font-semibold">
         {req.status === "pending" ? "Permintaan masuk antrian lagi udah dikirim. Tunggu kabar admin ya." : req.status === "rejected" ? "Maaf, antrian gak bisa dimasukin lagi. Antrian tetap hangus." : "Kamu udah dimasukin lagi ke antrian."}
+        {req.status === "pending" && (
+          <a href={waHref("c-rejoin", order)} target="_blank" rel="noreferrer" data-testid="rejoin-wa" className="mt-2 flex min-h-11 items-center justify-center gap-2 rounded-md border-2 border-ink bg-green px-3 font-bold">
+            <MessageCircle className="size-4" /> Kabari admin via WhatsApp
+          </a>
+        )}
       </p>
     );
   }

@@ -4,15 +4,13 @@ import { useState } from "react";
 import { CheckCircle2, Loader2, MessageCircle, Star } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { apiFetch, errorMessage } from "@/lib/api";
-import { formatDateTime, waLink } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
 import { autoCompleteDaysLeft, canCompleteOrder, COMPLETED_BY_LABEL } from "@/lib/order-complete";
 import type { Order } from "@/lib/types";
-
-export function completeChatMessage(orderId: string) {
-  return `Halo admin Shop and Bite, ada masalah sama pesanan #${orderId}.`;
-}
+import { useWaLink } from "@/lib/use-wa";
 
 export function CompleteOrderCard({ order, autoCompleteDays, nowIso, onReview }: { order: Order; autoCompleteDays: number; nowIso: string | null; onReview: () => void }) {
+  const waHref = useWaLink();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -68,7 +66,7 @@ export function CompleteOrderCard({ order, autoCompleteDays, nowIso, onReview }:
             <button type="button" className="btn-primary min-h-11 w-full" onClick={submit} disabled={busy}>
               {busy ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />} Ya, selesai
             </button>
-            <a href={waLink(completeChatMessage(order.id))} target="_blank" rel="noreferrer" className="flex min-h-11 items-center justify-center gap-2 font-semibold underline underline-offset-4">
+            <a href={waHref("c-complete-problem", order)} target="_blank" rel="noreferrer" className="flex min-h-11 items-center justify-center gap-2 font-semibold underline underline-offset-4">
               <MessageCircle className="size-4" /> Ada masalah? Chat admin
             </a>
           </div>

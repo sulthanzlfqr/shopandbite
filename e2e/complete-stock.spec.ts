@@ -37,7 +37,11 @@ test("stok kurang → bagi stok → customer lihat Dapat 1 dari 3", async ({ bro
 
   const drawer = await openAdminOrder(admin, id);
   await expect(drawer.getByTestId("shortage-section")).toBeVisible();
-  await expect(drawer.getByRole("link", { name: /Kirim info ke customer/ })).toBeVisible();
+  await drawer.getByRole("button", { name: /Kirim info ke customer/ }).click();
+  const sheet = admin.getByTestId("wa-sheet");
+  await expect(sheet.locator("[data-template=a-shortage]")).toHaveAttribute("aria-checked", "true");
+  await expect(sheet.getByTestId("wa-text")).toHaveValue(/dapat 1 dari 3/);
+  await admin.keyboard.press("Escape");
 
   await page.goto(`/account/orders/${encodeURIComponent(id)}`);
   await expect(page.getByTestId("item-shortage").first()).toContainText("Dapat 1 dari 3", { timeout: 20_000 });

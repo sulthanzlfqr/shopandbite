@@ -10,11 +10,12 @@ import { ProofUpload } from "@/components/shop/proof-upload";
 import { EmptyState, OrderStatusBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
 import { CONTACT, SHIPPING_NOTE } from "@/lib/config";
-import { cn, formatDateTime, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
-import { dadakanPaymentOpen, ORDER_TYPE_LABEL, orderTypeOf, scheduleText } from "@/lib/dadakan";
+import { cn, formatDateTime, paymentMethodLabel, rupiah } from "@/lib/format";
+import { dadakanPaymentOpen, ORDER_TYPE_LABEL, orderTypeOf } from "@/lib/dadakan";
 import { modifierLabel } from "@/lib/modifiers";
 import { useStore } from "@/lib/store";
 import type { PaymentMethod } from "@/lib/types";
+import { useWaLink } from "@/lib/use-wa";
 
 function steps(m: PaymentMethod, provider?: string) {
   if (m.type === "qris") {
@@ -32,6 +33,7 @@ function steps(m: PaymentMethod, provider?: string) {
 }
 
 export function PaymentPage() {
+  const waHref = useWaLink();
   const params = useSearchParams();
   const { orders, batches, setOrderPayment, hydrated, ordersReady, customer, notify, paymentSettings } = useStore();
   const [copied, setCopied] = useState<string | null>(null);
@@ -81,20 +83,6 @@ export function PaymentPage() {
   const editable = (order.paymentStatus === "unpaid" || order.paymentStatus === "rejected") && order.status !== "cancelled";
   const paid = order.paymentStatus === "paid";
   const methodLabel = paymentMethodLabel(m, banks);
-
-  const message = [
-    "Halo admin Shop and Bite! Aku mau konfirmasi pesanan.",
-    "",
-    `Order ID: #${order.id}`,
-    `Nama: ${order.customerName}`,
-    `Metode pembayaran: ${methodLabel}`,
-    `Total bayar: ${rupiah(order.total)}`,
-    batch ? `Batch: ${batchLabel(batch)}` : scheduleText(order),
-    "",
-    order.proof ? "Bukti bayar udah aku upload di website ya." : "Bukti bayar bakal aku upload di website ya.",
-  ]
-    .filter((l, i, arr) => l !== "" || arr[i - 1] !== "")
-    .join("\n");
 
   const copy = async (text: string, key: string) => {
     try {
@@ -206,9 +194,11 @@ export function PaymentPage() {
 
             <ProofUpload order={order} className="mt-6" />
 
-            <a href={waLink(message)} target="_blank" rel="noreferrer" className="btn-primary mt-6 min-h-14 w-full !bg-green text-base hover:!bg-[#a6dcb8]">
+            {order.proof || order.proofUploaded ? (
+            <a href={waHref("c-confirm-payment", order)} target="_blank" rel="noreferrer" className="btn-primary mt-6 min-h-14 w-full !bg-green text-base hover:!bg-[#a6dcb8]">
               <MessageCircle className="size-5" /> Konfirmasi pesanan via WhatsApp
             </a>
+            ) : null}
             <p className="mt-2 text-center text-xs text-ink/60">WhatsApp ke admin ({CONTACT.whatsappDisplay}) cuma buat konfirmasi pesanan. Bukti bayar tetap di-upload di website ya.</p>
           </div>
         </div>

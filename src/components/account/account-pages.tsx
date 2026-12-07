@@ -24,12 +24,14 @@ import { CustomPlaceBadge, CustomPlaceInstagram, EmptyState, OrderStatusBadge, P
 import { batchLabel } from "@/lib/availability";
 import { errorMessage } from "@/lib/api";
 import { SHIPPING_NOTE } from "@/lib/config";
-import { adminChatMessage, cancelChatMessage, cn, dadakanChatMessage, formatDate, formatDateTime, normalizePhone, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
+import { cn, formatDate, formatDateTime, normalizePhone, paymentMethodLabel, rupiah } from "@/lib/format";
 import { confirmCopy, dadakanPaymentOpen, dadakanStage, scheduleText } from "@/lib/dadakan";
 import { useNowIso } from "@/lib/use-mounted";
 import { canEditOrder, canRequestCancel, lockedMessage, orderLocked } from "@/lib/order-rules";
 import { useStore } from "@/lib/store";
 import type { Address, Order } from "@/lib/types";
+import { useWaLink } from "@/lib/use-wa";
+import { customerTemplateFor } from "@/lib/wa-templates";
 
 function LoginGate({ next }: { next: string }) {
   return (
@@ -328,6 +330,7 @@ function CustomerMoneySummary({ order }: { order: Order }) {
 }
 
 function CancelRequestModal({ order, onClose }: { order: Order; onClose: () => void }) {
+  const waHref = useWaLink();
   const { requestCancel, notify } = useStore();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -364,7 +367,7 @@ function CancelRequestModal({ order, onClose }: { order: Order; onClose: () => v
     >
       <div className="space-y-4 text-sm">
         <p className="font-semibold">Chat admin dulu ya buat konfirmasi pembatalan</p>
-        <a href={waLink(cancelChatMessage(order.id))} target="_blank" rel="noreferrer" className="btn-primary btn-sm min-h-11 !bg-green">
+        <a href={waHref("c-cancel-request", order, reason.trim() ? { alasan: reason.trim() } : undefined)} target="_blank" rel="noreferrer" className="btn-primary btn-sm min-h-11 !bg-green">
           <MessageCircle className="size-4" /> Chat admin via WhatsApp
         </a>
         <div>
@@ -441,6 +444,7 @@ function EditOrderModal({ order, addresses, onClose }: { order: Order; addresses
 }
 
 export function AccountOrderDetail({ id }: { id: string }) {
+  const waHref = useWaLink();
   const { customer, hydrated, ordersReady, orders, batches, paymentSettings, restaurants, notify } = useStore();
   const [cancelOpen, setCancelOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -500,7 +504,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
             {copy.pending}
             {order.confirmation?.expiresAt ? ` Batas konfirmasi ${formatDateTime(order.confirmation.expiresAt)}.` : ""}
           </p>
-          <a href={waLink(dadakanChatMessage(order.id))} target="_blank" rel="noreferrer" className="btn-primary btn-sm mt-3 min-h-11 !bg-green">
+          <a href={waHref("c-ask-flex", order)} target="_blank" rel="noreferrer" className="btn-primary btn-sm mt-3 min-h-11 !bg-green">
             <MessageCircle className="size-4" /> Chat admin di WhatsApp
           </a>
         </div>
@@ -538,7 +542,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
           )}
           {order.queue.status === "called" && <p className="mt-2 rounded-md bg-yellow px-3 py-2 text-sm font-semibold">Giliranmu dipanggil! Segera datang ya, antrian bisa hangus kalau kamu belum ada.</p>}
           <RejoinQueue order={order} minutes={paymentSettings.antri.rejoinMinutes} />
-          <a href={waLink(`Halo admin Shop and Bite, aku mau tanya soal jasa antri #${order.id} di ${order.queue.placeName}.`)} target="_blank" rel="noreferrer" className="btn-primary btn-sm mt-3 min-h-11 !bg-green">
+          <a href={waHref("c-antri", order)} target="_blank" rel="noreferrer" className="btn-primary btn-sm mt-3 min-h-11 !bg-green">
             <MessageCircle className="size-4" /> Chat admin di WhatsApp
           </a>
         </section>
@@ -639,7 +643,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
               </button>
             )}
             {orderLocked(order) && <p className="text-center text-xs text-ink/55">{lockedMessage(order)}</p>}
-            <a href={waLink(adminChatMessage(order.id))} target="_blank" rel="noreferrer" className="btn-ghost w-full">
+            <a href={waHref(customerTemplateFor(order), order)} target="_blank" rel="noreferrer" className="btn-ghost w-full">
               <MessageCircle className="size-4" /> Tanya admin
             </a>
           </div>

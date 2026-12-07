@@ -48,27 +48,11 @@ export function shortDate(iso: string) {
   return { day: String(d).padStart(2, "0"), month: MONTHS[m - 1].toUpperCase() };
 }
 
-export function waLink(message: string, phone = OWNER_WHATSAPP) {
-  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
-}
-
-export function adminChatMessage(orderId?: string | null) {
-  return orderId ? `Halo admin Shop and Bite, aku mau tanya soal pesanan #${orderId}` : "Halo admin Shop and Bite, aku mau tanya dong";
-}
-
 export function orderIdFromLocation(pathname: string, search: URLSearchParams | null) {
   const detail = pathname.match(/^\/account\/orders\/([^/]+)\/?$/);
   if (detail) return decodeURIComponent(detail[1]);
   if (pathname === "/payment") return search?.get("order") || null;
   return null;
-}
-
-export function dadakanChatMessage(orderId: string) {
-  return `Halo admin Shop and Bite, aku baru kirim order dadakan #${orderId}. Mohon dicek bisa atau gaknya ya.`;
-}
-
-export function cancelChatMessage(orderId: string) {
-  return `Halo admin Shop and Bite, aku mau ngajuin pembatalan pesanan #${orderId}`;
 }
 
 export function normalizePhone(raw: string) {

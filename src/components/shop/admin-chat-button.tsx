@@ -2,20 +2,25 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { MessageCircle } from "lucide-react";
-import { adminChatMessage, cn, orderIdFromLocation, waLink } from "@/lib/format";
+import { cn, orderIdFromLocation } from "@/lib/format";
+import { useWaLink } from "@/lib/use-wa";
+import { customerTemplateFor } from "@/lib/wa-templates";
 import { CHAT_BUTTON_POSITION, chatButtonLift } from "@/lib/chat-button";
 import { useStore } from "@/lib/store";
 
 export function AdminChatButton() {
   const pathname = usePathname();
   const search = useSearchParams();
-  const { cartCount } = useStore();
+  const { cartCount, orders } = useStore();
+  const waHref = useWaLink();
   if (pathname.startsWith("/admin")) return null;
   const orderId = orderIdFromLocation(pathname, search);
+  const order = orderId ? orders.find((o) => o.id === orderId) : undefined;
+  const href = order ? waHref(customerTemplateFor(order), order) : orderId ? waHref("c-ask-order", null, { orderId }) : waHref("c-general");
 
   return (
     <a
-      href={waLink(adminChatMessage(orderId))}
+      href={href}
       target="_blank"
       rel="noreferrer"
       aria-label="Chat admin"

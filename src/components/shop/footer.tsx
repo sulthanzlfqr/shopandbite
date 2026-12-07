@@ -3,7 +3,7 @@ import { MessageCircle, MapPin } from "lucide-react";
 import { Wordmark, InstagramIcon } from "@/components/brand";
 import { CONTACT, instagramUrl } from "@/lib/config";
 import { CHAT_BUTTON_CLEARANCE } from "@/lib/chat-button";
-import { waLink } from "@/lib/format";
+import { renderMessage, waUrl } from "@/lib/wa-templates";
 
 export function Footer() {
   return (
@@ -39,7 +39,7 @@ export function Footer() {
             <p className="kicker mb-4 text-pink-deep">Hubungi kami</p>
             <ul className="space-y-2.5 text-sm">
               <li>
-                <a className="inline-flex items-center gap-2 hover:text-pink-deep" href={waLink("Halo Shop and Bite! Mau tanya soal jastip.")} target="_blank" rel="noreferrer">
+                <a className="inline-flex items-center gap-2 hover:text-pink-deep" href={waUrl(renderMessage("c-general", {}))} target="_blank" rel="noreferrer">
                   <MessageCircle className="size-4" /> WhatsApp kami
                 </a>
               </li>

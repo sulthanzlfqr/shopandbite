@@ -6,11 +6,12 @@ import { FoodImage } from "@/components/food-image";
 import { BankTile } from "@/components/payment-picker";
 import { errorMessage } from "@/lib/api";
 import { chargeCanUpload, MAX_CHARGE_UPLOADS } from "@/lib/extra-charges";
-import { cn, formatDateTime, rupiah, waLink } from "@/lib/format";
+import { cn, formatDateTime, rupiah } from "@/lib/format";
 import { CHARGE_STATUS_LABEL, chargesOf } from "@/lib/price-adjust";
 import { PROOF_TYPES, MAX_PROOF_SIZE } from "@/lib/proof/rules";
 import { useStore } from "@/lib/store";
 import type { ExtraCharge, Order } from "@/lib/types";
+import { useWaLink } from "@/lib/use-wa";
 
 function ChargeUpload({ order, charge }: { order: Order; charge: ExtraCharge }) {
   const { uploadChargeProof, notify } = useStore();
@@ -80,6 +81,7 @@ function ChargeUpload({ order, charge }: { order: Order; charge: ExtraCharge }) 
 }
 
 export function ExtraChargePay({ order, className }: { order: Order; className?: string }) {
+  const waHref = useWaLink();
   const { paymentSettings, notify } = useStore();
   const [copied, setCopied] = useState<string | null>(null);
   const charges = chargesOf(order);
@@ -143,7 +145,7 @@ export function ExtraChargePay({ order, className }: { order: Order; className?:
             {c.status === "waived" && <p className="mt-2 text-sm">Tagihan ini dibebaskan admin{c.note ? `: ${c.note}` : ""}.</p>}
             {chargeCanUpload(order, c) && <ChargeUpload order={order} charge={c} />}
             {c.status === "unpaid" && (c.uploads ?? 0) >= MAX_CHARGE_UPLOADS && (
-              <a href={waLink(`Halo admin Shop and Bite, aku mau kirim bukti kekurangan bayar pesanan #${order.id} (${rupiah(c.amount)}) lewat chat ini ya.`)} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm font-semibold underline underline-offset-4">
+              <a href={waHref("c-extra-charge", order, { nominal: rupiah(c.amount) })} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm font-semibold underline underline-offset-4">
                 Kirim bukti lewat WhatsApp
               </a>
             )}
