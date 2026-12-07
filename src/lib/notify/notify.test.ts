@@ -331,6 +331,14 @@ describe("pesan order prioritas, jasa antri, dan kekurangan bayar", () => {
     assert.match(text, /Jumlah orang: 4/);
     assert.match(text, /1× Bolu Potong \(Cinnamon\)/);
     assert.match(text, /Rp90\.000/);
+    assert.doesNotMatch(text, /Resto custom/);
+  });
+
+  it("jasa antri resto custom diberi badge dan instagram", () => {
+    const event = { type: "antri", orderId: "SNB-21210-WXYZ", customerName: "Rina", placeName: "Bakmi <GM>", customPlace: { instagram: "bakmigm" }, date: "2026-12-10", arrivalTime: "18:00", people: 4, total: 55000, confirmBy: "2026-12-07T13:00", preOrder: [] } as NotifyEvent;
+    const text = formatNotifyMessage(event, "https://shopandbite.test");
+    assert.match(text, /🏷️ <b>Resto custom<\/b> · IG @bakmigm/);
+    assert.match(text, /Bakmi &lt;GM&gt;/);
   });
 
   it("bukti kekurangan bayar diberi label", () => {

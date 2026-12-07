@@ -2,6 +2,8 @@ import { Minus, Plus } from "lucide-react";
 import { AVAILABILITY_LABEL } from "@/lib/availability";
 import { cn, ORDER_STATUS_LABEL, PAYMENT_STATUS_ID, PAYMENT_STATUS_LABEL, paymentMethodLabel } from "@/lib/format";
 import { orderTypeOf } from "@/lib/dadakan";
+import { CUSTOM_PLACE_BADGE } from "@/lib/antri";
+import { instagramUrl } from "@/lib/config";
 import { statusKey, statusKeyLabel, statusTone, type StatusOrder, type StatusTone } from "@/lib/order-status";
 import type { Availability, BatchStatus, PaymentMethod, PaymentStatus } from "@/lib/types";
 
@@ -202,5 +204,24 @@ export function SummaryRow({
       <span className={strong ? "font-display font-bold uppercase" : ""}>{label}</span>
       <span className={cn("tabular-nums", strong ? "font-display text-2xl font-bold" : "font-semibold")}>{value}</span>
     </div>
+  );
+}
+
+export function CustomPlaceBadge({ queue }: { queue?: { customPlace?: { instagram: string | null } | null } | null }) {
+  if (!queue?.customPlace) return null;
+  return (
+    <span data-testid="custom-place-badge" className="inline-flex items-center rounded-full border-2 border-dashed border-ink bg-paper px-2 py-0.5 text-[11px] font-bold whitespace-nowrap">
+      {CUSTOM_PLACE_BADGE}
+    </span>
+  );
+}
+
+export function CustomPlaceInstagram({ queue, className }: { queue?: { customPlace?: { instagram: string | null } | null } | null; className?: string }) {
+  const ig = queue?.customPlace?.instagram;
+  if (!ig) return null;
+  return (
+    <a href={instagramUrl(ig)} target="_blank" rel="noreferrer" className={cn("inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4", className)}>
+      @{ig}
+    </a>
   );
 }

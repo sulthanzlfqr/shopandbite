@@ -35,6 +35,7 @@ export type AdminOrderAction =
 
 export type NewQueueOrderInput = {
   placeId: string;
+  customPlace?: { name: string; instagram: string };
   queueName: string;
   whatsapp: string;
   date: string;

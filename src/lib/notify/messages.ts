@@ -55,6 +55,7 @@ export type AntriNotifyEvent = {
   orderId: string;
   customerName: string;
   placeName: string;
+  customPlace?: { instagram: string | null } | null;
   date: string;
   arrivalTime: string;
   people: number;
@@ -239,6 +240,7 @@ export function formatNotifyMessage(event: NotifyEvent, baseUrl?: string) {
         `🧍 <b>Jasa antri baru #${e(event.orderId)}</b>`,
         `Nama: ${e(event.customerName)}`,
         `Tempat: <b>${e(event.placeName)}</b>`,
+        event.customPlace ? `🏷️ <b>Resto custom</b>${event.customPlace.instagram ? ` · IG @${e(event.customPlace.instagram)}` : ""} · cek dulu restonya` : null,
         `Tanggal: <b>${e(formatDay(event.date))}</b>`,
         `Jam datang: <b>${e(event.arrivalTime)}</b>`,
         `Jumlah orang: ${event.people}`,

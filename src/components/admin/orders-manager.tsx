@@ -7,7 +7,7 @@ import { Check, ChevronRight, ImageIcon, Loader2, MessageCircle, Printer, Refres
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { PrivateImage } from "@/components/admin/private-image";
 import { errorMessage } from "@/lib/api";
-import { EmptyState, OrderStatusBadge, PaymentMethodBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
+import { CustomPlaceBadge, CustomPlaceInstagram, EmptyState, OrderStatusBadge, PaymentMethodBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
 import { cn, formatDate, formatDateTime, formatDay, ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
 import { formatFee } from "@/lib/fees";
@@ -368,7 +368,7 @@ export function OrdersManager() {
                         {o.delivery === "courier" ? o.city : "Pickup"}
                       </p>
                     </td>
-                    <td className="hidden px-4 py-3 text-xs lg:table-cell"><div className="flex flex-col items-start gap-1"><TypeBadge order={o} /><span>{orderWhen(o, batches)}</span></div></td>
+                    <td className="hidden px-4 py-3 text-xs lg:table-cell"><div className="flex flex-col items-start gap-1"><TypeBadge order={o} /><CustomPlaceBadge queue={o.queue} /><span>{orderWhen(o, batches)}</span></div></td>
                     <td className="px-4 py-3"><div className="flex flex-col items-start gap-1"><ConfirmBadge order={o} nowIso={nowIso} /><OrderStatusBadge order={o} /><CancelBadge order={o} /><RefundBadge order={o} /><ChargeBadge order={o} /><PrintedBadge order={o} /></div></td>
                     <td className="px-4 py-3">
                       <div className="flex flex-col items-start gap-1">
@@ -398,6 +398,7 @@ export function OrdersManager() {
                   </div>
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     <TypeBadge order={o} />
+                    <CustomPlaceBadge queue={o.queue} />
                     <ConfirmBadge order={o} nowIso={nowIso} />
                     <OrderStatusBadge order={o} />
                     <CancelBadge order={o} />
@@ -642,7 +643,10 @@ function DadakanSection({ order }: { order: Order }) {
         </>
       )}
       {type === "antri" && order.queue && (
-        <p className="mt-2 text-sm"><strong>{order.queue.placeName}</strong> · {formatDay(order.queue.date)} · datang {order.queue.arrivalTime} · {order.queue.people} orang</p>
+        <>
+          <p className="mt-2 flex flex-wrap items-center gap-1.5 text-sm"><strong>{order.queue.placeName}</strong> <CustomPlaceBadge queue={order.queue} /> · {formatDay(order.queue.date)} · datang {order.queue.arrivalTime} · {order.queue.people} orang</p>
+          <CustomPlaceInstagram queue={order.queue} />
+        </>
       )}
       {c?.scheduledDate && type === "dadakan" && <p className="text-sm"><strong>Dijadwalkan:</strong> {formatDay(c.scheduledDate)}</p>}
       {c?.expiresAt && stage === "pending" && <p className="text-xs text-ink/70">Konfirmasi sebelum {formatDateTime(c.expiresAt)}</p>}

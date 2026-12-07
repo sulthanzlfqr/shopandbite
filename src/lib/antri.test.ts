@@ -208,3 +208,39 @@ describe("data contoh Tji Laki 9", () => {
     assert.equal(plan.place?.action, "create");
   });
 });
+
+describe("resto lain isi sendiri", () => {
+  const base = { antriTermsAccepted: true, antriTermsVersion: ANTRI_TERMS_VERSION, queueName: "Rina", whatsapp: "081234567890", date: "2026-12-10", arrivalTime: "18:00", people: 4 };
+
+  it("nama resto wajib, instagram opsional dan disimpan tanpa @", async () => {
+    const { parseQueueInput, CUSTOM_PLACE_ID } = await import("./antri");
+    const ok = parseQueueInput({ ...base, placeId: CUSTOM_PLACE_ID, customPlace: { name: "  Sate  Khas Senayan ", instagram: "@satekhas.senayan" } });
+    assert.ok(!("error" in ok));
+    assert.deepEqual(ok.customPlace, { name: "Sate Khas Senayan", instagram: "satekhas.senayan" });
+    const noIg = parseQueueInput({ ...base, placeId: CUSTOM_PLACE_ID, customPlace: { name: "Bakmi GM" } });
+    assert.ok(!("error" in noIg) && noIg.customPlace?.instagram === null);
+    assert.ok("error" in parseQueueInput({ ...base, placeId: CUSTOM_PLACE_ID, customPlace: { name: "" } }));
+    assert.ok("error" in parseQueueInput({ ...base, placeId: CUSTOM_PLACE_ID, customPlace: { name: "Bakmi", instagram: "bukan handle!" } }));
+    assert.ok("error" in parseQueueInput({ ...base, placeId: CUSTOM_PLACE_ID }));
+  });
+
+  it("tempat dari daftar gak ikut nyimpan customPlace", async () => {
+    const { parseQueueInput } = await import("./antri");
+    const listed = parseQueueInput({ ...base, placeId: "qp-tji-laki-9", customPlace: { name: "Palsu" } });
+    assert.ok(!("error" in listed) && listed.customPlace === undefined);
+  });
+
+  it("order resto custom: tanpa pre-order, harga sama, tersimpan di queue.customPlace", async () => {
+    const { parseQueueInput, customQueuePlace, newQueue, queueBookingError, CUSTOM_PLACE_ID } = await import("./antri");
+    const input = parseQueueInput({ ...base, placeId: CUSTOM_PLACE_ID, customPlace: { name: "Bakmi GM", instagram: "bakmigm" } });
+    assert.ok(!("error" in input) && input.customPlace);
+    const place = customQueuePlace(input.customPlace);
+    assert.equal(place.preOrder.enabled, false);
+    assert.equal(queueBookingError(place, input, 1, "2026-12-07T10:00:00"), "Tempat ini gak nerima pre-order.");
+    assert.equal(queueBookingError(place, input, 0, "2026-12-07T10:00:00"), null);
+    const q = newQueue(input, place, false, { lines: [], total: 0 });
+    assert.equal(q.placeName, "Bakmi GM");
+    assert.deepEqual(q.customPlace, { name: "Bakmi GM", instagram: "bakmigm" });
+    assert.equal(q.restaurantId, null);
+  });
+});

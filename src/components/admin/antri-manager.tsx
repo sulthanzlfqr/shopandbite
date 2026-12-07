@@ -7,7 +7,7 @@ import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { ModifierEditor } from "@/components/admin/modifier-editor";
 import { OpeningHoursEditor } from "@/components/admin/opening-hours-editor";
 import { NumberInput } from "@/components/number-input";
-import { EmptyState, PaymentStatusBadge } from "@/components/ui";
+import { CustomPlaceBadge, CustomPlaceInstagram, EmptyState, PaymentStatusBadge } from "@/components/ui";
 import { apiFetch, errorMessage } from "@/lib/api";
 import { DEFAULT_MAX_PEOPLE, QUEUE_FLOW, QUEUE_STATUS_LABEL } from "@/lib/antri";
 import { dadakanStage } from "@/lib/dadakan";
@@ -62,7 +62,8 @@ function QueueCard({ order }: { order: Order }) {
         <div className="min-w-0">
           <p className="font-display text-3xl leading-none font-black tabular-nums">{q.arrivalTime}</p>
           <p className="mt-1 font-semibold">{q.queueName} · {q.people} orang</p>
-          <p className="text-xs text-ink/65">{q.placeName} · {order.id}</p>
+          <p className="flex flex-wrap items-center gap-1 text-xs text-ink/65">{q.placeName} <CustomPlaceBadge queue={q} /> · {order.id}</p>
+          <CustomPlaceInstagram queue={q} className="text-xs" />
         </div>
         <div className="flex flex-col items-end gap-1">
           <span className={cn("rounded-full border-2 border-ink px-2.5 py-0.5 text-xs font-bold", STATUS_STYLE[q.status])}>{orderStatusLabel(order, nowIso)}</span>

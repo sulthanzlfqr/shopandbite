@@ -5,7 +5,7 @@ import { jsonError, readJson, verifyRequest } from "@/lib/server/auth";
 import { HttpError, loadPaymentSettings, orderCode } from "@/lib/server/orders";
 import { paymentMethodAllowed, paymentMethodShape } from "@/lib/payment-settings";
 import { toLocalIso } from "@/lib/data/convert";
-import { ANTRI_CLOSED_MESSAGE, antriOrderId, newQueue, parseQueueInput, placeMenu, pricePreOrder, queueBookingError, queuePrice } from "@/lib/antri";
+import { ANTRI_CLOSED_MESSAGE, antriOrderId, customQueuePlace, newQueue, parseQueueInput, placeMenu, pricePreOrder, queueBookingError, queuePrice } from "@/lib/antri";
 import { pendingConfirmation } from "@/lib/dadakan";
 import { modifierLabel } from "@/lib/modifiers";
 import { queuePlaceFromDoc, safeModifiers } from "@/lib/queue-place-doc";
@@ -29,9 +29,14 @@ export async function POST(request: Request) {
   if (!settings.antri.acceptAntri) return jsonError(409, ANTRI_CLOSED_MESSAGE);
   if (!paymentMethodAllowed(paymentMethod, settings)) return jsonError(400, "Metode pembayaran ini lagi gak tersedia. Pilih transfer bank atau QRIS yang ada ya.");
 
-  const placeSnap = await db.collection("queuePlaces").doc(input.placeId).get();
-  if (!placeSnap.exists) return jsonError(404, "Tempat antri gak ketemu.");
-  const place = queuePlaceFromDoc(placeSnap.id, placeSnap.data() ?? {});
+  let place;
+  if (input.customPlace) {
+    place = customQueuePlace(input.customPlace);
+  } else {
+    const placeSnap = await db.collection("queuePlaces").doc(input.placeId).get();
+    if (!placeSnap.exists) return jsonError(404, "Tempat antri gak ketemu.");
+    place = queuePlaceFromDoc(placeSnap.id, placeSnap.data() ?? {});
+  }
   let products: Pick<Product, "id" | "restaurantId" | "name" | "price" | "isAvailable" | "modifiers">[] = [];
   if (place.useRestaurantMenu && place.restaurantId) {
     const snap = await db.collection("products").where("restaurantId", "==", place.restaurantId).get();
@@ -107,6 +112,7 @@ export async function POST(request: Request) {
           orderId: id,
           customerName: input.queueName,
           placeName: place.name,
+          customPlace: input.customPlace ?? null,
           date: input.date,
           arrivalTime: input.arrivalTime,
           people: input.people,

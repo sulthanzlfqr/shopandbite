@@ -2,7 +2,7 @@ import { formatDay, normalizePhone, rupiah } from "./format";
 import { chooseModifiers, validateModifierGroups } from "./modifiers";
 import { parseOpeningHours, validateOpeningHours } from "./opening-hours";
 import { normalizeInstagram } from "./restaurant-info";
-import type { AntriPrices, AntriSettings, ModifierGroup, Order, OrderQueue, QueueMenuItem, QueuePlace, QueuePreOrderLine, QueueStatus } from "./types";
+import type { AntriPrices, AntriSettings, ModifierGroup, Order, OrderQueue, QueueCustomPlace, QueueMenuItem, QueuePlace, QueuePreOrderLine, QueueStatus } from "./types";
 
 export const DEFAULT_ANTRI_PRICES: AntriPrices = { weekdaySmall: 55000, weekdayLarge: 65000, weekendSmall: 65000, weekendLarge: 75000 };
 export const DEFAULT_ANTRI_SETTINGS: AntriSettings = { acceptAntri: true, confirmHours: 3, largeFrom: 6, prices: DEFAULT_ANTRI_PRICES, holidays: [] };
@@ -182,8 +182,25 @@ export function pricePreOrder(menu: QueueMenuItem[], raw: unknown): { lines: Que
   return { lines, total: lines.reduce((s, l) => s + l.lineTotal, 0) };
 }
 
+export const CUSTOM_PLACE_ID = "custom";
+export const CUSTOM_PLACE_BADGE = "Resto custom";
+
+export function parseCustomPlace(raw: unknown): QueueCustomPlace | { error: string } {
+  const b = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const name = typeof b.name === "string" ? b.name.trim().replace(/\s+/g, " ") : "";
+  if (name.length < 2 || name.length > 80) return { error: "Nama resto 2–80 karakter." };
+  const instagram = normalizeInstagram(b.instagram);
+  if (typeof instagram !== "string") return { error: instagram.error };
+  return { name, instagram: instagram || null };
+}
+
+export function customQueuePlace(custom: QueueCustomPlace): QueuePlace {
+  return { id: CUSTOM_PLACE_ID, name: custom.name, restaurantId: null, instagram: custom.instagram, active: true, maxPeople: DEFAULT_MAX_PEOPLE, preOrder: { enabled: false, required: false }, useRestaurantMenu: false, menu: [] };
+}
+
 export type QueueOrderInput = {
   placeId: string;
+  customPlace?: QueueCustomPlace;
   queueName: string;
   whatsapp: string;
   date: string;
@@ -199,6 +216,8 @@ export function parseQueueInput(raw: unknown): QueueOrderInput | { error: string
   const b = raw as Record<string, unknown>;
   if (b.antriTermsAccepted !== true || b.antriTermsVersion !== ANTRI_TERMS_VERSION) return { error: ANTRI_TERMS_REQUIRED };
   if (typeof b.placeId !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(b.placeId)) return { error: "Pilih tempat antri dulu ya." };
+  const customPlace = b.placeId === CUSTOM_PLACE_ID ? parseCustomPlace(b.customPlace) : undefined;
+  if (customPlace && "error" in customPlace) return customPlace;
   const queueName = typeof b.queueName === "string" ? b.queueName.trim() : "";
   if (queueName.length < 2 || queueName.length > 60) return { error: "Nama antrian 2–60 karakter." };
   const whatsapp = typeof b.whatsapp === "string" ? normalizePhone(b.whatsapp) : "";
@@ -208,7 +227,7 @@ export function parseQueueInput(raw: unknown): QueueOrderInput | { error: string
   if (typeof b.people !== "number" || !Number.isInteger(b.people) || b.people < 1 || b.people > 100) return { error: "Jumlah orang gak valid." };
   const notes = typeof b.notes === "string" ? b.notes.trim() : "";
   if (notes.length > 300) return { error: "Catatan maksimal 300 karakter." };
-  return { placeId: b.placeId, queueName, whatsapp, date: b.date, arrivalTime: b.arrivalTime, people: b.people, notes: notes || undefined, preOrder: b.preOrder, termsVersion: ANTRI_TERMS_VERSION };
+  return { placeId: b.placeId, ...(customPlace ? { customPlace } : {}), queueName, whatsapp, date: b.date, arrivalTime: b.arrivalTime, people: b.people, notes: notes || undefined, preOrder: b.preOrder, termsVersion: ANTRI_TERMS_VERSION };
 }
 
 export function queueBookingError(place: Pick<QueuePlace, "active" | "maxPeople" | "preOrder" | "name">, input: Pick<QueueOrderInput, "date" | "people" | "arrivalTime">, preOrderLines: number, nowIso: string): string | null {
@@ -225,8 +244,9 @@ export function queueBookingError(place: Pick<QueuePlace, "active" | "maxPeople"
 export function newQueue(input: QueueOrderInput, place: Pick<QueuePlace, "id" | "name" | "restaurantId">, weekend: boolean, preOrder: { lines: QueuePreOrderLine[]; total: number }): OrderQueue {
   return {
     placeId: place.id,
-    placeName: place.name,
-    restaurantId: place.restaurantId ?? null,
+    placeName: input.customPlace?.name ?? place.name,
+    ...(input.customPlace ? { customPlace: input.customPlace } : {}),
+    restaurantId: input.customPlace ? null : place.restaurantId ?? null,
     queueName: input.queueName,
     whatsapp: input.whatsapp,
     date: input.date,

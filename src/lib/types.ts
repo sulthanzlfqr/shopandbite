@@ -293,6 +293,8 @@ export type QueuePlace = {
   menu: QueueMenuItem[];
 };
 
+export type QueueCustomPlace = { name: string; instagram: string | null };
+
 export type QueueStatus = "scheduled" | "queueing" | "called" | "done" | "forfeited";
 
 export type QueuePreOrderLine = {
@@ -308,6 +310,7 @@ export type QueuePreOrderLine = {
 export type OrderQueue = {
   placeId: string;
   placeName: string;
+  customPlace?: QueueCustomPlace | null;
   restaurantId?: string | null;
   queueName: string;
   whatsapp: string;

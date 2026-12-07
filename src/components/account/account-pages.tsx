@@ -17,7 +17,7 @@ import { useOrderReviewed } from "@/lib/data/reviews";
 import { canReorder } from "@/lib/reorder";
 import { Modal } from "@/components/modal";
 import { Avatar } from "@/components/shop/navbar";
-import { EmptyState, OrderStatusBadge, PaymentMethodBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
+import { CustomPlaceBadge, CustomPlaceInstagram, EmptyState, OrderStatusBadge, PaymentMethodBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
 import { errorMessage } from "@/lib/api";
 import { SHIPPING_NOTE } from "@/lib/config";
@@ -512,9 +512,10 @@ export function AccountOrderDetail({ id }: { id: string }) {
       {order.queue && order.status !== "cancelled" && (
         <section className="mt-6 rounded-xl border-2 border-ink bg-paper p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-display text-lg font-bold">{order.queue.placeName}</p>
+            <p className="flex flex-wrap items-center gap-2 font-display text-lg font-bold">{order.queue.placeName} <CustomPlaceBadge queue={order.queue} /></p>
             <span data-testid="queue-status" className={cn("rounded-full border-2 border-ink px-3 py-1 text-xs font-bold", queueStage === "called" ? "bg-yellow" : queueStage === "forfeited" ? "bg-red-100" : queueStage === "done" ? "bg-green/40" : "bg-pink-soft")}>{orderStatusLabel(order, nowIso)}</span>
           </div>
+          <CustomPlaceInstagram queue={order.queue} />
           <p className="mt-1 text-sm">{formatDate(order.queue.date)} · datang {order.queue.arrivalTime} · {order.queue.people} orang · atas nama <strong>{order.queue.queueName}</strong></p>
           {order.queue.preOrder.length > 0 && (
             <ul className="mt-2 space-y-1 text-sm">

@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AlertCircle, ArrowRight, Clock, Loader2, MapPin, Minus, Plus, Trash2, Users } from "lucide-react";
+import { AlertCircle, ArrowRight, Clock, Loader2, MapPin, Minus, PencilLine, Plus, Trash2, Users } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { NumberInput } from "@/components/number-input";
 import { PaymentPicker } from "@/components/payment-picker";
 import { ModifierPicker } from "@/components/shop/modifier-picker";
 import { EmptyState, SummaryRow } from "@/components/ui";
 import { errorMessage } from "@/lib/api";
-import { antriDateRange, antriTerms, ANTRI_TERMS_VERSION, placeMenu, pricePreOrder, queuePrice } from "@/lib/antri";
+import { antriDateRange, antriTerms, ANTRI_TERMS_VERSION, CUSTOM_PLACE_ID, customQueuePlace, parseCustomPlace, placeMenu, pricePreOrder, queuePrice } from "@/lib/antri";
 import { useQueuePlaces } from "@/lib/data/queue-places";
 import { cn, formatDay, normalizePhone, rupiah } from "@/lib/format";
 import { instagramUrl } from "@/lib/config";
@@ -22,7 +22,7 @@ import { useNowIso } from "@/lib/use-mounted";
 import type { PaymentMethod, QueueMenuItem, QueuePlace } from "@/lib/types";
 
 type Line = { key: string; itemId: string; qty: number; modifiers: ModifierSelection };
-type Errors = Partial<Record<"place" | "name" | "whatsapp" | "date" | "time" | "people" | "preOrder" | "payment" | "submit", string>>;
+type Errors = Partial<Record<"place" | "customName" | "customIg" | "name" | "whatsapp" | "date" | "time" | "people" | "preOrder" | "payment" | "submit", string>>;
 
 function AntriTermsModal({ onClose, onAccept, busy }: { onClose: () => void; onAccept: () => void; busy: boolean }) {
   const { paymentSettings } = useStore();
@@ -118,6 +118,8 @@ export function JasaAntriPage() {
   const places = useQueuePlaces("public");
   const nowIso = useNowIso();
   const [placeId, setPlaceId] = useState<string | null>(null);
+  const [customName, setCustomName] = useState("");
+  const [customIg, setCustomIg] = useState("");
   const [name, setName] = useState<string | null>(null);
   const [whatsapp, setWhatsapp] = useState<string | null>(null);
   const [date, setDate] = useState("");
@@ -137,7 +139,8 @@ export function JasaAntriPage() {
     const r = p.restaurantId ? restaurants.find((x) => x.id === p.restaurantId) : undefined;
     return r ? { ...p, name: r.name, address: r.address || p.address, instagram: r.instagram ?? p.instagram, openingHours: r.openingHours ?? p.openingHours } : p;
   });
-  const place = list.find((p) => p.id === placeId) ?? null;
+  const isCustom = placeId === CUSTOM_PLACE_ID;
+  const place = isCustom ? customQueuePlace({ name: customName.trim() || "Resto lain", instagram: null }) : list.find((p) => p.id === placeId) ?? null;
   const menu = place ? placeMenu(place, products) : [];
   const range = nowIso ? antriDateRange(nowIso) : null;
   const preOrder = pricePreOrder(menu, lines.map((l) => ({ itemId: l.itemId, qty: l.qty, modifiers: l.modifiers })));
@@ -159,6 +162,13 @@ export function JasaAntriPage() {
   const validate = () => {
     const e: Errors = {};
     if (!place) e.place = "Pilih tempat antri dulu.";
+    if (isCustom) {
+      const custom = parseCustomPlace({ name: customName, instagram: customIg });
+      if ("error" in custom) {
+        if (customName.trim().length < 2 || customName.trim().length > 80) e.customName = custom.error;
+        else e.customIg = custom.error;
+      }
+    }
     if (nameValue.trim().length < 2) e.name = "Nama antrian minimal 2 karakter.";
     if (!/^628\d{8,12}$/.test(normalizePhone(waValue))) e.whatsapp = "Masukin nomor WhatsApp aktif, contoh 0812xxxxxxx.";
     if (!date || (range && (date < range.min || date > range.max))) e.date = range ? `Pilih tanggal ${formatDay(range.min)} sampai ${formatDay(range.max)}.` : "Pilih tanggal antri.";
@@ -191,6 +201,7 @@ export function JasaAntriPage() {
       if (customer && !customer.phone) updateProfile({ phone });
       const id = await createQueueOrder({
         placeId: place0.id,
+        ...(isCustom ? { customPlace: { name: customName.trim(), instagram: customIg.trim() } } : {}),
         queueName: nameValue.trim(),
         whatsapp: phone,
         date,
@@ -234,11 +245,28 @@ export function JasaAntriPage() {
               <legend className="kicker -ml-1 bg-paper px-1 text-pink-deep">01 · Pilih tempat</legend>
               {places === null ? (
                 <div className="grid h-24 place-items-center"><Loader2 className="size-6 animate-spin" /></div>
-              ) : list.length === 0 ? (
-                <p className="text-sm text-ink/70">Belum ada tempat yang dibuka buat jasa antri.</p>
               ) : (
                 <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Tempat antri">
                   {list.map((p) => <PlaceCard key={p.id} place={p} selected={placeId === p.id} onSelect={() => { setPlaceId(p.id); setLines([]); setErrors({}); }} />)}
+                  <button type="button" role="radio" aria-checked={isCustom} data-testid="custom-place-option" onClick={() => { setPlaceId(CUSTOM_PLACE_ID); setLines([]); setErrors({}); }} className={cn("flex min-h-24 w-full flex-col items-start gap-1 rounded-xl border-2 border-dashed border-ink p-4 text-left transition", isCustom ? "bg-pink shadow-hard-pink" : "bg-paper hover:bg-pink-soft")}>
+                    <span className="flex items-center gap-2 font-display text-lg font-bold"><PencilLine className="size-4" /> Resto lain (isi sendiri)</span>
+                    <span className="text-xs text-ink/70">Resto di luar daftar. Harga sama, tanpa pre-order, admin cek dulu.</span>
+                  </button>
+                </div>
+              )}
+              {isCustom && (
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="q-custom-name" className="label">Nama resto</label>
+                    <input id="q-custom-name" className="input" value={customName} onChange={(e) => setCustomName(e.target.value)} maxLength={80} placeholder="Contoh: Sate Khas Senayan Kemang" />
+                    {err("customName")}
+                  </div>
+                  <div>
+                    <label htmlFor="q-custom-ig" className="label">Instagram resto (opsional)</label>
+                    <input id="q-custom-ig" className="input" value={customIg} onChange={(e) => setCustomIg(e.target.value)} maxLength={60} placeholder="tanpa @, contoh: satekhas.senayan" autoCapitalize="none" />
+                    {err("customIg")}
+                  </div>
+                  <p className="rounded-lg border-2 border-dashed border-ink px-3 py-2 text-sm sm:col-span-2">Admin bakal cek dulu restonya bisa kami antriin atau gak. Kamu baru bayar setelah dikonfirmasi.</p>
                 </div>
               )}
               {place?.customerNote && <p className="mt-4 rounded-lg border-2 border-dashed border-ink px-3 py-2 text-sm">{place.customerNote}</p>}
