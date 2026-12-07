@@ -5,9 +5,9 @@ import { Plus, Trash2 } from "lucide-react";
 import { PageHeader, StatCard } from "@/components/admin/admin-shell";
 import { NumberInput } from "@/components/number-input";
 import { batchLabel } from "@/lib/availability";
-import { cn, rupiah } from "@/lib/format";
+import { cn, formatDate, rupiah } from "@/lib/format";
 import { newId, useStore } from "@/lib/store";
-import { realOrders } from "@/lib/test-orders";
+import { statsExpenses, statsOrders } from "@/lib/stats-scope";
 import { effectiveTotals, itemRefundTotal } from "@/lib/order-rules";
 import { chargesOf, chargeTotals } from "@/lib/price-adjust";
 import { effectiveVoucherDiscount, netJastip } from "@/lib/vouchers";
@@ -15,8 +15,9 @@ import { DADAKAN_KEY_PREFIX, ORDER_TYPE_LABEL, orderTypeOf, PRIORITAS_KEY_PREFIX
 import type { Order, OrderType } from "@/lib/types";
 
 export default function FinancePage() {
-  const { orders: allOrders, batches, expenses, addExpense, removeExpense, notify, orderWindowDays } = useStore();
-  const orders = realOrders(allOrders);
+  const { orders: allOrders, batches, expenses: allExpenses, addExpense, removeExpense, notify, orderWindowDays, statsStartDate } = useStore();
+  const orders = statsOrders(allOrders, statsStartDate);
+  const expenses = statsExpenses(allExpenses, statsStartDate);
   const [batchId, setBatchId] = useState("all");
   const [type, setType] = useState<OrderType | "all">("all");
   const [label, setLabel] = useState("");
@@ -93,7 +94,7 @@ export default function FinancePage() {
         }
       />
 
-      <p className="mb-4 text-sm text-ink/60">Angka order dihitung dari order {orderWindowDays} hari terakhir.</p>
+      <p data-testid="stats-start" className="mb-4 text-sm text-ink/60">Angka dihitung mulai {formatDate(statsStartDate)} (bisa diubah di Settings) dari order {orderWindowDays} hari terakhir, tanpa order tes.</p>
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5 [&>*:last-child]:col-span-2 xl:[&>*:last-child]:col-span-1">
         <StatCard label="Total product cost" value={rupiah(productCost)} hint="uang titipan, dibelanjakan" />

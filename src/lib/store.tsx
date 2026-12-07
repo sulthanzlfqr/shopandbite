@@ -9,6 +9,7 @@ import { ANTRI_TERMS_VERSION } from "./antri";
 import { isSelection } from "./modifiers";
 import { useMounted } from "./use-mounted";
 import { UPLOAD_PROGRESS, uploadPercent } from "./proof/upload-flow";
+import { DEFAULT_STATS_START } from "./stats-scope";
 import { AdminContext, BaseContext, CatalogContext, OrdersContext, type AdminValue, type BaseValue, type CatalogValue, type NewOrderInput, type NewQueueOrderInput, type ToastAction, type ToastState } from "./store-context";
 import type { CartItem, PaymentMethod } from "./types";
 
@@ -284,6 +285,8 @@ const ADMIN_DEFAULTS: AdminValue = {
   expenses: [],
   checklist: {},
   paymentRecipientNames: [],
+  statsStartDate: DEFAULT_STATS_START,
+  saveStatsStartDate: rejectAdmin,
   orderWindowDays: 0,
   lookupOrder: () => Promise.resolve(null),
   focusProofCheck: () => undefined,

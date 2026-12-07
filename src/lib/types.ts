@@ -488,6 +488,7 @@ export type Expense = {
   batchId?: string;
   restaurantId?: string;
   source?: "shopping";
+  createdAt?: string;
 };
 
 export type VoucherType = "percent" | "amount" | "free-fee";

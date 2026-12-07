@@ -19,6 +19,7 @@ import { nextPosition } from "./positions";
 import { useCatalogValue } from "./catalog-provider";
 import { useBaseStore } from "./store";
 import { openWaSheet } from "./wa-sheet";
+import { validStatsStart } from "./stats-scope";
 import { followUpForAction, followUpForProof, followUpForUpdate, type WaTemplateId } from "./wa-templates";
 import { AdminContext, CatalogContext, OrdersContext, type AdminOrderAction, type AdminValue, type BulkOrderAction, type BulkOrderResult } from "./store-context";
 import type { BankAccount, Batch, Expense, ImageKind, Order, Product, Restaurant } from "./types";
@@ -235,6 +236,11 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     [fail],
   );
 
+  const saveStatsStartDate = useCallback(async (date: string) => {
+    if (!validStatsStart(date)) throw new Error("Tanggal mulai statistik gak valid.");
+    await setDoc(doc(firestore(), "settings", "payment"), { statsStartDate: date, updatedAt: serverTimestamp() }, { merge: true });
+  }, []);
+
   const uploadPublicImage = useCallback(async (kind: ImageKind, variant: "crop" | "original", blob: Blob, onProgress?: (loaded: number) => void) => {
     const { uploadUrl, publicUrl } = await apiFetch<{ uploadUrl: string; publicUrl: string }>("/api/admin/images", "POST", { kind, variant, contentType: blob.type, size: blob.size });
     await putWithProgress(uploadUrl, blob, onProgress ?? (() => {}));
@@ -412,6 +418,8 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     expenses: adminData.expenses,
     checklist: adminData.checklist,
     paymentRecipientNames: adminData.paymentRecipientNames,
+    statsStartDate: adminData.statsStartDate,
+    saveStatsStartDate,
     orderWindowDays: ADMIN_ORDER_WINDOW_DAYS,
     lookupOrder,
     focusProofCheck: setProofFocus,

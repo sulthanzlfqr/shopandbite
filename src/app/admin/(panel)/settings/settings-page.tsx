@@ -9,6 +9,7 @@ import { OrderCompleteSettingsPanel } from "@/components/admin/order-complete-se
 import { DadakanSettingsPanel, PrioritasSettingsPanel } from "@/components/admin/dadakan-settings";
 import { useStore } from "@/lib/store";
 import { TestOrdersSettingsPanel } from "@/components/admin/test-order-tools";
+import { StatsStartSettingsPanel } from "@/components/admin/stats-settings";
 
 export default function SettingsPage() {
   const { paymentRecipientNames, savePaymentRecipients, notify } = useStore();
@@ -70,6 +71,7 @@ export default function SettingsPage() {
       <OrderCompleteSettingsPanel />
       <AntriSettingsPanel />
       <NotificationSettings />
+      <StatsStartSettingsPanel />
       <TestOrdersSettingsPanel />
     </>
   );

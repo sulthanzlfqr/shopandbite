@@ -117,6 +117,8 @@ export type AdminValue = {
   expenses: Expense[];
   checklist: Record<string, string[]>;
   paymentRecipientNames: string[];
+  statsStartDate: string;
+  saveStatsStartDate: (date: string) => Promise<void>;
   orderWindowDays: number;
   lookupOrder: (id: string) => Promise<Order | null>;
   focusProofCheck: (id: string | null) => void;

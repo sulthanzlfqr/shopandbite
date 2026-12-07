@@ -243,12 +243,13 @@ function AdminChrome({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function PageHeader({ title, kicker, actions }: { title: string; kicker?: string; actions?: React.ReactNode }) {
+export function PageHeader({ title, kicker, actions, subtitle }: { title: string; kicker?: string; actions?: React.ReactNode; subtitle?: React.ReactNode }) {
   return (
     <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-      <div>
+      <div className="min-w-0">
         {kicker && <p className="kicker mb-2 text-pink-deep">{kicker}</p>}
-        <h1 className="display text-4xl sm:text-5xl">{title}</h1>
+        <h1 className="display text-4xl break-words sm:text-5xl">{title}</h1>
+        {subtitle && <p className="mt-2 text-sm text-ink/65">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2 no-print">{actions}</div>}
     </div>
