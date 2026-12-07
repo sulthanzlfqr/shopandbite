@@ -22,3 +22,7 @@ export function useNowIso() {
   const ms = useSyncExternalStore(subscribeMinute, minuteNow, () => 0);
   return ms ? toLocalIso(new Date(ms)) : null;
 }
+
+export function useNowMs() {
+  return useSyncExternalStore(subscribeMinute, minuteNow, () => 0);
+}

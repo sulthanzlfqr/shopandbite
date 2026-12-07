@@ -8,6 +8,7 @@ import { EMPTY_REPLACEMENT, ReplacementPicker, replacementDraftError, type Repla
 import { errorMessage } from "@/lib/api";
 import { ORDER_TYPE_LABEL } from "@/lib/dadakan";
 import { allocateStock, type AllocationPayload } from "@/lib/data/shopping";
+import { openWaSheet } from "@/lib/wa-sheet";
 import { cn, rupiah } from "@/lib/format";
 import { allocationError, allocationRank, defaultAllocation, shortageRefundFor, shortageWarnings, type AllocationOrder } from "@/lib/shortage";
 import type { ShoppingItem } from "@/lib/shopping";
@@ -77,7 +78,8 @@ export function AllocateDialog({ batchId, item, initialBought, onClose }: { batc
     setBusy(true);
     try {
       const res = await allocateStock(batchId, { productId: item.productId, bought, allocations: payload });
-      notify(`Stok ${item.name} dibagi ke ${res.updated} pesanan`);
+      const shortIds = payload.filter((p) => p.qty < (refs.find((o) => o.orderId === p.orderId)?.qty ?? 0)).map((p) => p.orderId);
+      notify(`Stok ${item.name} dibagi ke ${res.updated} pesanan`, shortIds.length ? { label: "Kabari customer", run: () => openWaSheet({ orderIds: shortIds, templateId: "a-shortage" }) } : undefined);
       onClose();
     } catch (err) {
       setError(errorMessage(err, "Gagal menyimpan pembagian stok."));

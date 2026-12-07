@@ -5,7 +5,8 @@ import { completionNeedsConfirm, OUTSTANDING_COMPLETE_MESSAGE } from "@/lib/pric
 import { adminDb } from "@/lib/firebase/admin";
 import { toLocalIso } from "@/lib/data/convert";
 import { ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/format";
-import { stateForPayment } from "@/lib/proof/state";
+import { INTERNAL_COLLECTION, stateForPayment } from "@/lib/proof/state";
+import { appendWaLog, isWaTemplateId, QUEUE_NOTIFY_TEMPLATE, templateDef, WA_LOG_DOC, type WaTemplateId } from "@/lib/wa-templates";
 import { resetUploadsPatch } from "@/lib/proof/admin-upload";
 import { fieldOps } from "@/lib/server/proof";
 import { cancelRefundPlan, decideCancel, markItemRefunded, markRefunded, refundItem, replaceItem, type RuleResult } from "@/lib/order-rules";
@@ -20,7 +21,7 @@ import { adminStatusChangeError, antriPaymentPatch } from "@/lib/order-status";
 import { confirmationRef } from "@/lib/server/dadakan";
 import type { Order, OrderStatus, PaymentStatus, Product } from "@/lib/types";
 
-const ACTIONS = ["approve-cancel", "reject-cancel", "mark-refunded", "replace-item", "refund-item", "mark-item-refunded", "reset-proof-uploads", "accept-dadakan", "reject-dadakan", "waive-extra-charge", "queue-status", "queue-notify", "rejoin-decision", "update"] as const;
+const ACTIONS = ["approve-cancel", "reject-cancel", "mark-refunded", "replace-item", "refund-item", "mark-item-refunded", "reset-proof-uploads", "accept-dadakan", "reject-dadakan", "waive-extra-charge", "queue-status", "queue-notify", "rejoin-decision", "wa-log", "update"] as const;
 type Action = (typeof ACTIONS)[number];
 
 type Body = {
@@ -35,6 +36,9 @@ type Body = {
   paymentStatus?: unknown;
   proofUploaded?: unknown;
   courierTracking?: unknown;
+  courierName?: unknown;
+  trackingUrl?: unknown;
+  templateId?: unknown;
   scheduledDate?: unknown;
   resolution?: unknown;
   chargeId?: unknown;
@@ -42,6 +46,15 @@ type Body = {
   kind?: unknown;
   approve?: unknown;
 };
+
+function validTrackingUrl(v: string) {
+  if (v.length > 300 || !v.toLowerCase().startsWith("https://")) return false;
+  try {
+    return !!new URL(v).hostname;
+  } catch {
+    return false;
+  }
+}
 
 function parseUpdate(body: Body): { patch: Record<string, unknown>; status?: OrderStatus } | { error: string } {
   const patch: Record<string, unknown> = {};
@@ -63,6 +76,16 @@ function parseUpdate(body: Body): { patch: Record<string, unknown>; status?: Ord
     if (body.courierTracking === null || body.courierTracking === "") patch.courierTracking = FieldValue.delete();
     else if (typeof body.courierTracking === "string" && body.courierTracking.trim().length <= 100) patch.courierTracking = body.courierTracking.trim();
     else return { error: "Nomor resi maksimal 100 karakter." };
+  }
+  if (body.courierName !== undefined) {
+    if (body.courierName === null || body.courierName === "") patch.courierName = FieldValue.delete();
+    else if (typeof body.courierName === "string" && body.courierName.trim().length <= 60) patch.courierName = body.courierName.trim();
+    else return { error: "Nama kurir maksimal 60 karakter." };
+  }
+  if (body.trackingUrl !== undefined) {
+    if (body.trackingUrl === null || body.trackingUrl === "") patch.trackingUrl = FieldValue.delete();
+    else if (typeof body.trackingUrl === "string" && validTrackingUrl(body.trackingUrl.trim())) patch.trackingUrl = body.trackingUrl.trim();
+    else return { error: "Link lacak harus diawali https:// dan maksimal 300 karakter." };
   }
   if (!Object.keys(patch).length) return { error: "Gak ada perubahan yang dikirim." };
   return { patch, status };
@@ -92,6 +115,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
 
   const rejoinMinutes = action === "rejoin-decision" ? (await loadPaymentSettings(db)).antri.rejoinMinutes : 0;
   const update = action === "update" ? parseUpdate(body) : null;
+  if (action === "wa-log" && !isWaTemplateId(body.templateId)) return jsonError(400, "Template WA gak valid.");
   if (update && "error" in update) return jsonError(400, update.error);
 
   try {
@@ -110,6 +134,17 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
         if ("error" in decided) throw new HttpError(decided.status, decided.error);
         tx.update(ref, { ...decided.patch, updatedAt: FieldValue.serverTimestamp() });
         tx.set(confirmationRef(db, id), { ...decided.internal, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        return;
+      }
+      if (action === "wa-log") {
+        const templateId = body.templateId as WaTemplateId;
+        const logRef = ref.collection(INTERNAL_COLLECTION).doc(WA_LOG_DOC);
+        const logs = (await tx.get(logRef)).data()?.logs;
+        const kind = QUEUE_NOTIFY_TEMPLATE[templateId];
+        const queued = kind ? queueNotifyUpdate(order, kind, now) : null;
+        if (queued && "error" in queued) throw new HttpError(queued.status, queued.error);
+        tx.set(logRef, { logs: appendWaLog(logs, { templateId, label: templateDef(templateId).label, at: now, by }), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        if (queued) tx.update(ref, { ...queued.patch, updatedAt: FieldValue.serverTimestamp() });
         return;
       }
       if (action === "queue-status") {

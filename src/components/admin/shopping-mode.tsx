@@ -7,6 +7,7 @@ import { Modal } from "@/components/modal";
 import { EmptyState } from "@/components/ui";
 import { NumberInput } from "@/components/number-input";
 import { AllocateDialog } from "@/components/admin/allocate-dialog";
+import { openWaSheet } from "@/lib/wa-sheet";
 import { errorMessage } from "@/lib/api";
 import { batchLabel } from "@/lib/availability";
 import { dadakanDateFromKey, flexKeyInfo, shoppingKeyLabel, shoppingKeyOf } from "@/lib/dadakan";
@@ -45,8 +46,9 @@ export function ShoppingMode({ batchId }: { batchId: string }) {
   const start = async () => {
     setBusy("start");
     try {
+      const ids = plan.start.map((o) => o.id);
       const res = await startShopping(batchId);
-      notify(`${res.started} order mulai dibelanjakan`);
+      notify(`${res.started} order mulai dibelanjakan`, ids.length ? { label: "Kabari customer", run: () => openWaSheet({ orderIds: ids, templateId: "a-shopping-started" }) } : undefined);
       setConfirmStart(false);
     } catch (err) {
       notify(errorMessage(err, "Gagal mulai belanja"));

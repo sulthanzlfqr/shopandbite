@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { BellRing, Loader2, Megaphone, RotateCcw, X } from "lucide-react";
 import { errorMessage } from "@/lib/api";
-import { fillTemplate, queueTemplateVars, rejoinDeadlineMs, type QueueNotifyKind } from "@/lib/antri";
-import { formatDateTime, waLink } from "@/lib/format";
+import { rejoinDeadlineMs } from "@/lib/antri";
+import { formatDateTime } from "@/lib/format";
+import { openWaSheet } from "@/lib/wa-sheet";
 import { useStore } from "@/lib/store";
 import type { Order } from "@/lib/types";
 
@@ -16,16 +17,6 @@ export function AntriNotifyTools({ order }: { order: Order }) {
   const q = order.queue;
   if (!q || order.status === "cancelled") return null;
   const settings = paymentSettings.antri;
-  const vars = queueTemplateVars({ customerName: order.customerName, queue: q });
-
-  const record = async (kind: QueueNotifyKind) => {
-    try {
-      await adminOrderAction(order.id, { action: "queue-notify", kind });
-    } catch (err) {
-      notify(errorMessage(err, "Gagal mencatat waktu kirim"));
-    }
-  };
-
   const decide = async (approve: boolean) => {
     if (!approve && !window.confirm("Tolak permintaan masuk antrian lagi? Antrian tetap hangus.")) return;
     setBusy(approve ? "approve" : "reject");
@@ -48,17 +39,17 @@ export function AntriNotifyTools({ order }: { order: Order }) {
     <div className="mt-3 space-y-2" data-testid="antri-notify-tools">
       {q.status === "queueing" && (
         <div>
-          <a href={waLink(fillTemplate(settings.reminderTemplate, vars), q.whatsapp)} target="_blank" rel="noreferrer" onClick={() => record("reminder")} className="btn-primary btn-sm min-h-11 !bg-green">
+          <button type="button" className="btn-primary btn-sm min-h-11 !bg-green" onClick={() => openWaSheet({ orderIds: [order.id], templateId: "a-antri-reminder" })}>
             <BellRing className="size-4" /> Kirim pengingat 30 menit
-          </a>
+          </button>
           {q.reminderSentAt && <p className="mt-1 text-xs text-ink/60">Pengingat terkirim jam {time(q.reminderSentAt)} (waktu tombol diklik)</p>}
         </div>
       )}
       {q.status === "called" && (
         <div>
-          <a href={waLink(fillTemplate(settings.calledTemplate, vars), q.whatsapp)} target="_blank" rel="noreferrer" onClick={() => record("called")} className="btn-primary btn-sm min-h-11 !bg-green">
+          <button type="button" className="btn-primary btn-sm min-h-11 !bg-green" onClick={() => openWaSheet({ orderIds: [order.id], templateId: "a-antri-called" })}>
             <Megaphone className="size-4" /> Kabari giliran dipanggil
-          </a>
+          </button>
           {q.calledNotifiedAt && <p className="mt-1 text-xs text-ink/60">Dikabari jam {time(q.calledNotifiedAt)} (waktu tombol diklik)</p>}
         </div>
       )}

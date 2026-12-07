@@ -4,6 +4,7 @@ import { validateBankAccounts } from "@/lib/payment-settings";
 import { validateDadakanSettings } from "@/lib/dadakan";
 import { validatePrioritasSettings } from "@/lib/prioritas";
 import { validateAntriSettings } from "@/lib/antri";
+import { validatePickupInfo, validateWaTemplates } from "@/lib/wa-templates";
 import { validateAutoCompleteDays } from "@/lib/order-complete";
 import { deleteObject, IMAGE_TYPES, presignPut, publicBucket, publicUrlFor } from "@/lib/r2";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const denied = await authorize(request);
   if (denied) return denied;
-  const body = (await readJson<{ bankAccounts?: unknown; qrisImageUrl?: unknown; dadakan?: unknown; prioritas?: unknown; antri?: unknown; autoCompleteDays?: unknown }>(request)) ?? {};
+  const body = (await readJson<{ bankAccounts?: unknown; qrisImageUrl?: unknown; dadakan?: unknown; prioritas?: unknown; antri?: unknown; autoCompleteDays?: unknown; waTemplates?: unknown; waPickupInfo?: unknown }>(request)) ?? {};
   const patch: Record<string, unknown> = {};
 
   if (body.bankAccounts !== undefined) {
@@ -75,11 +76,21 @@ export async function PATCH(request: Request) {
     if ("error" in days) return jsonError(400, days.error);
     Object.assign(patch, days);
   }
+  if (body.waTemplates !== undefined) {
+    const templates = validateWaTemplates(body.waTemplates);
+    if ("error" in templates) return jsonError(400, templates.error as string);
+    patch.waTemplates = templates;
+  }
+  if (body.waPickupInfo !== undefined) {
+    const info = validatePickupInfo(body.waPickupInfo);
+    if (typeof info !== "string") return jsonError(400, info.error);
+    patch.waPickupInfo = info;
+  }
   if (!Object.keys(patch).length) return jsonError(400, "Gak ada perubahan yang dikirim.");
 
   const ref = adminDb().collection("settings").doc("public");
   const before = (await ref.get()).data()?.qrisImageUrl;
-  await ref.set({ ...patch, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  await ref.set({ ...patch, updatedAt: FieldValue.serverTimestamp() }, { mergeFields: [...Object.keys(patch), "updatedAt"] });
   if ("qrisImageUrl" in patch && typeof before === "string" && before !== patch.qrisImageUrl) {
     const oldKey = qrisKeyFromUrl(before);
     if (oldKey) await deleteObject(publicBucket(), oldKey);

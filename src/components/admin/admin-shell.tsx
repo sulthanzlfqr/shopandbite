@@ -21,6 +21,7 @@ import {
   Star,
   Landmark,
   Users,
+  MessageCircle,
   X,
 } from "lucide-react";
 import { SoundToggle, useAdminAlerts } from "@/components/admin/admin-alerts";
@@ -29,6 +30,7 @@ import { AdminProvider } from "@/lib/admin-provider";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/format";
+import { WaSheetHost } from "@/components/admin/wa-sheet";
 
 const nav = [
   { href: "/admin/dashboard", label: "Overview", icon: LayoutDashboard },
@@ -43,6 +45,7 @@ const nav = [
   { href: "/admin/vouchers", label: "Voucher", icon: BadgePercent },
   { href: "/admin/requests", label: "Request Resto", icon: MessageSquareHeart },
   { href: "/admin/reviews", label: "Ulasan", icon: Star },
+  { href: "/admin/whatsapp", label: "Template WA", icon: MessageCircle },
   { href: "/admin/settings", label: "Settings", icon: Settings },
 ];
 
@@ -109,6 +112,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <AdminProvider>
       <AdminChrome>{children}</AdminChrome>
+      <WaSheetHost />
     </AdminProvider>
   );
 }

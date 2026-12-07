@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext } from "react";
+import type { WaTemplateId } from "./wa-templates";
 import type { Address, BankAccount, Batch, CartItem, Customer, DeliveryMethod, Expense, ImageKind, Order, PaymentMethod, PaymentSettings, Product, Restaurant, OrderType, QueueStatus } from "./types";
 
 export type CartLine = CartItem & { product: Product; batch?: Batch; restaurant?: Restaurant };
@@ -33,7 +34,12 @@ export type AdminOrderAction =
   | { action: "reject-dadakan"; note: string }
   | { action: "queue-status"; queueStatus: QueueStatus }
   | { action: "queue-notify"; kind: "reminder" | "called" }
-  | { action: "rejoin-decision"; approve: boolean };
+  | { action: "rejoin-decision"; approve: boolean }
+  | { action: "wa-log"; templateId: WaTemplateId };
+
+export type ToastAction = { label: string; run: () => void };
+
+export type ToastState = { message: string; action?: ToastAction };
 
 export type NewQueueOrderInput = {
   placeId: string;
@@ -55,8 +61,9 @@ export type BaseValue = {
   authReady: boolean;
   baseHydrated: boolean;
   customer: Customer | null;
-  toast: string | null;
-  notify: (message: string) => void;
+  toast: ToastState | null;
+  notify: (message: string, action?: ToastAction) => void;
+  offerToastAction: (action: ToastAction) => void;
   addToCart: (productId: string, batchId: string, qty?: number, name?: string, modifiers?: Record<string, string[]>) => void;
   setCartModifiers: (productId: string, modifiers: Record<string, string[]>) => void;
   addManyToCart: (lines: { productId: string; qty: number }[], batchId: string) => void;
@@ -115,6 +122,7 @@ export type AdminValue = {
   adminUploadChargeProof: (id: string, chargeId: string, file: File) => Promise<string | null>;
   adminOrderAction: (id: string, action: AdminOrderAction) => Promise<void>;
   saveBankAccounts: (accounts: BankAccount[]) => Promise<void>;
+  saveWaSettings: (input: { waTemplates?: Record<string, string>; waPickupInfo?: string }) => Promise<void>;
   uploadQris: (file: File) => Promise<void>;
   removeQris: () => Promise<void>;
   getProofUrl: (id: string) => Promise<string>;

@@ -8,10 +8,10 @@ import { TERMS_VERSION } from "./terms";
 import { ANTRI_TERMS_VERSION } from "./antri";
 import { isSelection } from "./modifiers";
 import { useMounted } from "./use-mounted";
-import { AdminContext, BaseContext, CatalogContext, OrdersContext, type AdminValue, type BaseValue, type CatalogValue, type NewOrderInput, type NewQueueOrderInput } from "./store-context";
+import { AdminContext, BaseContext, CatalogContext, OrdersContext, type AdminValue, type BaseValue, type CatalogValue, type NewOrderInput, type NewQueueOrderInput, type ToastAction, type ToastState } from "./store-context";
 import type { CartItem, PaymentMethod } from "./types";
 
-export type { AdminOrderAction, CartLine, NewOrderInput, NewQueueOrderInput } from "./store-context";
+export type { AdminOrderAction, ToastAction, CartLine, NewOrderInput, NewQueueOrderInput } from "./store-context";
 
 const CART_KEY = "shopandbite-cart-v1";
 const BOX_KEY = "shopandbite-box-v1";
@@ -22,14 +22,38 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [boxRestaurantIds, setBoxRestaurantIds] = useState<string[]>([]);
   const [cartLoaded, setCartLoaded] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingAction = useRef<{ action: ToastAction; at: number } | null>(null);
 
-  const notify = useCallback((message: string) => {
-    setToast(message);
+  const showToast = useCallback((next: ToastState) => {
+    setToast(next);
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 2400);
+    toastTimer.current = setTimeout(() => setToast(null), next.action ? 7000 : 2400);
   }, []);
+
+  const notify = useCallback(
+    (message: string, action?: ToastAction) => {
+      const pending = pendingAction.current;
+      const carried = !action && pending && performance.now() - pending.at < 2500 ? pending.action : undefined;
+      pendingAction.current = null;
+      showToast({ message, action: action ?? carried });
+    },
+    [showToast],
+  );
+
+  const offerToastAction = useCallback(
+    (action: ToastAction) => {
+      pendingAction.current = { action, at: performance.now() };
+      setToast((current) => {
+        const next = { message: current?.message ?? "Tersimpan", action };
+        if (toastTimer.current) clearTimeout(toastTimer.current);
+        toastTimer.current = setTimeout(() => setToast(null), 7000);
+        return next;
+      });
+    },
+    [],
+  );
 
   const session = useSession(notify);
 
@@ -193,6 +217,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const actions = {
     notify,
+    offerToastAction,
     addToCart,
     setCartModifiers,
     addManyToCart,
@@ -263,6 +288,7 @@ const ADMIN_DEFAULTS: AdminValue = {
   adminUploadChargeProof: () => Promise.resolve(null),
   adminOrderAction: rejectAdmin,
   saveBankAccounts: rejectAdmin,
+  saveWaSettings: rejectAdmin,
   uploadQris: rejectAdmin,
   removeQris: rejectAdmin,
   getProofUrl: rejectAdmin,

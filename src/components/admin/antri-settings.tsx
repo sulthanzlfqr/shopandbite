@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Loader2, Save, Trash2, Users } from "lucide-react";
 import { NumberInput } from "@/components/number-input";
 import { apiFetch, errorMessage } from "@/lib/api";
-import { ANTRI_LIMITS, TEMPLATE_PLACEHOLDERS } from "@/lib/antri";
+import Link from "next/link";
+import { ANTRI_LIMITS } from "@/lib/antri";
 import { formatDay } from "@/lib/format";
 import { numberError } from "@/lib/number-input";
 import { useStore } from "@/lib/store";
@@ -107,15 +108,7 @@ function AntriForm({ initial, ready }: { initial: AntriSettings; ready: boolean 
           <label className="label" htmlFor="antri-rejoin">Batas minta masuk antrian lagi (menit setelah hangus)</label>
           <NumberInput id="antri-rejoin" {...ANTRI_LIMITS.rejoinMinutes} value={d.rejoinMinutes} disabled={!ready} onValueChange={(n) => set({ rejoinMinutes: n })} />
         </div>
-        <div>
-          <label className="label" htmlFor="antri-reminder-tpl">Template pengingat 30 menit</label>
-          <textarea id="antri-reminder-tpl" className="input min-h-28" maxLength={ANTRI_LIMITS.template.max} value={d.reminderTemplate} disabled={!ready} onChange={(e) => set({ reminderTemplate: e.target.value })} />
-        </div>
-        <div>
-          <label className="label" htmlFor="antri-called-tpl">Template giliran dipanggil</label>
-          <textarea id="antri-called-tpl" className="input min-h-28" maxLength={ANTRI_LIMITS.template.max} value={d.calledTemplate} disabled={!ready} onChange={(e) => set({ calledTemplate: e.target.value })} />
-        </div>
-        <p className="text-xs text-ink/60">Placeholder: {TEMPLATE_PLACEHOLDERS.join(", ")}. {"{jam}"} diisi jam datang customer.</p>
+        <p className="text-xs text-ink/60">Template WA pengingat 30 menit, giliran dipanggil, hangus, dan masuk antrian lagi sekarang diatur di <Link href="/admin/whatsapp" className="font-semibold underline">Template WhatsApp</Link>.</p>
       </div>
       {error && <p className="mt-2 text-sm font-medium text-red-700">{error}</p>}
       <button type="button" className="btn-primary btn-sm mt-4 min-h-11" onClick={save} disabled={!dirty || saving}>

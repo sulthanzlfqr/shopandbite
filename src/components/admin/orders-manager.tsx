@@ -9,7 +9,7 @@ import { PrivateImage } from "@/components/admin/private-image";
 import { errorMessage } from "@/lib/api";
 import { CustomPlaceBadge, CustomPlaceInstagram, EmptyState, OrderStatusBadge, PaymentMethodBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
-import { cn, formatDate, formatDateTime, formatDay, ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
+import { cn, formatDate, formatDateTime, formatDay, ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL, paymentMethodLabel, rupiah } from "@/lib/format";
 import { formatFee } from "@/lib/fees";
 import { toLocalIso } from "@/lib/data/convert";
 import { cancelRefundPlan, hasPendingCancel, itemRefundTotal, LOCKED_MESSAGE, orderLocked, REFUND_NEEDS_CHECK_MESSAGE } from "@/lib/order-rules";
@@ -18,6 +18,8 @@ import { chargeTotals, completionNeedsConfirm, fulfilledQtyOf, moneySummary, OUT
 import { EMPTY_REPLACEMENT, ReplacementPicker, replacementDraftError, type ReplacementDraft } from "@/components/admin/replacement-picker";
 import { ExtraChargesSection } from "@/components/admin/extra-charges-admin";
 import { AntriNotifyTools } from "@/components/admin/antri-tools";
+import { WaSendButton } from "@/components/admin/wa-sheet";
+import { openWaSheet } from "@/lib/wa-sheet";
 import { AWAITING_VERIFICATION, MAX_PROOF_UPLOADS } from "@/lib/proof/rules";
 import { adminProofBlock } from "@/lib/proof/admin-upload";
 import { dadakanStage, isDadakan, needsDadakanConfirmation, ORDER_TYPE_LABEL, orderTypeOf, scheduledDateOf } from "@/lib/dadakan";
@@ -26,7 +28,7 @@ import { useNowIso } from "@/lib/use-mounted";
 import { antriActions, orderStatusLabel, statusFilterOptions, statusKey, type AntriAction, type StatusKey } from "@/lib/order-status";
 import { QUEUE_STATUS_LABEL } from "@/lib/antri";
 import { COMPLETED_BY_LABEL, completionReminders } from "@/lib/order-complete";
-import { allUnfulfilled, shortageHandling, shortageSummary, shortageWarnings } from "@/lib/shortage";
+import { allUnfulfilled, shortageHandling, shortageWarnings } from "@/lib/shortage";
 import { modifierLabel } from "@/lib/modifiers";
 import type { Order, OrderItem, OrderProof, OrderStatus, PaymentStatus, PaymentType, ProofCheck, ProofCheckStatus, QueueStatus } from "@/lib/types";
 
@@ -447,13 +449,14 @@ function OrderDrawer({
   batchName: string;
 }) {
   const [tracking, setTracking] = useState(order?.courierTracking ?? "");
+  const [courierName, setCourierName] = useState(order?.courierName ?? "");
+  const [trackingUrl, setTrackingUrl] = useState(order?.trackingUrl ?? "");
   const { paymentSettings } = useStore();
   const banks = paymentSettings.bankAccounts;
 
   if (!order) return null;
 
   const isQueue = orderTypeOf(order) === "antri";
-  const customerMsg = `Halo kak ${order.customerName}, update pesanan Shop and Bite ${order.id}: status ${orderStatusLabel(order)}, pembayaran ${PAYMENT_STATUS_LABEL[order.paymentStatus]}. Terima kasih!`;
 
   return (
     <Modal open={!!order} onClose={onClose} title={order.id} side>
@@ -518,9 +521,7 @@ function OrderDrawer({
             {order.delivery === "courier" ? `Courier · ${order.addressLabel ? `${order.addressLabel} · ` : ""}${order.address ?? ""}, ${order.city ?? ""}` : "Pickup di Bandung"}
           </p>
           <p className="mt-1 text-xs text-ink/50">{formatDateTime(order.createdAt)} · {batchName}</p>
-          <a href={waLink(customerMsg, order.whatsapp)} target="_blank" rel="noreferrer" className="btn-ghost btn-sm mt-3 min-h-11">
-            <MessageCircle className="size-4" /> Chat customer
-          </a>
+          <WaSendButton order={order} />
         </section>
 
         <section className="rounded-lg border-2 border-ink bg-paper p-4">
@@ -576,12 +577,23 @@ function OrderDrawer({
         </section>
 
         {order.delivery === "courier" && (
-          <section className="rounded-lg border-2 border-ink bg-paper p-4">
-            <label htmlFor="resi" className="kicker text-[10px] text-pink-deep">Nomor resi</label>
-            <div className="mt-2 flex gap-2">
-              <input id="resi" className="input" value={tracking} onChange={(e) => setTracking(e.target.value)} placeholder="JNE-xxxx" />
-              <button type="button" className="btn-dark btn-sm min-h-12" onClick={() => onUpdate({ courierTracking: tracking.trim() || undefined })}>Simpan</button>
+          <section data-testid="shipping-info" className="rounded-lg border-2 border-ink bg-paper p-4">
+            <p className="kicker text-[10px] text-pink-deep">Pengiriman (opsional, dipakai di template WA)</p>
+            <div className="mt-2 grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="kurir" className="label">Kurir</label>
+                <input id="kurir" className="input" value={courierName} maxLength={60} onChange={(e) => setCourierName(e.target.value)} placeholder="GoSend / JNE" />
+              </div>
+              <div>
+                <label htmlFor="resi" className="label">Nomor resi</label>
+                <input id="resi" className="input" value={tracking} maxLength={100} onChange={(e) => setTracking(e.target.value)} placeholder="JNE-xxxx" />
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="lacak" className="label">Link lacak</label>
+                <input id="lacak" className="input" type="url" value={trackingUrl} maxLength={300} onChange={(e) => setTrackingUrl(e.target.value)} placeholder="https://" />
+              </div>
             </div>
+            <button type="button" className="btn-dark btn-sm mt-3 min-h-12" onClick={() => onUpdate({ courierTracking: tracking.trim() || undefined, courierName: courierName.trim() || undefined, trackingUrl: trackingUrl.trim() || undefined })}>Simpan</button>
           </section>
         )}
 
@@ -596,8 +608,7 @@ function OrderDrawer({
 
 function ShortageSection({ order, onCancel }: { order: Order; onCancel: () => void }) {
   const { restaurants, products } = useStore();
-  const summary = shortageSummary(order);
-  if (!summary) return null;
+  if (!order.items.some((i) => i.shortage)) return null;
   const warnings = shortageWarnings(order, restaurants, new Set(products.filter((p) => p.isDrink).map((p) => p.id)));
   const fullCancel = allUnfulfilled(order) && order.status !== "cancelled" && order.status !== "completed";
   return (
@@ -607,9 +618,9 @@ function ShortageSection({ order, onCancel }: { order: Order; onCancel: () => vo
         {order.items.filter((i) => i.shortage).map((i) => <li key={i.productId}>{i.name}: dapat {fulfilledQtyOf(i)} dari {i.qty} · {shortageHandling(i)}</li>)}
       </ul>
       {warnings.map((w) => <p key={w} className="mt-1 text-xs font-semibold">⚠️ {w}</p>)}
-      <a href={waLink(summary, order.whatsapp)} target="_blank" rel="noreferrer" className="btn-primary btn-sm mt-3 min-h-11 !bg-green">
+      <button type="button" className="btn-primary btn-sm mt-3 min-h-11 !bg-green" onClick={() => openWaSheet({ orderIds: [order.id], templateId: "a-shortage" })}>
         <MessageCircle className="size-4" /> Kirim info ke customer
-      </a>
+      </button>
       {fullCancel && (
         <div className="mt-3 rounded-md border-2 border-ink bg-paper p-3">
           <p className="font-semibold">Semua item gak terpenuhi.</p>

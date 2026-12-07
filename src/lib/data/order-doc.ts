@@ -73,6 +73,8 @@ export function orderFromDoc(id: string, d: OrderDoc): Order {
         }
       : null,
     courierTracking: d.courierTracking || undefined,
+    courierName: d.courierName || undefined,
+    trackingUrl: d.trackingUrl || undefined,
     proofUploads: d.proofUploads ?? 0,
     proofState: d.proofState ?? null,
     proofPresigns: d.proofPresigns ?? 0,

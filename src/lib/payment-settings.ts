@@ -1,4 +1,5 @@
 import { DEFAULT_BANK_ACCOUNTS } from "./config";
+import { parseWaTemplates } from "./wa-templates";
 import { parseDadakanSettings } from "./dadakan";
 import { parsePrioritasSettings } from "./prioritas";
 import { parseAntriSettings } from "./antri";
@@ -20,7 +21,7 @@ export function parsePaymentSettings(raw: unknown): PaymentSettings {
     ? data.bankAccounts.map(cleanAccount).filter((a): a is BankAccount => !!a)
     : DEFAULT_BANK_ACCOUNTS;
   const qrisImageUrl = typeof data.qrisImageUrl === "string" && data.qrisImageUrl ? data.qrisImageUrl : null;
-  return { bankAccounts, qrisImageUrl, dadakan: parseDadakanSettings(data), prioritas: parsePrioritasSettings(data), antri: parseAntriSettings(data), autoCompleteDays: parseAutoCompleteDays(data.autoCompleteDays) };
+  return { bankAccounts, qrisImageUrl, dadakan: parseDadakanSettings(data), prioritas: parsePrioritasSettings(data), antri: parseAntriSettings(data), autoCompleteDays: parseAutoCompleteDays(data.autoCompleteDays), waTemplates: parseWaTemplates(data.waTemplates), waPickupInfo: typeof data.waPickupInfo === "string" ? data.waPickupInfo : "" };
 }
 
 const codeOf = (name: string) =>

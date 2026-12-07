@@ -14,7 +14,8 @@ import { DEFAULT_MAX_PEOPLE, QUEUE_FLOW, QUEUE_STATUS_LABEL } from "@/lib/antri"
 import { dadakanStage } from "@/lib/dadakan";
 import { orderStatusLabel } from "@/lib/order-status";
 import { useQueuePlaces } from "@/lib/data/queue-places";
-import { cn, formatDateTime, formatDay, rupiah, waLink } from "@/lib/format";
+import { cn, formatDateTime, formatDay, rupiah } from "@/lib/format";
+import { openWaSheet } from "@/lib/wa-sheet";
 import { modifierLabel } from "@/lib/modifiers";
 import { summarizeHours } from "@/lib/opening-hours";
 import { useStore } from "@/lib/store";
@@ -97,7 +98,7 @@ function QueueCard({ order }: { order: Order }) {
       <AntriNotifyTools order={order} />
       {!paid && order.status !== "cancelled" && q.status === "scheduled" && <p className="mt-2 text-xs text-ink/60">Mulai antri bisa setelah pembayaran lunas.</p>}
       <div className="mt-3 flex flex-wrap gap-2">
-        <a href={waLink(`Halo ${q.queueName}, ini admin Shop and Bite soal jasa antri #${order.id} di ${q.placeName}.`, q.whatsapp)} target="_blank" rel="noreferrer" className="btn-ghost btn-sm min-h-11"><MessageCircle className="size-4" /> WA customer</a>
+        <button type="button" className="btn-ghost btn-sm min-h-11" onClick={() => openWaSheet({ orderIds: [order.id] })}><MessageCircle className="size-4" /> WA customer</button>
         <Link href={`/admin/orders?open=${encodeURIComponent(order.id)}`} className="btn-ghost btn-sm min-h-11"><ExternalLink className="size-4" /> Detail order</Link>
       </div>
     </li>

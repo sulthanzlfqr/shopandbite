@@ -295,6 +295,8 @@ export type PaymentSettings = {
   prioritas: PrioritasSettings;
   antri: AntriSettings;
   autoCompleteDays: number;
+  waTemplates: Record<string, string>;
+  waPickupInfo: string;
 };
 
 export type CompletedBy = "customer" | "system" | "admin";
@@ -454,6 +456,8 @@ export type Order = {
   proofUploaded?: boolean;
   proof?: OrderProof | null;
   courierTracking?: string;
+  courierName?: string;
+  trackingUrl?: string;
   proofUploads?: number;
   proofCheck?: ProofCheck | null;
   proofState?: "submitted" | "needs_reupload" | "verified" | "rejected" | null;

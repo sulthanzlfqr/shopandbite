@@ -18,6 +18,8 @@ import { productImageUrls, restaurantImageUrls } from "./image-crop";
 import { nextPosition } from "./positions";
 import { useCatalogValue } from "./catalog-provider";
 import { useBaseStore } from "./store";
+import { openWaSheet } from "./wa-sheet";
+import { followUpForAction, followUpForProof, followUpForUpdate, type WaTemplateId } from "./wa-templates";
 import { AdminContext, CatalogContext, OrdersContext, type AdminOrderAction, type AdminValue } from "./store-context";
 import type { BankAccount, Batch, Expense, ImageKind, Order, Product, Restaurant } from "./types";
 
@@ -31,7 +33,7 @@ export function revalidatePublic(tags: RevalidateTag[]) {
 }
 
 export function AdminProvider({ children }: { children: React.ReactNode }) {
-  const { notify, removeFromCartWhere } = useBaseStore();
+  const { notify, offerToastAction, removeFromCartWhere } = useBaseStore();
   const live = useLiveCatalog(true, notify);
   const { paymentSettings, paymentSettingsReady } = usePaymentSettings();
   const recent = useAdminOrders(true, notify);
@@ -65,6 +67,14 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     stateRef.current = { restaurants: catalog.restaurants, products: catalog.products, rawProducts: catalog.rawProducts, batches: catalog.batches, orders };
   }, [catalog.restaurants, catalog.products, catalog.rawProducts, catalog.batches, orders]);
+
+  const offerWa = useCallback(
+    (id: string, templateId: WaTemplateId | null) => {
+      if (!templateId) return;
+      offerToastAction({ label: "Kabari customer", run: () => openWaSheet({ orderIds: [id], templateId }) });
+    },
+    [offerToastAction],
+  );
 
   const fail = useCallback((fallback: string) => (err: unknown) => notify(firestoreErrorMessage(err, fallback)), [notify]);
   const refreshCatalog = useCallback(() => revalidatePublic(["catalog"]), []);
@@ -102,23 +112,34 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       if (patch.paymentStatus) body.paymentStatus = patch.paymentStatus;
       if ("proofUploaded" in patch) body.proofUploaded = !!patch.proofUploaded;
       if ("courierTracking" in patch) body.courierTracking = patch.courierTracking || null;
+      if ("courierName" in patch) body.courierName = patch.courierName || null;
+      if ("trackingUrl" in patch) body.trackingUrl = patch.trackingUrl || null;
+      const order = stateRef.current.orders.find((o) => o.id === id);
       apiFetch(`/api/admin/orders/${encodeURIComponent(id)}`, "POST", body)
-        .then(() => refreshExtra(id))
+        .then(() => {
+          if (order) offerWa(id, followUpForUpdate(order, { status: patch.status, paymentStatus: patch.paymentStatus }));
+          return refreshExtra(id);
+        })
         .catch((err) => notify(errorMessage(err, "Gagal memperbarui order")));
     },
-    [notify, refreshExtra],
+    [notify, refreshExtra, offerWa],
   );
 
   const adminOrderAction = useCallback(
     async (id: string, action: AdminOrderAction) => {
       await apiFetch(`/api/admin/orders/${encodeURIComponent(id)}`, "POST", action);
+      offerWa(id, followUpForAction(action as { action: string; queueStatus?: string; approve?: boolean }));
       await refreshExtra(id).catch(() => null);
     },
-    [refreshExtra],
+    [refreshExtra, offerWa],
   );
 
   const saveBankAccounts = useCallback(async (accounts: BankAccount[]) => {
     await apiFetch("/api/admin/payment-settings", "PATCH", { bankAccounts: accounts });
+  }, []);
+
+  const saveWaSettings = useCallback(async (input: { waTemplates?: Record<string, string>; waPickupInfo?: string }) => {
+    await apiFetch("/api/admin/payment-settings", "PATCH", input);
   }, []);
 
   const uploadQris = useCallback(async (file: File) => {
@@ -190,9 +211,13 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     [recheckCharge],
   );
 
-  const reviewProof = useCallback(async (id: string, action: "approve" | "reject", reason?: string) => {
-    await apiFetch(`/api/orders/${encodeURIComponent(id)}/proof/review`, "POST", { action, reason });
-  }, []);
+  const reviewProof = useCallback(
+    async (id: string, action: "approve" | "reject", reason?: string) => {
+      await apiFetch(`/api/orders/${encodeURIComponent(id)}/proof/review`, "POST", { action, reason });
+      offerWa(id, followUpForProof(action));
+    },
+    [offerWa],
+  );
 
   const savePaymentRecipients = useCallback(
     (names: string[]) => {
@@ -388,6 +413,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     adminUploadChargeProof,
     adminOrderAction,
     saveBankAccounts,
+    saveWaSettings,
     uploadQris,
     removeQris,
     getProofUrl,
