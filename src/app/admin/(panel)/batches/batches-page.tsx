@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { NumberInput } from "@/components/number-input";
 import { numberError } from "@/lib/number-input";
-import { CalendarDays, Clock, Pencil, Plus, Printer, ShoppingBasket, Trash2, Users, Zap } from "lucide-react";
+import { CalendarDays, Clock, ListPlus, Loader2, Pencil, Plus, Printer, ShoppingBasket, Trash2, Users, Zap } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { BatchStatusBadge, EmptyState } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
@@ -12,7 +12,9 @@ import { cn, formatDateTime, formatDay, rupiah } from "@/lib/format";
 import { dadakanDays, shoppingPath } from "@/lib/dadakan";
 import { useStore } from "@/lib/store";
 import { batchHasRestaurant, countProductsInBatch } from "@/lib/batch-availability";
-import type { Batch, BatchStatus, Restaurant } from "@/lib/types";
+import { includeAllMessage, planIncludeAll } from "@/lib/batch-include";
+import { apiFetch, errorMessage } from "@/lib/api";
+import type { Batch, BatchStatus, Product, Restaurant } from "@/lib/types";
 
 const STATUSES: BatchStatus[] = ["open", "closed", "completed"];
 
@@ -21,6 +23,7 @@ export default function BatchesPage() {
   const [editing, setEditing] = useState<Batch | null>(null);
   const [confirm, setConfirm] = useState<Batch | null>(null);
   const [filter, setFilter] = useState<BatchStatus | "all">("all");
+  const [includeFor, setIncludeFor] = useState<Batch | null>(null);
 
   const days = dadakanDays(orders);
   const sorted = [...batches]
@@ -88,6 +91,9 @@ export default function BatchesPage() {
                   </div>
                 </div>
                 <p className="mt-3 text-xs text-ink/60">{restaurants.filter((r) => batchHasRestaurant(b, r.id)).length} resto · {countProductsInBatch(products, b)} menu ikut batch ini</p>
+                <button type="button" className="btn-ghost btn-sm mt-3 min-h-11 w-full" onClick={() => setIncludeFor(b)}>
+                  <ListPlus className="size-4" /> Masukkan semua resto & menu aktif
+                </button>
                 <div className="mt-4 grid grid-cols-2 gap-2">
                   <Link href={`/admin/shopping/${encodeURIComponent(b.id)}`} className="btn-primary btn-sm min-h-11">
                     <ShoppingBasket className="size-4" /> Mode belanja
@@ -144,10 +150,13 @@ export default function BatchesPage() {
         )}
       </section>
 
+      {includeFor && <IncludeAllModal batch={includeFor} restaurants={restaurants} products={products} onClose={() => setIncludeFor(null)} onDone={(msg) => { notify(msg); setIncludeFor(null); }} />}
+
       {editing && (
         <BatchForm
           initial={editing}
           restaurants={restaurants}
+          products={products}
           onClose={() => setEditing(null)}
           onSave={async (b) => {
             if (!(await saveBatch(b))) return;
@@ -174,7 +183,49 @@ export default function BatchesPage() {
   );
 }
 
-function BatchForm({ initial, restaurants, onClose, onSave }: { initial: Batch; restaurants: Restaurant[]; onClose: () => void; onSave: (b: Batch) => Promise<void> }) {
+export function IncludeAllModal({ batch, restaurants, products, onClose, onDone }: { batch: Batch; restaurants: Restaurant[]; products: Product[]; onClose: () => void; onDone: (message: string, restaurantIds: string[]) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const plan = planIncludeAll(batch.id, restaurants, products);
+  const name = batch.name || `#${batch.number}`;
+  const confirm = async () => {
+    if (!batch.id) return onDone(includeAllMessage(plan, name), plan.restaurantIds);
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await apiFetch<{ restaurantCount: number; productCount: number }>("/api/admin/batches/include-all", "POST", { batchId: batch.id });
+      onDone(includeAllMessage(res, name), plan.restaurantIds);
+    } catch (err) {
+      setError(errorMessage(err, "Gagal memasukkan semua resto dan menu."));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      open
+      onClose={() => !busy && onClose()}
+      title="Masukkan semua resto & menu aktif?"
+      footer={
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-ghost btn-sm min-h-11" onClick={onClose} disabled={busy}>Batal</button>
+          <button type="button" className="btn-primary btn-sm min-h-11" onClick={confirm} disabled={busy} data-testid="include-all-confirm">{busy && <Loader2 className="size-4 animate-spin" />} Ya, masukkan semua</button>
+        </div>
+      }
+    >
+      <div data-testid="include-all-modal" className="space-y-2 text-sm">
+        <p><strong>{plan.restaurantCount} resto aktif</strong> dan <strong>{plan.productCount} menu aktif</strong> bakal masuk batch {name}.</p>
+        {plan.unexclude.length > 0 && <p>{plan.unexclude.length} menu yang sebelumnya dikecualikan dari batch ini ikut dimasukkan lagi.</p>}
+        <p className="text-ink/60">Resto nonaktif gak ikut. Menu nonaktif tetap gak tampil sampai diaktifkan.</p>
+        {error && <p className="font-medium text-red-700">{error}</p>}
+      </div>
+    </Modal>
+  );
+}
+
+function BatchForm({ initial, restaurants, products, onClose, onSave }: { initial: Batch; restaurants: Restaurant[]; products: Product[]; onClose: () => void; onSave: (b: Batch) => Promise<void> }) {
+  const { notify } = useStore();
+  const [includeOpen, setIncludeOpen] = useState(false);
   const [form, setForm] = useState<Batch>({ ...initial, restaurantIds: initial.restaurantIds ?? restaurants.map((r) => r.id) });
   const [num, setNum] = useState<number | null>(initial.number);
   const [capacity, setCapacity] = useState<number | null>(initial.capacity);
@@ -266,6 +317,10 @@ function BatchForm({ initial, restaurants, onClose, onSave }: { initial: Batch; 
             ))}
           </ul>
           {err("restaurantIds")}
+          <button type="button" className="btn-ghost btn-sm mt-2 min-h-11" onClick={() => setIncludeOpen(true)}>
+            <ListPlus className="size-4" /> Masukkan semua resto & menu aktif
+          </button>
+          {includeOpen && <IncludeAllModal batch={{ ...form, name: form.name.trim() || initial.name }} restaurants={restaurants} products={products} onClose={() => setIncludeOpen(false)} onDone={(msg, ids) => { set("restaurantIds", ids); notify(msg); setIncludeOpen(false); }} />}
           <p className="mt-1 text-xs text-ink/60">Semua menu dari resto terpilih otomatis bisa dipesan di batch ini. Menu tertentu bisa dikecualikan dari halaman Menu.</p>
         </fieldset>
       </div>
