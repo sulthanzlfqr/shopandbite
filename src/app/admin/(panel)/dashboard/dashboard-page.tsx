@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Clock, Hourglass, PackageCheck, ReceiptText, Wallet } from "lucide-react";
 import { PageHeader, StatCard } from "@/components/admin/admin-shell";
-import { BatchStatusBadge, OrderStatusBadge, PaymentStatusBadge } from "@/components/ui";
+import { BatchStatusBadge } from "@/components/ui";
+import { OrderSummary } from "@/components/admin/order-summary";
+import { useNowIso } from "@/lib/use-mounted";
 import { batchLabel, openBatches } from "@/lib/availability";
-import { cn, compactRupiah, formatDate, formatDateTime, formatDay, ORDER_STATUS_LABEL, rupiah } from "@/lib/format";
+import { cn, compactRupiah, formatDate, formatDateTime, formatDay, ORDER_STATUS_LABEL } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import { realOrders } from "@/lib/test-orders";
 import { statsOrders, weeklyRevenue } from "@/lib/stats-scope";
-import type { Order, OrderStatus } from "@/lib/types";
+import type { OrderStatus } from "@/lib/types";
 
 const statusColor: Record<OrderStatus, string> = {
   "pending-confirmation": "#d9c7a6",
@@ -24,6 +26,7 @@ const statusColor: Record<OrderStatus, string> = {
 
 export default function DashboardPage() {
   const { orders: allOrders, batches, statsStartDate } = useStore();
+  const nowIso = useNowIso();
   const real = realOrders(allOrders);
   const orders = statsOrders(allOrders, statsStartDate);
   const live = orders.filter((o) => o.status !== "cancelled");
@@ -71,10 +74,10 @@ export default function DashboardPage() {
       />
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5 [&>*:last-child]:col-span-2 xl:[&>*:last-child]:col-span-1">
-        <StatCard label="Total orders" value={String(orders.length)} hint={`${live.length} aktif`} icon={ReceiptText} />
-        <StatCard label="Pending payments" value={String(pendingPay.length)} hint="perlu dicek / ditagih" tone="yellow" icon={Hourglass} />
-        <StatCard label="Being processed" value={String(inProgress.length)} hint="processing → shipping" icon={PackageCheck} />
-        <StatCard label="Completed" value={String(completed.length)} hint="sudah diterima" icon={CheckCircle2} />
+        <StatCard label="Total order" value={String(orders.length)} hint={`${live.length} aktif`} icon={ReceiptText} />
+        <StatCard label="Menunggu pembayaran" value={String(pendingPay.length)} hint="perlu dicek / ditagih" tone="yellow" icon={Hourglass} />
+        <StatCard label="Sedang diproses" value={String(inProgress.length)} hint="diproses → dalam pengiriman" icon={PackageCheck} />
+        <StatCard label="Selesai" value={String(completed.length)} hint="sudah diterima" icon={CheckCircle2} />
         <StatCard label="Revenue" value={compactRupiah(revenue)} hint={`biaya jasa · GMV ${compactRupiah(gmv)}`} tone="pink" icon={Wallet} />
       </div>
 
@@ -104,7 +107,7 @@ export default function DashboardPage() {
         </section>
 
         <section className="panel p-5">
-          <h2 className="font-display text-lg font-bold uppercase">Order status</h2>
+          <h2 className="font-display text-lg font-bold uppercase">Status order</h2>
           <div className="mt-5 flex h-4 overflow-hidden rounded-full border-2 border-ink">
             {statusCounts.map(({ s, n }) => (
               <div key={s} style={{ width: `${(n / orders.length) * 100}%`, background: statusColor[s] }} title={`${ORDER_STATUS_LABEL[s]}: ${n}`} />
@@ -140,16 +143,8 @@ export default function DashboardPage() {
           <ul className="divide-y divide-ink/15">
             {recent.map((o) => (
               <li key={o.id}>
-                <Link href={`/admin/orders?open=${o.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 transition hover:bg-cream">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-display font-bold">{o.id}</p>
-                    <p className="truncate text-xs text-ink/60">{o.customerName} · {formatDateTime(o.createdAt)}</p>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    <OrderStatusBadge order={o} />
-                    <PaymentStatusBadge value={o.paymentStatus} />
-                  </div>
-                  <p className="w-28 text-right font-display font-bold tabular-nums">{rupiah(o.total)}</p>
+                <Link href={`/admin/orders?open=${o.id}`} data-testid="recent-order" className="block px-4 py-3.5 transition hover:bg-cream sm:px-5">
+                  <OrderSummary order={o} nowIso={nowIso} meta={formatDateTime(o.createdAt)} />
                 </Link>
               </li>
             ))}

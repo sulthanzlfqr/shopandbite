@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { getAvailability } from "./availability";
+import { getAvailability, productAvailabilityView } from "./availability";
 import { countProductsInBatch, orderBatchError, productBatchIssue } from "./batch-availability";
 import { createBatchHandlers, type BatchRouteDeps } from "./batch-routes";
 import { planBatchRestaurants, planFeeFixes } from "./migrations/batch-restaurants";
@@ -173,5 +173,32 @@ describe("rencana migrasi", () => {
     assert.deepEqual(plan.restaurants.map((r) => [r.id, r.patch]), [["r-macan", { feeRule: { amount: 10000, unit: "pcs" } }]]);
     assert.deepEqual(plan.products.map((p) => [p.id, p.patch]), [["p1", { jastipFee: 10000, feeUnit: "pcs" }]]);
     assert.deepEqual(plan.unknownRestaurants.map((u) => u.id), ["r-baru"]);
+  });
+});
+
+describe("label ketersediaan admin dan customer dari fungsi yang sama", () => {
+  it("batchIds lama gak dipakai: resto ikut batch berarti menu tersedia", () => {
+    const view = productAvailabilityView(product({ batchIds: ["b-lama"] }), macan, [batch], false);
+    assert.equal(view.availability, "available");
+    assert.equal(view.label, "Ikut Weekend Hunt · belanja Sab, 19 Des");
+    assert.equal(view.canBuy, true);
+  });
+
+  it("resto di luar batch: Batch berikutnya, kecuali order dadakan dibuka", () => {
+    assert.equal(productAvailabilityView(product({ restaurantId: "r-merak" }), merak, [batch], false).availability, "next");
+    const flex = productAvailabilityView(product({ restaurantId: "r-merak" }), merak, [batch], true);
+    assert.equal(flex.availability, "available");
+    assert.equal(flex.label, "Bisa order dadakan");
+  });
+
+  it("batch lewat deadline tapi masih open tetap tersedia", () => {
+    const view = productAvailabilityView(product(), macan, [{ ...batch, deadline: "2020-01-01T00:00" }], false);
+    assert.equal(view.availability, "available");
+    assert.equal(view.canBuy, true);
+  });
+
+  it("menu habis atau resto tutup", () => {
+    assert.equal(productAvailabilityView(product({ stock: "sold-out" }), macan, [batch], true).label, "Lagi habis");
+    assert.equal(productAvailabilityView(product(), { ...macan, isAvailable: false }, [batch], true).label, "Resto lagi tutup");
   });
 });

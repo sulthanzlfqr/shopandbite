@@ -1,4 +1,4 @@
-import { batchIsOpen, openBatchesForProduct, productBatchIssue, productListedInBatch, type ProductOrderOption } from "./batch-availability";
+import { batchIsOpen, canAddToCart, openBatchesForProduct, productBatchIssue, productListedInBatch, productOrderOption, type ProductOrderOption } from "./batch-availability";
 import { formatDay } from "./format";
 import type { Availability, Batch, Product, Restaurant } from "./types";
 
@@ -45,4 +45,10 @@ export function orderOptionLabel(option: ProductOrderOption<Batch>) {
   if (option.kind === "dadakan") return "Bisa order dadakan";
   if (option.kind === "none") return "Belum ada jadwal";
   return option.issue === "restaurant-unavailable" ? "Resto lagi tutup" : "Lagi habis";
+}
+
+export function productAvailabilityView(product: Product, restaurant: Restaurant | undefined, batches: Batch[], acceptDadakan: boolean) {
+  const availability = getAvailability(product, batches, undefined, restaurant, acceptDadakan);
+  const option = productOrderOption(product, restaurant ?? { id: product.restaurantId, isAvailable: true }, batches, acceptDadakan);
+  return { availability, option, label: orderOptionLabel(option), canBuy: canAddToCart(option) };
 }

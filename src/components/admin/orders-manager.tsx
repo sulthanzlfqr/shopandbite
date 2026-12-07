@@ -8,6 +8,7 @@ import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { PrivateImage } from "@/components/admin/private-image";
 import { OrderTimeline } from "@/components/account/order-timeline";
 import { DrawerTestSection, SelectionBar, TestBadge } from "@/components/admin/test-order-tools";
+import { OrderSummary, TypeBadge } from "@/components/admin/order-summary";
 import { realOrders, visibleOrders } from "@/lib/test-orders";
 import { errorMessage } from "@/lib/api";
 import { CustomPlaceBadge, CustomPlaceInstagram, EmptyState, OrderStatusBadge, PaymentMethodBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
@@ -56,23 +57,6 @@ function PrintedBadge({ order }: { order: Order }) {
   return (
     <span title={`Dicetak ${formatDateTime(order.printedAt)}`} className="inline-flex items-center gap-1 rounded-full border-2 border-ink bg-green/40 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap">
       <Printer className="size-3" /> Sudah dicetak
-    </span>
-  );
-}
-
-function TypeBadge({ order }: { order: Order }) {
-  const type = orderTypeOf(order);
-  if (type === "prioritas") {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full border-2 border-ink bg-ink px-2 py-0.5 text-[11px] font-black tracking-wide whitespace-nowrap text-yellow uppercase shadow-hard-sm">
-        <Rocket className="size-3" /> Prioritas
-      </span>
-    );
-  }
-  const style = { batch: "bg-paper", dadakan: "bg-yellow", antri: "bg-green/40" }[type];
-  return (
-    <span className={cn("inline-flex items-center gap-1 rounded-full border-2 border-ink px-2 py-0.5 text-[11px] font-bold whitespace-nowrap", style)}>
-      {type === "dadakan" && <Zap className="size-3" />} {{ batch: "Batch", dadakan: "Dadakan", antri: "Jasa antri" }[type]}
     </span>
   );
 }
@@ -378,8 +362,8 @@ export function OrdersManager() {
                   <th className="px-4 py-3">Order</th>
                   <th className="px-4 py-3">Customer</th>
                   <th className="hidden px-4 py-3 lg:table-cell">Jadwal</th>
-                  <th className="px-4 py-3">Order status</th>
-                  <th className="px-4 py-3">Payment</th>
+                  <th className="px-4 py-3">Status order</th>
+                  <th className="px-4 py-3">Pembayaran</th>
                   <th className="px-4 py-3 text-right">Total</th>
                 </tr>
               </thead>
@@ -417,28 +401,20 @@ export function OrdersManager() {
             {filtered.map((o) => (
               <li key={o.id}>
                 <button type="button" data-testid="order-card" data-order={o.id} aria-pressed={selecting ? picked.includes(o.id) : undefined} onClick={() => openOrPick(o.id)} className={cn("panel w-full p-4 text-left active:bg-cream", picked.includes(o.id) && "!bg-pink-soft")}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="font-display font-bold">{o.id}</p>
-                      <p className="text-xs text-ink/60">{o.customerName} · {o.delivery === "courier" ? o.city : "Pickup"}</p>
-                      {orderTypeOf(o) !== "batch" && <p className="text-xs font-bold">{orderWhen(o, batches)}</p>}
-                    </div>
-                    <p className="font-display font-bold tabular-nums">{rupiah(o.total)}</p>
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    <TestBadge order={o} />
-                    <TypeBadge order={o} />
-                    <CustomPlaceBadge queue={o.queue} />
-                    <ConfirmBadge order={o} nowIso={nowIso} />
-                    <OrderStatusBadge order={o} nowIso={nowIso} />
-                    <CancelBadge order={o} />
-                    <RefundBadge order={o} />
-                    <ChargeBadge order={o} />
-                    <PrintedBadge order={o} />
-                    <PaymentStatusBadge value={o.paymentStatus} />
-                    <ProofCheckBadge check={o.proofCheck} />
-                    <PaymentMethodBadge value={o.paymentMethod} label={paymentMethodLabel(o.paymentMethod, banks)} />
-                  </div>
+                  <OrderSummary
+                    order={o}
+                    nowIso={nowIso}
+                    meta={<>{formatDateTime(o.createdAt)} · {o.delivery === "courier" ? o.city : "Pickup"}{orderTypeOf(o) !== "batch" ? <> · <strong className="text-ink">{orderWhen(o, batches)}</strong></> : null}</>}
+                    badges={<>
+                      <CustomPlaceBadge queue={o.queue} />
+                      <ConfirmBadge order={o} nowIso={nowIso} />
+                      <CancelBadge order={o} />
+                      <RefundBadge order={o} />
+                      <ChargeBadge order={o} />
+                      <PrintedBadge order={o} />
+                      <ProofCheckBadge check={o.proofCheck} />
+                    </>}
+                  />
                 </button>
               </li>
             ))}
@@ -520,7 +496,7 @@ function OrderDrawer({
         <div className="grid gap-3 sm:grid-cols-2">
           {isQueue ? <AntriStatusControls order={order} onCancel={() => onUpdate({ status: "cancelled" })} /> : (
           <div>
-            <label className="label" htmlFor="os">Order status</label>
+            <label className="label" htmlFor="os">Status order</label>
             <select
               id="os"
               className="input"
@@ -537,7 +513,7 @@ function OrderDrawer({
           </div>
           )}
           <div>
-            <label className="label" htmlFor="ps">Payment status</label>
+            <label className="label" htmlFor="ps">Status pembayaran</label>
             <select id="ps" className="input" value={order.paymentStatus} onChange={(e) => onUpdate({ paymentStatus: e.target.value as PaymentStatus })}>
               {PAYMENT_STATUSES.map((s) => <option key={s} value={s}>{PAYMENT_STATUS_LABEL[s]}</option>)}
             </select>

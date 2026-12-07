@@ -12,8 +12,9 @@ import { NumberInput } from "@/components/number-input";
 import { numberError } from "@/lib/number-input";
 import { RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { AvailabilityBadge, EmptyState } from "@/components/ui";
-import { getAvailability } from "@/lib/availability";
-import { batchHasRestaurant, productListedInBatch } from "@/lib/batch-availability";
+import { productAvailabilityView } from "@/lib/availability";
+import { flexibleOrdering } from "@/lib/payment-settings";
+import { batchHasRestaurant } from "@/lib/batch-availability";
 import { FEE_UNITS, formatFee, resolveFee, restaurantFee } from "@/lib/fees";
 import { cn, rupiah, slugify } from "@/lib/format";
 import { productImageUrls } from "@/lib/image-crop";
@@ -26,13 +27,10 @@ const STOCK_LABEL: Record<StockLevel, string> = {
   "sold-out": "Sold out",
 };
 
-function batchNumbers(p: Product, batches: Batch[]) {
-  return batches.filter((b) => b.status !== "completed" && productListedInBatch(p, b)).map((b) => `#${b.number}`).join(", ") || "-";
-}
-
 export function MenuManager() {
   const params = useSearchParams();
-  const { restaurants, products, batches, saveProduct, deleteProduct, notify } = useStore();
+  const { restaurants, products, batches, saveProduct, deleteProduct, notify, paymentSettings } = useStore();
+  const acceptDadakan = flexibleOrdering(paymentSettings);
   const [choice, setChoice] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Product | null>(null);
@@ -85,18 +83,18 @@ export function MenuManager() {
         <EmptyState title="Belum ada resto" body="Tambah resto dulu di halaman Restaurants." />
       ) : (
         <>
-          <div className="no-scrollbar mb-4 flex gap-2 overflow-x-auto pb-1">
+          <div data-testid="resto-chips" className="no-scrollbar -mx-4 mb-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
             {restaurants.map((r) => (
               <button
                 key={r.id}
                 type="button"
                 onClick={() => setChoice(r.id)}
                 aria-pressed={r.id === restaurantId}
-                className={cn("flex min-h-12 shrink-0 items-center gap-2 rounded-full border-2 border-ink py-1 pr-4 pl-1 text-sm font-bold", r.id === restaurantId ? "bg-pink text-ink" : "bg-paper hover:bg-pink-soft")}
+                className={cn("flex min-h-12 max-w-[16rem] shrink-0 snap-start items-center gap-2 rounded-full border-2 border-ink py-1 pr-4 pl-1 text-sm font-bold", r.id === restaurantId ? "bg-pink text-ink" : "bg-paper hover:bg-pink-soft")}
               >
-                <RestaurantLogo restaurant={r} className="size-9 text-[11px]" />
-                {r.name}
-                <span className="opacity-60">{products.filter((p) => p.restaurantId === r.id).length}</span>
+                <RestaurantLogo restaurant={r} className="size-9 shrink-0 text-[11px]" />
+                <span className="min-w-0 truncate">{r.name}</span>
+                <span className="shrink-0 opacity-60">{products.filter((p) => p.restaurantId === r.id).length}</span>
               </button>
             ))}
           </div>
@@ -126,7 +124,9 @@ export function MenuManager() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-ink/15">
-                    {list.map((p) => (
+                    {list.map((p) => {
+                      const view = productAvailabilityView(p, restaurant, batches, acceptDadakan);
+                      return (
                       <tr key={p.id} className="hover:bg-cream">
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-3">
@@ -145,11 +145,11 @@ export function MenuManager() {
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex flex-col items-start gap-1">
-                            <AvailabilityBadge value={getAvailability(p, batches, undefined, restaurant)} />
+                            <AvailabilityBadge value={view.availability} />
                             <span className="text-[11px] text-ink/50">{STOCK_LABEL[p.stock]}</span>
                           </div>
                         </td>
-                        <td className="hidden px-4 py-3 text-xs lg:table-cell">{batchNumbers(p, batches)}</td>
+                        <td data-testid="menu-option" className="hidden px-4 py-3 text-xs lg:table-cell">{view.label}</td>
                         <td className="px-4 py-3">
                           <div className="flex justify-end gap-1">
                             <button type="button" onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`} className="grid size-11 place-items-center rounded-md border-2 border-ink bg-paper hover:bg-yellow"><Pencil className="size-4" /></button>
@@ -157,28 +157,36 @@ export function MenuManager() {
                           </div>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
               <ul className="grid gap-3 sm:grid-cols-2 md:hidden">
-                {list.map((p) => (
-                  <li key={p.id} className="panel flex gap-3 p-3">
-                    <FoodImage src={p.image} alt={p.name} label="" tone={restaurant?.tone} className="size-20 shrink-0 rounded-md border-2 border-ink" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-semibold">{p.name}</p>
-                      <p className="truncate text-xs text-ink/50">{p.category} · batch {batchNumbers(p, batches)}</p>
-                      <p className="mt-1 text-sm tabular-nums">{rupiah(p.price)} <span className="text-pink-deep">+{formatFee(p.jastipFee, p.feeUnit)}</span> <span className="text-[11px] text-ink/50">{feeSourceLabel(p, restaurant)}</span></p>
-                      <div className="mt-2 flex items-center justify-between gap-2">
-                        <AvailabilityBadge value={getAvailability(p, batches, undefined, restaurant)} />
-                        <div className="flex gap-1">
-                          <button type="button" onClick={() => setEditing(p)} aria-label="Edit" className="grid size-11 place-items-center rounded-md border-2 border-ink"><Pencil className="size-4" /></button>
-                          <button type="button" onClick={() => setConfirm(p)} aria-label="Hapus" className="grid size-11 place-items-center rounded-md border-2 border-ink"><Trash2 className="size-4" /></button>
+                {list.map((p) => {
+                  const view = productAvailabilityView(p, restaurant, batches, acceptDadakan);
+                  return (
+                    <li key={p.id} data-testid="menu-card" className="panel min-w-0 overflow-hidden p-3">
+                      <div className="flex min-w-0 gap-3">
+                        <FoodImage src={p.image} alt={p.name} label="" tone={restaurant?.tone} className="size-16 shrink-0 rounded-md border-2 border-ink" />
+                        <div className="min-w-0 flex-1">
+                          <p className="line-clamp-2 font-semibold break-words">{p.name}</p>
+                          <p className="truncate text-xs text-ink/50">{p.category}{p.isDemo ? " · demo" : ""}</p>
+                          <p className="mt-1 text-sm font-semibold tabular-nums">{rupiah(p.price)}</p>
+                          <p className="text-xs break-words text-pink-deep">+{formatFee(p.jastipFee, p.feeUnit)} <span className="text-ink/50">{feeSourceLabel(p, restaurant)}</span></p>
                         </div>
                       </div>
-                    </div>
-                  </li>
-                ))}
+                      <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <AvailabilityBadge value={view.availability} />
+                        <span data-testid="menu-option" className="min-w-0 text-[11px] break-words text-ink/60">{view.label}</span>
+                      </div>
+                      <div className="mt-3 grid grid-cols-2 gap-2 border-t-2 border-dashed border-ink/20 pt-3">
+                        <button type="button" onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`} className="btn-ghost btn-sm min-h-11"><Pencil className="size-4" /> Edit</button>
+                        <button type="button" onClick={() => setConfirm(p)} aria-label={`Hapus ${p.name}`} className="btn-ghost btn-sm min-h-11 hover:!bg-red-100"><Trash2 className="size-4" /> Hapus</button>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             </>
           )}

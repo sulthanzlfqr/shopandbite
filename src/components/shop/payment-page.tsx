@@ -142,8 +142,8 @@ export function PaymentPage() {
               )}
             </div>
 
-            <div className="mt-6 flex items-end justify-between gap-3">
-              <div>
+            <div className="mt-6 flex flex-wrap items-end justify-between gap-3">
+              <div className="min-w-0">
                 <p className="text-[11px] font-bold tracking-wider text-ink/60 uppercase">Total bayar</p>
                 <p className="font-display text-4xl font-bold text-pink-deep tabular-nums">{rupiah(order.total)}</p>
               </div>
@@ -177,8 +177,8 @@ export function PaymentPage() {
                       <BankTile code={bank.code} name={bank.name} className="h-10 min-w-20" />
                       <p className="kicker text-pink-deep">Transfer {bank.name}</p>
                     </div>
-                    <div className="mt-4 flex items-center justify-between gap-3 rounded-lg bg-paper p-3">
-                      <div className="min-w-0">
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-paper p-3">
+                      <div className="min-w-0 flex-1 basis-40">
                         <p className="text-[11px] text-ink/60 uppercase">Nomor rekening</p>
                         <p className="font-display text-xl font-bold tracking-wide break-all">{bank.accountNumber}</p>
                         <p className="text-xs text-ink/70">{bankOwner(bank)}</p>
