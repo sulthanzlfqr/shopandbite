@@ -1,7 +1,9 @@
 import { Minus, Plus } from "lucide-react";
 import { AVAILABILITY_LABEL } from "@/lib/availability";
-import { cn, ORDER_STATUS_ID, ORDER_STATUS_LABEL, PAYMENT_STATUS_ID, PAYMENT_STATUS_LABEL, paymentMethodLabel } from "@/lib/format";
-import type { Availability, BatchStatus, OrderStatus, PaymentMethod, PaymentStatus } from "@/lib/types";
+import { cn, ORDER_STATUS_LABEL, PAYMENT_STATUS_ID, PAYMENT_STATUS_LABEL, paymentMethodLabel } from "@/lib/format";
+import { orderTypeOf } from "@/lib/dadakan";
+import { statusKey, statusKeyLabel, statusTone, type StatusOrder, type StatusTone } from "@/lib/order-status";
+import type { Availability, BatchStatus, PaymentMethod, PaymentStatus } from "@/lib/types";
 
 const availabilityTone: Record<Availability, string> = {
   available: "bg-pink text-ink",
@@ -25,15 +27,14 @@ export function AvailabilityBadge({ value, className }: { value: Availability; c
   );
 }
 
-const orderTone: Record<OrderStatus, string> = {
-  "pending-confirmation": "bg-paper text-ink",
-  "awaiting-payment": "bg-yellow/40 text-ink",
-  processing: "bg-pink-deep/15 text-pink-dark",
-  shopping: "bg-pink-strong text-ink",
-  "ready-to-ship": "bg-yellow text-ink",
-  shipping: "bg-pink text-ink",
-  completed: "bg-green text-ink",
-  cancelled: "bg-ink/10 text-ink/50",
+const orderTone: Record<StatusTone, string> = {
+  neutral: "bg-paper text-ink",
+  waiting: "bg-yellow/40 text-ink",
+  active: "bg-pink-deep/15 text-pink-dark",
+  attention: "bg-yellow text-ink",
+  done: "bg-green text-ink",
+  off: "bg-ink/10 text-ink/50",
+  error: "bg-red-100 text-ink",
 };
 
 const paymentTone: Record<PaymentStatus, string> = {
@@ -48,8 +49,10 @@ const paymentTone: Record<PaymentStatus, string> = {
 const pill =
   "inline-flex items-center rounded-full border-[1.5px] border-ink/80 px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap";
 
-export function OrderStatusBadge({ value, id }: { value: OrderStatus; id?: boolean }) {
-  return <span className={cn(pill, orderTone[value])}>{id ? ORDER_STATUS_ID[value] : ORDER_STATUS_LABEL[value]}</span>;
+export function OrderStatusBadge({ order, id, nowIso }: { order: StatusOrder; id?: boolean; nowIso?: string | null }) {
+  const key = statusKey(order, nowIso);
+  const label = id || orderTypeOf(order) === "antri" || key === "expired" ? statusKeyLabel(key) : ORDER_STATUS_LABEL[order.status];
+  return <span data-testid="order-status" className={cn(pill, orderTone[statusTone(key)])}>{label}</span>;
 }
 
 export function PaymentStatusBadge({ value, id }: { value: PaymentStatus; id?: boolean }) {

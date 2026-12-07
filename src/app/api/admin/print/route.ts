@@ -16,7 +16,7 @@ export async function POST(request: Request) {
 
   const db = adminDb();
   const snaps = await db.getAll(...(ids as string[]).map((id) => db.collection("orders").doc(id)));
-  const existing = snaps.filter((s) => s.exists);
+  const existing = snaps.filter((s) => s.exists && s.data()?.orderType !== "antri");
   const by = token.email ?? token.uid;
   for (let i = 0; i < existing.length; i += 400) {
     const batch = db.batch();

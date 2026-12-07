@@ -71,6 +71,8 @@ export type ProofNotifyEvent = {
   paymentMethod: string;
   check: { status: ProofCheckStatus; reasons: string[] } | null;
   label?: string;
+  orderType?: string;
+  statusLabel?: string;
 };
 
 export type CancelNotifyEvent = {
@@ -79,6 +81,8 @@ export type CancelNotifyEvent = {
   requestedAt: string;
   reason: string;
   paymentStatus: string;
+  orderType?: string;
+  statusLabel?: string;
 };
 
 export type ReviewNotifyEvent = {
@@ -250,6 +254,7 @@ export function formatNotifyMessage(event: NotifyEvent, baseUrl?: string) {
       return lines(
         `💸 <b>Bukti bayar masuk #${e(event.orderId)}</b>`,
         event.label ? `Jenis: <b>${e(event.label)}</b>` : null,
+        event.orderType ? `Order: ${e(event.orderType)}${event.statusLabel ? ` · ${e(event.statusLabel)}` : ""}` : null,
         `${event.label ? "Nominal" : "Total"}: <b>${rupiah(event.total)}</b>`,
         `Metode bayar: ${e(event.paymentMethod)}`,
         check ? `Pra-cek: ${CHECK_ICON[check.status]} ${CHECK_TEXT[check.status]}` : null,
@@ -260,6 +265,7 @@ export function formatNotifyMessage(event: NotifyEvent, baseUrl?: string) {
     case "cancel":
       return lines(
         `🚫 <b>Minta batal #${e(event.orderId)}</b>`,
+        event.orderType ? `Order: ${e(event.orderType)}${event.statusLabel ? ` · ${e(event.statusLabel)}` : ""}` : null,
         `Alasan: ${e(truncate(event.reason, 300))}`,
         `Status bayar: ${e(event.paymentStatus)}`,
         link(baseUrl, orderPath(event.orderId)),

@@ -1,4 +1,4 @@
-import { flexKeyInfo, shoppingKeyOf } from "./dadakan";
+import { flexKeyInfo, orderTypeOf, shoppingKeyOf } from "./dadakan";
 import { formatDay, ORDER_FLOW } from "./format";
 import { activeItems, refundItem, replaceItem } from "./order-rules";
 import type { Order, OrderStatus, Product, Restaurant, ShoppingState } from "./types";
@@ -15,7 +15,7 @@ export const PACKING_STATUS = nextStatus("shopping") as OrderStatus;
 type PlanOrder = Pick<Order, "id" | "batchId" | "status" | "paymentStatus"> & Partial<Pick<Order, "cancelRequest" | "orderType" | "confirmation">>;
 
 export function planStart<T extends PlanOrder>(orders: T[], batchId: string) {
-  const inBatch = orders.filter((o) => shoppingKeyOf(o) === batchId && PRE_SHOPPING_STATUSES.includes(o.status));
+  const inBatch = orders.filter((o) => orderTypeOf(o) !== "antri" && shoppingKeyOf(o) === batchId && PRE_SHOPPING_STATUSES.includes(o.status));
   const pendingCancel = inBatch.filter((o) => o.cancelRequest?.status === "pending");
   const ready = inBatch.filter((o) => o.cancelRequest?.status !== "pending");
   return {
@@ -27,7 +27,7 @@ export function planStart<T extends PlanOrder>(orders: T[], batchId: string) {
 }
 
 export function planFinish<T extends PlanOrder>(orders: T[], batchId: string) {
-  return { finish: orders.filter((o) => shoppingKeyOf(o) === batchId && o.status === "shopping"), next: PACKING_STATUS };
+  return { finish: orders.filter((o) => orderTypeOf(o) !== "antri" && shoppingKeyOf(o) === batchId && o.status === "shopping"), next: PACKING_STATUS };
 }
 
 export type ShoppingOrderRef = { orderId: string; customerName: string; createdAt: string; qty: number };

@@ -1,3 +1,5 @@
+import { ORDER_TYPE_LABEL, orderTypeOf } from "@/lib/dadakan";
+import { orderStatusLabel } from "@/lib/order-status";
 import { FieldValue } from "firebase-admin/firestore";
 import { after } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
@@ -41,7 +43,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]
     if (admin && order.customerId !== uid) return;
     after(async () => {
       const settings = await loadPaymentSettings(db).catch(() => null);
-      await notifyAdmin({ type: "proof", orderId: id, proofKey: key, total: charge.amount, paymentMethod: paymentMethodLabel(order.paymentMethod, settings?.bankAccounts), check, label: CHARGE_LABEL });
+      await notifyAdmin({ type: "proof", orderId: id, proofKey: key, total: charge.amount, paymentMethod: paymentMethodLabel(order.paymentMethod, settings?.bankAccounts), check, label: CHARGE_LABEL, orderType: ORDER_TYPE_LABEL[orderTypeOf(order)], statusLabel: orderStatusLabel(order) });
     });
   };
 

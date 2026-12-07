@@ -1,3 +1,5 @@
+import { ORDER_TYPE_LABEL, orderTypeOf } from "@/lib/dadakan";
+import { orderStatusLabel } from "@/lib/order-status";
 import { Timestamp } from "firebase-admin/firestore";
 import { after } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
@@ -17,7 +19,7 @@ import type { Order } from "@/lib/types";
 
 export const maxDuration = 60;
 
-type OrderDoc = Pick<Order, "customerId" | "status" | "paymentStatus" | "total" | "proofCheck" | "paymentMethod"> & { proof?: { key?: string } | null; createdAt?: unknown };
+type OrderDoc = Pick<Order, "customerId" | "status" | "paymentStatus" | "total" | "proofCheck" | "paymentMethod"> & Partial<Pick<Order, "orderType" | "queue" | "confirmation">> & { proof?: { key?: string } | null; createdAt?: unknown };
 
 export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]/proof/check">) {
   const started = Date.now();
@@ -42,7 +44,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]
     if (admin) return;
     after(async () => {
       const settings = await loadPaymentSettings(db).catch(() => null);
-      await notifyAdmin({ type: "proof", orderId: id, proofKey: key, total: order.total, paymentMethod: paymentMethodLabel(order.paymentMethod, settings?.bankAccounts), check });
+      await notifyAdmin({ type: "proof", orderId: id, proofKey: key, total: order.total, paymentMethod: paymentMethodLabel(order.paymentMethod, settings?.bankAccounts), check, orderType: ORDER_TYPE_LABEL[orderTypeOf(order)], statusLabel: orderStatusLabel({ ...order, proof: order.proof ? (order.proof as Order["proof"]) : null }) });
     });
   };
 

@@ -339,3 +339,13 @@ describe("pesan order prioritas, jasa antri, dan kekurangan bayar", () => {
     assert.match(text, /Nominal: <b>Rp8\.000<\/b>/);
   });
 });
+
+describe("notif pakai label sesuai jenis order", () => {
+  it("minta batal dan bukti bayar jasa antri pakai status antri", () => {
+    const cancel = formatNotifyMessage({ ...cancelEvent, orderType: "Jasa antri", statusLabel: "Terjadwal" } as NotifyEvent, SITE);
+    assert.ok(cancel.includes("Order: Jasa antri · Terjadwal"));
+    assert.ok(!cancel.includes("dibelanjakan"));
+    const proof = formatNotifyMessage({ ...proofEvent, orderType: "Jasa antri", statusLabel: "Menunggu verifikasi" } as NotifyEvent, SITE);
+    assert.ok(proof.includes("Order: Jasa antri · Menunggu verifikasi"));
+  });
+});

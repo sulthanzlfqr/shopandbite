@@ -60,9 +60,10 @@ export default function DashboardPage() {
   const max = Math.max(1, ...weeks.map((w) => w.value));
 
   const statusCounts = (Object.keys(ORDER_STATUS_LABEL) as OrderStatus[])
-    .map((s) => ({ s, n: orders.filter((o) => o.status === s).length }))
+    .map((s) => ({ s, n: orders.filter((o) => o.orderType !== "antri" && o.status === s).length }))
     .filter((x) => x.n > 0);
 
+  const antriCount = orders.filter((o) => o.orderType === "antri").length;
   const active = openBatches(batches)[0];
   const activeOrders = active ? orders.filter((o) => o.batchId === active.id && o.status !== "cancelled") : [];
   const activePaid = activeOrders.filter((o) => o.paymentStatus === "paid");
@@ -139,6 +140,14 @@ export default function DashboardPage() {
                 <span className="w-10 text-right text-xs text-ink/50">{Math.round((n / orders.length) * 100)}%</span>
               </li>
             ))}
+            {antriCount > 0 && (
+              <li className="flex items-center gap-3 border-t border-ink/15 pt-2.5 text-sm">
+                <span className="size-3 rounded-sm border border-ink bg-green/40" />
+                <span className="flex-1">Jasa antri (status di menu Antri)</span>
+                <span className="font-display font-bold tabular-nums">{antriCount}</span>
+                <span className="w-10 text-right text-xs text-ink/50">{Math.round((antriCount / orders.length) * 100)}%</span>
+              </li>
+            )}
           </ul>
         </section>
       </div>
@@ -158,7 +167,7 @@ export default function DashboardPage() {
                     <p className="truncate text-xs text-ink/60">{o.customerName} · {formatDateTime(o.createdAt)}</p>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    <OrderStatusBadge value={o.status} />
+                    <OrderStatusBadge order={o} />
                     <PaymentStatusBadge value={o.paymentStatus} />
                   </div>
                   <p className="w-28 text-right font-display font-bold tabular-nums">{rupiah(o.total)}</p>

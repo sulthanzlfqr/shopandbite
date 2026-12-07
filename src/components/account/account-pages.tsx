@@ -9,7 +9,7 @@ import { CancelRefundStatus, OrderTimeline } from "@/components/account/order-ti
 import { ProofUpload } from "@/components/shop/proof-upload";
 import { ExtraChargePay } from "@/components/shop/extra-charge-pay";
 import { moneySummary } from "@/lib/price-adjust";
-import { QUEUE_STATUS_LABEL } from "@/lib/antri";
+import { antriStage, orderStatusLabel, paymentNotice } from "@/lib/order-status";
 import { modifierLabel } from "@/lib/modifiers";
 import { ReorderModal } from "@/components/account/reorder-modal";
 import { ReviewForm } from "@/components/shop/review-form";
@@ -24,7 +24,7 @@ import { SHIPPING_NOTE } from "@/lib/config";
 import { adminChatMessage, cancelChatMessage, cn, dadakanChatMessage, formatDate, formatDateTime, normalizePhone, paymentMethodLabel, rupiah, waLink } from "@/lib/format";
 import { confirmCopy, dadakanPaymentOpen, dadakanStage, scheduleText } from "@/lib/dadakan";
 import { useNowIso } from "@/lib/use-mounted";
-import { canEditOrder, canRequestCancel, LOCKED_MESSAGE, orderLocked } from "@/lib/order-rules";
+import { canEditOrder, canRequestCancel, lockedMessage, orderLocked } from "@/lib/order-rules";
 import { useStore } from "@/lib/store";
 import type { Address, Order } from "@/lib/types";
 
@@ -54,7 +54,7 @@ function OrderCard({ order, onReorder }: { order: Order; onReorder?: () => void 
           <p className="text-xs text-ink/60">{formatDateTime(order.createdAt)}</p>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <OrderStatusBadge value={order.status} id />
+          <OrderStatusBadge order={order} id />
           <PaymentStatusBadge value={order.paymentStatus} id />
         </div>
       </div>
@@ -66,7 +66,7 @@ function OrderCard({ order, onReorder }: { order: Order; onReorder?: () => void 
       </p>
       <div className="mt-3 flex items-end justify-between gap-3 border-t-2 border-dashed border-ink/20 pt-3">
         <div className="text-xs text-ink/60">
-          <p>{order.queue ? QUEUE_STATUS_LABEL[order.queue.status] : `${count} item`} · {paymentMethodLabel(order.paymentMethod)}</p>
+          <p>{order.queue ? `${order.queue.people} orang · datang ${order.queue.arrivalTime}` : `${count} item`} · {paymentMethodLabel(order.paymentMethod)}</p>
         </div>
         <p className="flex items-center gap-1 font-display text-lg font-bold tabular-nums">
           {rupiah(order.total)} <ChevronRight className="size-4 transition group-hover:translate-x-0.5" />
@@ -453,6 +453,8 @@ export function AccountOrderDetail({ id }: { id: string }) {
   const copy = confirmCopy(order);
   const payable = dadakanPaymentOpen(order);
   const unpaid = payable && (order.paymentStatus === "unpaid" || order.paymentStatus === "rejected");
+  const notice = paymentNotice(order, copy.acceptedTitle, copy.accepted, nowIso);
+  const queueStage = order.queue ? antriStage(order, nowIso) : null;
   const editable = canEditOrder(order);
   const cancellable = canRequestCancel(order);
 
@@ -467,7 +469,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
           <p className="mt-1 text-sm text-ink/60">Dibuat {formatDateTime(order.createdAt)} · {scheduleText(order) || (batch ? batchLabel(batch) : "")}</p>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <OrderStatusBadge value={order.status} id />
+          <OrderStatusBadge order={order} id />
           <PaymentStatusBadge value={order.paymentStatus} id />
         </div>
       </div>
@@ -491,10 +493,10 @@ export function AccountOrderDetail({ id }: { id: string }) {
           </a>
         </div>
       )}
-      {stage === "accepted" && order.status !== "cancelled" && (
-        <div className="mt-6 rounded-xl border-2 border-ink bg-green/30 p-4 text-sm">
-          <p className="font-display text-lg font-bold">{copy.acceptedTitle}</p>
-          <p className="mt-1">{copy.accepted}</p>
+      {notice && (
+        <div data-testid="payment-notice" data-kind={notice.kind} className={cn("mt-6 rounded-xl border-2 border-ink p-4 text-sm", notice.kind === "pay" ? "bg-green/30" : notice.kind === "verifying" ? "bg-yellow/50" : "bg-paper")}>
+          <p className="font-display text-lg font-bold">{notice.title}</p>
+          <p className="mt-1">{notice.body}</p>
         </div>
       )}
       {(stage === "rejected" || stage === "expired") && (
@@ -511,7 +513,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
         <section className="mt-6 rounded-xl border-2 border-ink bg-paper p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-display text-lg font-bold">{order.queue.placeName}</p>
-            <span className={cn("rounded-full border-2 border-ink px-3 py-1 text-xs font-bold", order.queue.status === "called" ? "bg-yellow" : order.queue.status === "forfeited" ? "bg-red-100" : order.queue.status === "done" ? "bg-green/40" : "bg-pink-soft")}>{QUEUE_STATUS_LABEL[order.queue.status]}</span>
+            <span data-testid="queue-status" className={cn("rounded-full border-2 border-ink px-3 py-1 text-xs font-bold", queueStage === "called" ? "bg-yellow" : queueStage === "forfeited" ? "bg-red-100" : queueStage === "done" ? "bg-green/40" : "bg-pink-soft")}>{orderStatusLabel(order, nowIso)}</span>
           </div>
           <p className="mt-1 text-sm">{formatDate(order.queue.date)} · datang {order.queue.arrivalTime} · {order.queue.people} orang · atas nama <strong>{order.queue.queueName}</strong></p>
           {order.queue.preOrder.length > 0 && (
@@ -620,7 +622,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
                 <XCircle className="size-4" /> Ajukan pembatalan
               </button>
             )}
-            {orderLocked(order) && <p className="text-center text-xs text-ink/55">{LOCKED_MESSAGE}</p>}
+            {orderLocked(order) && <p className="text-center text-xs text-ink/55">{lockedMessage(order)}</p>}
             <a href={waLink(adminChatMessage(order.id))} target="_blank" rel="noreferrer" className="btn-ghost w-full">
               <MessageCircle className="size-4" /> Tanya admin
             </a>

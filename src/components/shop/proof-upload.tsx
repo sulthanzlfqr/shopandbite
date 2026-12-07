@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, Check, ImagePlus, Loader2, Upload } from "lucide-react";
+import { AlertTriangle, BadgeCheck, Check, Clock, ImagePlus, Loader2, Upload } from "lucide-react";
 import { FoodImage } from "@/components/food-image";
 import { errorMessage } from "@/lib/api";
 import { cn, formatDateTime, rupiah, waLink } from "@/lib/format";
 import { WHATSAPP_FALLBACK_COPY } from "@/lib/proof/admin-upload";
 import { AWAITING_VERIFICATION, canUploadProof, MAX_PROOF_SIZE, MAX_PROOF_UPLOADS, PROOF_TYPES, proofNeedsReupload, proofStageOpen, uploadLimitReached, uploadsUsed } from "@/lib/proof/rules";
+import { proofCardMode } from "@/lib/order-status";
 import { useStore } from "@/lib/store";
 import type { Order } from "@/lib/types";
 
@@ -32,7 +33,30 @@ export function ProofUpload({ order, className }: { order: Order; className?: st
     };
   }, [preview]);
 
-  if (!editable && !order.proof && !limitReached) return null;
+  const mode = proofCardMode(order, editable, unclear);
+  if (mode === "verified") {
+    return (
+      <div data-testid="proof-card" data-mode="verified" className={cn("flex items-start gap-3 rounded-xl border-2 border-ink bg-green/25 p-4", className)}>
+        <BadgeCheck className="mt-0.5 size-5 shrink-0 text-green-deep" />
+        <div>
+          <p className="font-display text-lg font-bold">Pembayaran terverifikasi</p>
+          {order.proof && <p className="text-sm text-ink/70">Bukti diupload {formatDateTime(order.proof.uploadedAt)}</p>}
+        </div>
+      </div>
+    );
+  }
+  if (mode === "submitted" && !limitReached) {
+    return (
+      <div data-testid="proof-card" data-mode="submitted" className={cn("flex items-start gap-3 rounded-xl border-2 border-ink bg-yellow/40 p-4", className)}>
+        <Clock className="mt-0.5 size-5 shrink-0" />
+        <div>
+          <p className="font-display text-lg font-bold">Bukti terupload{order.proof ? ` ${formatDateTime(order.proof.uploadedAt)}` : ""} · Menunggu verifikasi</p>
+          <p className="text-sm text-ink/70">Admin lagi ngecek pembayaranmu, biasanya gak lama kok.</p>
+        </div>
+      </div>
+    );
+  }
+  if (mode === "hidden" && !limitReached) return null;
 
   const choose = (f: File) => {
     setError(null);
@@ -59,9 +83,9 @@ export function ProofUpload({ order, className }: { order: Order; className?: st
   };
 
   return (
-    <div className={cn("rounded-xl border-2 border-ink bg-paper p-4 shadow-hard-sm", className)}>
+    <div data-testid="proof-card" data-mode="upload" className={cn("rounded-xl border-2 border-ink bg-paper p-4 shadow-hard-sm", className)}>
       <p className="flex items-center gap-2 font-display text-lg font-bold"><ImagePlus className="size-5 text-pink-deep" /> Upload bukti bayar</p>
-      <p className="mt-1 text-sm text-ink/70">Wajib upload screenshot bukti bayar di sini. Setelah upload, statusnya jadi Menunggu verifikasi. Status Lunas cuma bisa diubah admin.</p>
+      {!order.proof && <p className="mt-1 text-sm text-ink/70">Wajib upload screenshot bukti bayar di sini. Setelah upload, statusnya jadi Menunggu verifikasi. Status Lunas cuma bisa diubah admin.</p>}
       <p className="mt-1 text-xs text-ink/55">Bukti pembayaran dicek otomatis dengan bantuan AI (Google Gemini) sebelum diverifikasi admin.</p>
       {order.proof && (
         <p className="mt-3 flex items-center gap-2 text-sm font-semibold">

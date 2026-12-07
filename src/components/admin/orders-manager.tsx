@@ -22,7 +22,9 @@ import { adminProofBlock } from "@/lib/proof/admin-upload";
 import { dadakanStage, isDadakan, needsDadakanConfirmation, ORDER_TYPE_LABEL, orderTypeOf, scheduledDateOf } from "@/lib/dadakan";
 import { acceptDeliverByError, formatDeliverBy } from "@/lib/prioritas";
 import { useNowIso } from "@/lib/use-mounted";
-import type { Order, OrderItem, OrderProof, OrderStatus, PaymentStatus, PaymentType, ProofCheck, ProofCheckStatus } from "@/lib/types";
+import { antriActions, orderStatusLabel, statusFilterOptions, statusKey, type AntriAction, type StatusKey } from "@/lib/order-status";
+import { QUEUE_STATUS_LABEL } from "@/lib/antri";
+import type { Order, OrderItem, OrderProof, OrderStatus, PaymentStatus, PaymentType, ProofCheck, ProofCheckStatus, QueueStatus } from "@/lib/types";
 
 const CHECK_BADGE: Record<ProofCheckStatus, { label: string; className: string }> = {
   match: { label: "✅ Cocok", className: "bg-green/40" },
@@ -178,6 +180,8 @@ function ProofImage({ orderId, proof }: { orderId: string; proof: OrderProof }) 
 }
 
 const ORDER_STATUSES = Object.keys(ORDER_STATUS_LABEL) as OrderStatus[];
+const JASTIP_STATUSES = ORDER_STATUSES;
+const STATUS_FILTERS = statusFilterOptions();
 const PAYMENT_STATUSES = Object.keys(PAYMENT_STATUS_LABEL) as PaymentStatus[];
 
 export function OrdersManager() {
@@ -185,7 +189,7 @@ export function OrdersManager() {
   const { orders, batches, updateOrder, notify, paymentSettings, lookupOrder, orderWindowDays, focusProofCheck } = useStore();
   const banks = paymentSettings.bankAccounts;
   const [q, setQ] = useState("");
-  const [status, setStatus] = useState<OrderStatus | "all" | "cancel-request">("all");
+  const [status, setStatus] = useState<StatusKey | "all" | "cancel-request">("all");
   const [payment, setPayment] = useState<PaymentStatus | "all" | "awaiting">("all");
   const [batchId, setBatchId] = useState("all");
   const [method, setMethod] = useState<PaymentType | "all">("all");
@@ -210,7 +214,7 @@ export function OrdersManager() {
     const deliverRank = (o: Order) => (o.status === "cancelled" || o.status === "completed" ? "9" : "0") + (o.deliverBy ?? "9999");
     return [...orders]
       .sort((a, b) => (orderType === "prioritas" ? deliverRank(a).localeCompare(deliverRank(b)) : 0) || (payment === "awaiting" ? rank(a) - rank(b) : 0) || b.createdAt.localeCompare(a.createdAt))
-      .filter((o) => status === "all" || (status === "cancel-request" ? hasPendingCancel(o) : o.status === status))
+      .filter((o) => status === "all" || (status === "cancel-request" ? hasPendingCancel(o) : statusKey(o, nowIso) === status))
       .filter((o) => payment === "all" || (payment === "awaiting" ? isAwaiting(o) : o.paymentStatus === payment))
       .filter((o) => batchId === "all" || o.batchId === batchId)
       .filter((o) => method === "all" || o.paymentMethod?.type === method)
@@ -254,10 +258,14 @@ export function OrdersManager() {
 
   const filterControls = (
     <>
-      <select className="input min-h-11" value={status} onChange={(e) => setStatus(e.target.value as OrderStatus | "all" | "cancel-request")} aria-label="Filter status order">
+      <select className="input min-h-11" value={status} onChange={(e) => setStatus(e.target.value as StatusKey | "all" | "cancel-request")} aria-label="Filter status order">
         <option value="all">Semua status order</option>
         <option value="cancel-request">Minta batal</option>
-        {ORDER_STATUSES.map((s) => <option key={s} value={s}>{ORDER_STATUS_LABEL[s]}</option>)}
+        {["Jastip", "Jasa antri"].map((group) => (
+          <optgroup key={group} label={group}>
+            {STATUS_FILTERS.filter((f) => f.group === group).map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+          </optgroup>
+        ))}
       </select>
       <select className="input min-h-11" value={payment} onChange={(e) => setPayment(e.target.value as PaymentStatus | "all" | "awaiting")} aria-label="Filter status pembayaran">
         <option value="all">Semua status bayar</option>
@@ -389,7 +397,7 @@ export function OrdersManager() {
                       </p>
                     </td>
                     <td className="hidden px-4 py-3 text-xs lg:table-cell"><div className="flex flex-col items-start gap-1"><TypeBadge order={o} /><span>{orderWhen(o, batches)}</span></div></td>
-                    <td className="px-4 py-3"><div className="flex flex-col items-start gap-1"><ConfirmBadge order={o} nowIso={nowIso} /><OrderStatusBadge value={o.status} /><CancelBadge order={o} /><RefundBadge order={o} /><ChargeBadge order={o} /><PrintedBadge order={o} /></div></td>
+                    <td className="px-4 py-3"><div className="flex flex-col items-start gap-1"><ConfirmBadge order={o} nowIso={nowIso} /><OrderStatusBadge order={o} /><CancelBadge order={o} /><RefundBadge order={o} /><ChargeBadge order={o} /><PrintedBadge order={o} /></div></td>
                     <td className="px-4 py-3">
                       <div className="flex flex-col items-start gap-1">
                         <PaymentStatusBadge value={o.paymentStatus} />
@@ -419,7 +427,7 @@ export function OrdersManager() {
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     <TypeBadge order={o} />
                     <ConfirmBadge order={o} nowIso={nowIso} />
-                    <OrderStatusBadge value={o.status} />
+                    <OrderStatusBadge order={o} />
                     <CancelBadge order={o} />
                     <RefundBadge order={o} />
                     <ChargeBadge order={o} />
@@ -467,14 +475,15 @@ function OrderDrawer({
 
   if (!order) return null;
 
-  const customerMsg = `Halo kak ${order.customerName}, update pesanan Shop and Bite ${order.id}: status ${ORDER_STATUS_LABEL[order.status]}, pembayaran ${PAYMENT_STATUS_LABEL[order.paymentStatus]}. Terima kasih!`;
+  const isQueue = orderTypeOf(order) === "antri";
+  const customerMsg = `Halo kak ${order.customerName}, update pesanan Shop and Bite ${order.id}: status ${orderStatusLabel(order)}, pembayaran ${PAYMENT_STATUS_LABEL[order.paymentStatus]}. Terima kasih!`;
 
   return (
     <Modal open={!!order} onClose={onClose} title={order.id} side>
       <div className="space-y-5">
         <div className="flex flex-wrap gap-2">
           <TypeBadge order={order} />
-          <OrderStatusBadge value={order.status} />
+          <OrderStatusBadge order={order} />
           <CancelBadge order={order} />
           <ChargeBadge order={order} />
           <PrintedBadge order={order} />
@@ -482,9 +491,11 @@ function OrderDrawer({
           <PaymentMethodBadge value={order.paymentMethod} label={paymentMethodLabel(order.paymentMethod, banks)} />
         </div>
 
-        <Link href={`/admin/print?order=${encodeURIComponent(order.id)}`} className="btn-ghost btn-sm min-h-11 w-full sm:w-auto">
-          <Printer className="size-4" /> Cetak label
-        </Link>
+        {!isQueue && (
+          <Link href={`/admin/print?order=${encodeURIComponent(order.id)}`} className="btn-ghost btn-sm min-h-11 w-full sm:w-auto">
+            <Printer className="size-4" /> Cetak label
+          </Link>
+        )}
 
         <DadakanSection order={order} />
         <CancelSection order={order} />
@@ -492,6 +503,7 @@ function OrderDrawer({
         <ExtraChargesSection order={order} />
 
         <div className="grid gap-3 sm:grid-cols-2">
+          {isQueue ? <AntriStatusControls order={order} onCancel={() => onUpdate({ status: "cancelled" })} /> : (
           <div>
             <label className="label" htmlFor="os">Order status</label>
             <select
@@ -505,9 +517,10 @@ function OrderDrawer({
                 onUpdate({ status: next }, needsConfirm ? { confirmOutstanding: true } : undefined);
               }}
             >
-              {ORDER_STATUSES.map((s) => <option key={s} value={s}>{ORDER_STATUS_LABEL[s]}</option>)}
+              {JASTIP_STATUSES.map((s) => <option key={s} value={s}>{ORDER_STATUS_LABEL[s]}</option>)}
             </select>
           </div>
+          )}
           <div>
             <label className="label" htmlFor="ps">Payment status</label>
             <select id="ps" className="input" value={order.paymentStatus} onChange={(e) => onUpdate({ paymentStatus: e.target.value as PaymentStatus })}>
@@ -993,5 +1006,48 @@ function ProofReview({ order }: { order: Order }) {
         </div>
       )}
     </section>
+  );
+}
+
+const ANTRI_ACTION_LABEL: Partial<Record<AntriAction, string>> = { queueing: "Mulai antri", called: "Giliran dipanggil", done: "Selesai", forfeited: "Hangus", cancel: "Batalkan" };
+
+function AntriStatusControls({ order, onCancel }: { order: Order; onCancel: () => void }) {
+  const { adminOrderAction, notify } = useStore();
+  const nowIso = useNowIso();
+  const [busy, setBusy] = useState<AntriAction | null>(null);
+  const actions = antriActions(order, nowIso).filter((a) => a !== "accept" && a !== "reject");
+  const paid = order.paymentStatus === "paid";
+  const run = async (action: AntriAction) => {
+    if (action === "cancel") {
+      if (window.confirm("Batalkan pesanan jasa antri ini?")) onCancel();
+      return;
+    }
+    if (action === "forfeited" && !window.confirm("Tandai antrian hangus? Customer gak dapat refund.")) return;
+    setBusy(action);
+    try {
+      await adminOrderAction(order.id, { action: "queue-status", queueStatus: action as QueueStatus });
+      notify(`${order.id}: ${QUEUE_STATUS_LABEL[action as keyof typeof QUEUE_STATUS_LABEL]}`);
+    } catch (err) {
+      notify(errorMessage(err, "Gagal ganti status antri"));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div data-testid="antri-status-controls">
+      <p className="label">Status jasa antri</p>
+      <p className="font-display text-lg font-bold">{orderStatusLabel(order, nowIso)}</p>
+      {actions.length > 0 ? (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {actions.map((a) => (
+            <button key={a} type="button" disabled={!!busy || (a !== "forfeited" && a !== "cancel" && !paid)} className={cn("btn-sm min-h-11", a === "forfeited" || a === "cancel" ? "btn-ghost" : "btn-primary")} onClick={() => run(a)}>
+              {busy === a && <Loader2 className="size-4 animate-spin" />} {ANTRI_ACTION_LABEL[a]}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-1 text-xs text-ink/60">Gak ada aksi status lagi buat tahap ini.</p>
+      )}
+    </div>
   );
 }

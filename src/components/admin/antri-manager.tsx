@@ -11,6 +11,7 @@ import { EmptyState, PaymentStatusBadge } from "@/components/ui";
 import { apiFetch, errorMessage } from "@/lib/api";
 import { DEFAULT_MAX_PEOPLE, QUEUE_FLOW, QUEUE_STATUS_LABEL } from "@/lib/antri";
 import { dadakanStage } from "@/lib/dadakan";
+import { orderStatusLabel } from "@/lib/order-status";
 import { useQueuePlaces } from "@/lib/data/queue-places";
 import { cn, formatDateTime, formatDay, rupiah, waLink } from "@/lib/format";
 import { modifierLabel } from "@/lib/modifiers";
@@ -64,7 +65,7 @@ function QueueCard({ order }: { order: Order }) {
           <p className="text-xs text-ink/65">{q.placeName} · {order.id}</p>
         </div>
         <div className="flex flex-col items-end gap-1">
-          <span className={cn("rounded-full border-2 border-ink px-2.5 py-0.5 text-xs font-bold", STATUS_STYLE[q.status])}>{QUEUE_STATUS_LABEL[q.status]}</span>
+          <span className={cn("rounded-full border-2 border-ink px-2.5 py-0.5 text-xs font-bold", STATUS_STYLE[q.status])}>{orderStatusLabel(order, nowIso)}</span>
           <PaymentStatusBadge value={order.paymentStatus} />
           {stage === "pending" && <span className="rounded-full border-2 border-ink bg-yellow px-2 py-0.5 text-[11px] font-bold">Perlu konfirmasi</span>}
           {order.status === "cancelled" && <span className="rounded-full border-2 border-ink bg-red-100 px-2 py-0.5 text-[11px] font-bold">Dibatalkan</span>}

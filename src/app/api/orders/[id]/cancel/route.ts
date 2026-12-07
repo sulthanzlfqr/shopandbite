@@ -1,3 +1,5 @@
+import { ORDER_TYPE_LABEL, orderTypeOf } from "@/lib/dadakan";
+import { orderStatusLabel } from "@/lib/order-status";
 import { FieldValue } from "firebase-admin/firestore";
 import { after } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
@@ -18,7 +20,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]
 
   const db = adminDb();
   const ref = db.collection("orders").doc(id);
-  let saved: { request: CancelRequest; paymentStatus: Order["paymentStatus"] };
+  let saved: { request: CancelRequest; paymentStatus: Order["paymentStatus"]; orderType: string; statusLabel: string };
   try {
     saved = await db.runTransaction(async (tx) => {
       const order = (await tx.get(ref)).data() as Order | undefined;
@@ -26,7 +28,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]
       const result = requestCancel(order, body.reason, toLocalIso(new Date()));
       if ("error" in result) throw new HttpError(result.status, result.error);
       tx.update(ref, { ...result.patch, updatedAt: FieldValue.serverTimestamp() });
-      return { request: result.patch.cancelRequest as CancelRequest, paymentStatus: order.paymentStatus };
+      return { request: result.patch.cancelRequest as CancelRequest, paymentStatus: order.paymentStatus, orderType: ORDER_TYPE_LABEL[orderTypeOf(order)], statusLabel: orderStatusLabel(order) };
     });
   } catch (err) {
     if (err instanceof HttpError) return jsonError(err.status, err.message);
@@ -39,6 +41,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]
       requestedAt: saved.request.requestedAt,
       reason: saved.request.reason,
       paymentStatus: PAYMENT_STATUS_ID[saved.paymentStatus] ?? saved.paymentStatus,
+      orderType: saved.orderType,
+      statusLabel: saved.statusLabel,
     }),
   );
   return Response.json({ ok: true });

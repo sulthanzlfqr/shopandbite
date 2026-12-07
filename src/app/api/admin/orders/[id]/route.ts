@@ -14,7 +14,8 @@ import { HttpError, normalizeOrderId } from "@/lib/server/orders";
 import { voucherWrites } from "@/lib/server/vouchers";
 import { releaseOnStatusChange } from "@/lib/voucher-redeem";
 import { decideDadakanUpdate, expireDadakanUpdate } from "@/lib/dadakan";
-import { ANTRI_LOCKED_MESSAGE, queueStarted, queueStatusUpdate } from "@/lib/antri";
+import { queueStatusUpdate } from "@/lib/antri";
+import { adminStatusChangeError, antriPaymentPatch } from "@/lib/order-status";
 import { confirmationRef } from "@/lib/server/dadakan";
 import type { Order, OrderStatus, PaymentStatus, Product } from "@/lib/types";
 
@@ -114,7 +115,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
         return;
       }
       if (update && !("error" in update)) {
-        if (update.status === "cancelled" && order.status !== "cancelled" && queueStarted(order)) throw new HttpError(409, ANTRI_LOCKED_MESSAGE);
+        const statusError = adminStatusChangeError(order, update.status, now);
+        if (statusError) throw new HttpError(409, statusError);
         if (completionNeedsConfirm(order, update.status) && body.confirmOutstanding !== true) throw new HttpError(409, OUTSTANDING_COMPLETE_MESSAGE);
         const toggled = update.status !== undefined && (order.status === "cancelled") !== (update.status === "cancelled");
         const statusBatch = toggled && order.batchId ? db.collection("batches").doc(order.batchId) : null;
@@ -124,7 +126,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
         const refundPatch = plan ? { refund: { status: "pending", amount: plan.amount, ...(plan.needsCheck ? { needsCheck: true } : {}) } } : {};
         const nextState = update.patch.paymentStatus && order.proof ? stateForPayment(update.patch.paymentStatus as Order["paymentStatus"], order.proofState) : undefined;
         const statePatch = nextState && nextState !== order.proofState ? { proofState: nextState } : {};
-        tx.update(ref, { ...update.patch, ...voucherPatch, ...refundPatch, ...statePatch, updatedAt: FieldValue.serverTimestamp() });
+        const antriPatch = update.status === undefined ? antriPaymentPatch(order, update.patch.paymentStatus as Order["paymentStatus"] | undefined) : {};
+        tx.update(ref, { ...update.patch, ...antriPatch, ...voucherPatch, ...refundPatch, ...statePatch, updatedAt: FieldValue.serverTimestamp() });
         if (statusBatch && statusBatchExists) tx.update(statusBatch, { orderCount: FieldValue.increment(update.status === "cancelled" ? -1 : 1) });
         return;
       }

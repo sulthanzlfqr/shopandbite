@@ -238,7 +238,7 @@ export function PaymentPage() {
           <div className="rounded-xl border-2 border-ink bg-paper p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-display text-xl font-bold">Detail pesanan</p>
-              <OrderStatusBadge value={order.status} id />
+              <OrderStatusBadge order={order} id />
             </div>
             <p className="mt-1 text-xs text-ink/60">
               {order.queue

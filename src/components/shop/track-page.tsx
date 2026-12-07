@@ -116,7 +116,7 @@ export function TrackPage() {
                 <p className="font-display text-2xl font-bold">{live.id}</p>
                 <p className="text-sm text-ink/60">{formatDateTime(live.createdAt)} · {scheduleText(live) || (batch ? batchLabel(batch) : "")}</p>
               </div>
-              <OrderStatusBadge value={live.status} id />
+              <OrderStatusBadge order={live} id />
             </div>
             <OrderTimeline order={live} batch={batch} nowIso={nowIso} />
           </div>

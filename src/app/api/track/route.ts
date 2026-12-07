@@ -6,6 +6,20 @@ import { normalizeOrderId } from "@/lib/server/orders";
 import { checkPublicLimit, trackLimiter } from "@/lib/server/public-limit";
 import { clientIp } from "@/lib/rate/public";
 
+function trackExtras(order: OrderDoc) {
+  const type = order.orderType;
+  if (type !== "dadakan" && type !== "prioritas" && type !== "antri") return {};
+  const c = order.confirmation;
+  const q = order.queue;
+  return {
+    orderType: type,
+    requestedDate: order.requestedDate,
+    deliverBy: order.deliverBy,
+    confirmation: c ? { status: c.status, scheduledDate: c.scheduledDate, expiresAt: c.expiresAt, expired: c.expired, note: c.note } : null,
+    ...(type === "antri" && q ? { proof: order.proof ? { uploaded: true } : null, queue: { placeName: q.placeName, date: q.date, arrivalTime: q.arrivalTime, people: q.people, status: q.status, preOrder: [], preOrderTotal: q.preOrderTotal } } : {}),
+  };
+}
+
 const NOT_FOUND = "Order ID atau 4 digit terakhir WhatsApp gak cocok. Cek lagi ya, contoh SNB-14-XXXX.";
 
 export async function POST(request: Request) {
@@ -31,7 +45,7 @@ export async function POST(request: Request) {
     createdAt: tsToLocal(order.createdAt),
     delivery: order.delivery,
     batchId: order.batchId,
-    ...(order.orderType === "dadakan" ? { orderType: "dadakan", requestedDate: order.requestedDate, confirmation: order.confirmation ? { status: order.confirmation.status, scheduledDate: order.confirmation.scheduledDate, expiresAt: order.confirmation.expiresAt, expired: order.confirmation.expired, note: order.confirmation.note } : null } : {}),
+    ...trackExtras(order),
     city: order.delivery === "courier" && order.address ? cityLine(order.address) : undefined,
   });
 }
