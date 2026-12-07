@@ -7,6 +7,7 @@ import { BatchStatusBadge, OrderStatusBadge, PaymentStatusBadge } from "@/compon
 import { batchLabel, openBatches } from "@/lib/availability";
 import { cn, compactRupiah, formatDateTime, formatDay, ORDER_STATUS_LABEL, rupiah } from "@/lib/format";
 import { useStore } from "@/lib/store";
+import { realOrders } from "@/lib/test-orders";
 import type { Order, OrderStatus } from "@/lib/types";
 
 const DAY = 86_400_000;
@@ -47,7 +48,8 @@ const statusColor: Record<OrderStatus, string> = {
 };
 
 export default function DashboardPage() {
-  const { orders, batches } = useStore();
+  const { orders: allOrders, batches } = useStore();
+  const orders = realOrders(allOrders);
   const live = orders.filter((o) => o.status !== "cancelled");
   const paid = orders.filter((o) => o.paymentStatus === "paid");
   const pendingPay = live.filter((o) => ["unpaid", "proof-submitted", "verification", "rejected"].includes(o.paymentStatus));

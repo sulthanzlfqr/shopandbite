@@ -44,7 +44,7 @@ export function voucherReads(db: Firestore, tx?: Getter): VoucherReads {
     },
     async hasPriorOrder(uid) {
       const snap = await query(db.collection("orders").where("customerId", "==", uid).limit(20));
-      return snap.docs.some((d) => d.data().status !== "cancelled");
+      return snap.docs.some((d) => d.data().status !== "cancelled" && d.data().isTest !== true);
     },
   };
 }

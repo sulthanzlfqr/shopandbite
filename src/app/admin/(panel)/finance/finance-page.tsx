@@ -7,6 +7,7 @@ import { NumberInput } from "@/components/number-input";
 import { batchLabel } from "@/lib/availability";
 import { cn, rupiah } from "@/lib/format";
 import { newId, useStore } from "@/lib/store";
+import { realOrders } from "@/lib/test-orders";
 import { effectiveTotals, itemRefundTotal } from "@/lib/order-rules";
 import { chargesOf, chargeTotals } from "@/lib/price-adjust";
 import { effectiveVoucherDiscount, netJastip } from "@/lib/vouchers";
@@ -14,7 +15,8 @@ import { DADAKAN_KEY_PREFIX, ORDER_TYPE_LABEL, orderTypeOf, PRIORITAS_KEY_PREFIX
 import type { Order, OrderType } from "@/lib/types";
 
 export default function FinancePage() {
-  const { orders, batches, expenses, addExpense, removeExpense, notify, orderWindowDays } = useStore();
+  const { orders: allOrders, batches, expenses, addExpense, removeExpense, notify, orderWindowDays } = useStore();
+  const orders = realOrders(allOrders);
   const [batchId, setBatchId] = useState("all");
   const [type, setType] = useState<OrderType | "all">("all");
   const [label, setLabel] = useState("");

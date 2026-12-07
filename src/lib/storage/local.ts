@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { localSignature, localUrl, safeStorageKey } from "./local-sign";
 
@@ -61,5 +61,18 @@ export async function localDelete(bucket: string, key: string) {
     return true;
   } catch {
     return false;
+  }
+}
+
+export async function localDeletePrefix(bucket: string, prefix: string) {
+  const clean = prefix.replace(/\/+$/, "");
+  try {
+    const dir = filePath(bucket, clean);
+    const entries = await readdir(dir).catch(() => [] as string[]);
+    const files = entries.filter((f) => !f.endsWith(".meta.json"));
+    await rm(dir, { recursive: true, force: true });
+    return files.length;
+  } catch {
+    return 0;
   }
 }

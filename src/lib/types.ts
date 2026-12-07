@@ -537,7 +537,7 @@ export type RestaurantRequest = {
 export type ReviewStatus = "pending" | "published" | "hidden";
 export type ReviewSource = "order" | "invite";
 export type ReviewNameStyle = "full" | "first" | "initials";
-export type ReviewHideReason = "spam" | "abusive" | "personal-data" | "irrelevant";
+export type ReviewHideReason = "spam" | "abusive" | "personal-data" | "irrelevant" | "test-order";
 
 export type Review = {
   id: string;

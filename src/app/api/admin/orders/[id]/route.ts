@@ -19,9 +19,12 @@ import { adminCompletePatch, handoverPatch } from "@/lib/order-complete";
 import { decideRejoin, queueNotifyUpdate, queueStatusUpdate } from "@/lib/antri";
 import { adminStatusChangeError, antriPaymentPatch } from "@/lib/order-status";
 import { confirmationRef } from "@/lib/server/dadakan";
+import { expireTags } from "@/lib/server/revalidate";
+import { hardDeleteOrder, markTestOrder } from "@/lib/server/test-orders";
+import { deleteConfirmOk } from "@/lib/test-orders";
 import type { Order, OrderStatus, PaymentStatus, Product } from "@/lib/types";
 
-const ACTIONS = ["approve-cancel", "reject-cancel", "mark-refunded", "replace-item", "refund-item", "mark-item-refunded", "reset-proof-uploads", "accept-dadakan", "reject-dadakan", "waive-extra-charge", "queue-status", "queue-notify", "rejoin-decision", "wa-log", "update"] as const;
+const ACTIONS = ["approve-cancel", "reject-cancel", "mark-refunded", "replace-item", "refund-item", "mark-item-refunded", "reset-proof-uploads", "accept-dadakan", "reject-dadakan", "waive-extra-charge", "queue-status", "queue-notify", "rejoin-decision", "wa-log", "mark-test", "update"] as const;
 type Action = (typeof ACTIONS)[number];
 
 type Body = {
@@ -45,6 +48,8 @@ type Body = {
   confirmOutstanding?: unknown;
   kind?: unknown;
   approve?: unknown;
+  isTest?: unknown;
+  confirm?: unknown;
 };
 
 function validTrackingUrl(v: string) {
@@ -113,6 +118,17 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
     replacement = snap.exists ? { ...(snap.data() as Product), id: snap.id } : undefined;
   }
 
+  if (action === "mark-test") {
+    try {
+      const res = await markTestOrder(db, id, body.isTest, by);
+      if (res.reviewHidden) expireTags("reviews");
+      return Response.json({ ok: true });
+    } catch (err) {
+      if (err instanceof HttpError) return jsonError(err.status, err.message);
+      return jsonError(500, "Gagal menyimpan perubahan. Coba lagi ya.");
+    }
+  }
+
   const rejoinMinutes = action === "rejoin-decision" ? (await loadPaymentSettings(db)).antri.rejoinMinutes : 0;
   const update = action === "update" ? parseUpdate(body) : null;
   if (action === "wa-log" && !isWaTemplateId(body.templateId)) return jsonError(400, "Template WA gak valid.");
@@ -163,10 +179,10 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
         const statusError = adminStatusChangeError(order, update.status, now);
         if (statusError) throw new HttpError(409, statusError);
         if (completionNeedsConfirm(order, update.status) && body.confirmOutstanding !== true) throw new HttpError(409, OUTSTANDING_COMPLETE_MESSAGE);
-        const toggled = update.status !== undefined && (order.status === "cancelled") !== (update.status === "cancelled");
+        const toggled = update.status !== undefined && (order.status === "cancelled") !== (update.status === "cancelled") && order.isTest !== true;
         const statusBatch = toggled && order.batchId ? db.collection("batches").doc(order.batchId) : null;
         const statusBatchExists = statusBatch ? (await tx.get(statusBatch)).exists : false;
-        const voucherPatch = releaseOnStatusChange(order, id, update.status, voucherWrites(db, tx));
+        const voucherPatch = order.isTest === true ? {} : releaseOnStatusChange(order, id, update.status, voucherWrites(db, tx));
         const plan = update.status === "cancelled" && order.status !== "cancelled" && !order.refund ? cancelRefundPlan(order) : null;
         const refundPatch = plan ? { refund: { status: "pending", amount: plan.amount, ...(plan.needsCheck ? { needsCheck: true } : {}) } } : {};
         const nextState = update.patch.paymentStatus && order.proof ? stateForPayment(update.patch.paymentStatus as Order["paymentStatus"], order.proofState) : undefined;
@@ -188,7 +204,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
         tx.update(ref, resetUploadsPatch(fieldOps));
         return;
       }
-      const batchRef = action === "approve-cancel" && order.batchId ? db.collection("batches").doc(order.batchId) : null;
+      const batchRef = action === "approve-cancel" && order.batchId && order.isTest !== true ? db.collection("batches").doc(order.batchId) : null;
       const batchExists = batchRef ? (await tx.get(batchRef)).exists : false;
       let result: RuleResult;
       switch (action) {
@@ -212,7 +228,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
           throw new HttpError(400, "Aksi gak valid.");
       }
       if ("error" in result) throw new HttpError(result.status, result.error);
-      const voucherPatch = result.cancelled ? releaseOnStatusChange(order, id, "cancelled", voucherWrites(db, tx)) : {};
+      const voucherPatch = result.cancelled && order.isTest !== true ? releaseOnStatusChange(order, id, "cancelled", voucherWrites(db, tx)) : {};
       tx.update(ref, { ...result.patch, ...voucherPatch, updatedAt: FieldValue.serverTimestamp() });
       if (result.cancelled && batchRef && batchExists) tx.update(batchRef, { orderCount: FieldValue.increment(-1) });
     });
@@ -222,4 +238,22 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
     return jsonError(500, "Gagal menyimpan perubahan. Coba lagi ya.");
   }
   return Response.json({ ok: true });
+}
+
+export async function DELETE(request: Request, ctx: RouteContext<"/api/admin/orders/[id]">) {
+  const token = await verifyAdminRequest(request);
+  if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
+  if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
+  const id = normalizeOrderId((await ctx.params).id);
+  if (!id) return jsonError(404, "Pesanan gak ketemu.");
+  const body = (await readJson<Body>(request)) ?? {};
+  if (!deleteConfirmOk([id], body.confirm)) return jsonError(400, "Ketik ID pesanan persis buat konfirmasi hapus permanen.");
+  try {
+    const result = await hardDeleteOrder(adminDb(), id, token.email ?? token.uid);
+    if (result.reviewDeleted) expireTags("reviews");
+    return Response.json({ ok: true, ...result });
+  } catch (err) {
+    if (err instanceof HttpError) return jsonError(err.status, err.message);
+    return jsonError(500, "Gagal menghapus pesanan. Coba lagi ya.");
+  }
 }

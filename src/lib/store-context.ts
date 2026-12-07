@@ -35,7 +35,12 @@ export type AdminOrderAction =
   | { action: "queue-status"; queueStatus: QueueStatus }
   | { action: "queue-notify"; kind: "reminder" | "called" }
   | { action: "rejoin-decision"; approve: boolean }
-  | { action: "wa-log"; templateId: WaTemplateId };
+  | { action: "wa-log"; templateId: WaTemplateId }
+  | { action: "mark-test"; isTest: boolean };
+
+export type BulkOrderAction = "mark-test" | "unmark-test" | "delete" | "delete-all-test";
+
+export type BulkOrderResult = { id: string; ok: boolean; error?: string; filesRemoved?: number; fileErrors?: number };
 
 export type ToastAction = { label: string; run: () => void };
 
@@ -121,6 +126,8 @@ export type AdminValue = {
   reviewCharge: (id: string, chargeId: string, action: "approve" | "reject", reason?: string) => Promise<void>;
   adminUploadChargeProof: (id: string, chargeId: string, file: File) => Promise<string | null>;
   adminOrderAction: (id: string, action: AdminOrderAction) => Promise<void>;
+  bulkOrders: (action: BulkOrderAction, ids: string[], confirm?: string) => Promise<BulkOrderResult[]>;
+  deleteOrder: (id: string, confirm: string) => Promise<void>;
   saveBankAccounts: (accounts: BankAccount[]) => Promise<void>;
   saveWaSettings: (input: { waTemplates?: Record<string, string>; waPickupInfo?: string }) => Promise<void>;
   uploadQris: (file: File) => Promise<void>;

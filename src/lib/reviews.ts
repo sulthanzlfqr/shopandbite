@@ -10,6 +10,7 @@ export const HIDE_REASON_LABEL: Record<ReviewHideReason, string> = {
   abusive: "Kata kasar",
   "personal-data": "Data pribadi",
   irrelevant: "Tidak relevan",
+  "test-order": "Order tes",
 };
 
 export const REVIEW_STATUS_LABEL: Record<ReviewStatus, string> = {
@@ -79,8 +80,9 @@ export function photoKeyPattern(uid: string) {
   return new RegExp(`^review-photos/${uid.replace(/[^A-Za-z0-9_-]/g, "")}/[a-f0-9-]{36}\\.(jpg|png|webp)$`);
 }
 
-export function canReviewOrder(order: Pick<Order, "customerId" | "status"> | null | undefined, uid: string) {
+export function canReviewOrder(order: (Pick<Order, "customerId" | "status"> & { isTest?: boolean | null }) | null | undefined, uid: string) {
   if (!order || order.customerId !== uid) return { ok: false as const, error: "Pesanan gak ketemu.", status: 404 };
+  if (order.isTest === true) return { ok: false as const, error: "Order tes gak bisa diulas.", status: 409 };
   if (order.status !== "completed") return { ok: false as const, error: "Ulasan baru bisa dikasih setelah pesanan selesai.", status: 409 };
   return { ok: true as const };
 }

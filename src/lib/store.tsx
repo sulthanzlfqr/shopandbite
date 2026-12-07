@@ -294,6 +294,8 @@ const ADMIN_DEFAULTS: AdminValue = {
   reviewCharge: rejectAdmin,
   adminUploadChargeProof: () => Promise.resolve(null),
   adminOrderAction: rejectAdmin,
+  bulkOrders: rejectAdmin,
+  deleteOrder: rejectAdmin,
   saveBankAccounts: rejectAdmin,
   saveWaSettings: rejectAdmin,
   uploadQris: rejectAdmin,

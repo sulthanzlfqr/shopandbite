@@ -1,8 +1,8 @@
 import "server-only";
 
-import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, DeleteObjectsCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { localDelete, localGet, localHead, localPresign, localPut, localStorageDir } from "./storage/local";
+import { localDelete, localDeletePrefix, localGet, localHead, localPresign, localPut, localStorageDir } from "./storage/local";
 import { localUrl } from "./storage/local-sign";
 
 let client: S3Client | undefined;
@@ -81,6 +81,23 @@ export async function deleteObject(bucket: string, key: string) {
   } catch {
     return false;
   }
+}
+
+export async function deletePrefix(bucket: string, prefix: string) {
+  if (!prefix.endsWith("/") || prefix.length < 3) throw new Error("Prefix gak valid.");
+  if (local()) return localDeletePrefix(bucket, prefix);
+  let removed = 0;
+  let token: string | undefined;
+  do {
+    const page = await r2().send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token }));
+    const keys = (page.Contents ?? []).map((o) => o.Key).filter((k): k is string => !!k);
+    if (keys.length) {
+      await r2().send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true } }));
+      removed += keys.length;
+    }
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+  return removed;
 }
 
 export async function putObject(bucket: string, key: string, body: Buffer, contentType: string) {

@@ -7,6 +7,8 @@ import { Check, ChevronRight, ImageIcon, Loader2, MessageCircle, Printer, Refres
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { PrivateImage } from "@/components/admin/private-image";
 import { OrderTimeline } from "@/components/account/order-timeline";
+import { DrawerTestSection, SelectionBar, TestBadge } from "@/components/admin/test-order-tools";
+import { realOrders, visibleOrders } from "@/lib/test-orders";
 import { errorMessage } from "@/lib/api";
 import { CustomPlaceBadge, CustomPlaceInstagram, EmptyState, OrderStatusBadge, PaymentMethodBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
@@ -179,6 +181,13 @@ export function OrdersManager() {
   const nowIso = useNowIso();
   const [openId, setOpenId] = useState<string | null>(null);
   const [looking, setLooking] = useState(false);
+  const [hideTest, setHideTest] = useState(true);
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const base = useMemo(() => visibleOrders(orders, hideTest), [orders, hideTest]);
+  const togglePick = (id: string) => setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+  const openOrPick = (id: string) => (selecting ? togglePick(id) : setOpenId(id));
+  const stopSelecting = () => { setSelecting(false); setPicked([]); };
   const paramOpen = params.get("open");
 
   const [lastParam, setLastParam] = useState<string | null>(null);
@@ -191,7 +200,7 @@ export function OrdersManager() {
     const s = q.trim().toLowerCase();
     const rank = (o: Order) => (o.proofCheck ? CHECK_RANK[o.proofCheck.status] : 5);
     const deliverRank = (o: Order) => (o.status === "cancelled" || o.status === "completed" ? "9" : "0") + (o.deliverBy ?? "9999");
-    return [...orders]
+    return [...base]
       .sort((a, b) => (orderType === "prioritas" ? deliverRank(a).localeCompare(deliverRank(b)) : 0) || (payment === "awaiting" ? rank(a) - rank(b) : 0) || b.createdAt.localeCompare(a.createdAt))
       .filter((o) => status === "all" || (status === "cancel-request" ? hasPendingCancel(o) : statusKey(o, nowIso) === status))
       .filter((o) => payment === "all" || (payment === "awaiting" ? isAwaiting(o) : o.paymentStatus === payment))
@@ -199,7 +208,7 @@ export function OrdersManager() {
       .filter((o) => method === "all" || o.paymentMethod?.type === method)
       .filter((o) => orderType === "all" || (orderType === "needs-confirm" ? needsDadakanConfirmation(o, nowIso) : orderTypeOf(o) === orderType))
       .filter((o) => !s || `${o.id} ${o.customerName} ${o.whatsapp} ${o.city ?? ""}`.toLowerCase().includes(s));
-  }, [orders, q, status, payment, batchId, method, orderType, nowIso]);
+  }, [base, q, status, payment, batchId, method, orderType, nowIso]);
 
   const selected = orders.find((o) => o.id === openId) ?? null;
   const missingOpen = openId && !selected ? openId : null;
@@ -231,9 +240,12 @@ export function OrdersManager() {
       setLooking(false);
     }
   };
-  const needsAction = orders.filter(isAwaiting).length;
-  const cancelRequests = orders.filter(hasPendingCancel).length;
-  const confirmRequests = orders.filter((o) => needsDadakanConfirmation(o, nowIso)).length;
+  const needsAction = base.filter(isAwaiting).length;
+  const cancelRequests = base.filter(hasPendingCancel).length;
+  const confirmRequests = base.filter((o) => needsDadakanConfirmation(o, nowIso)).length;
+  const testCount = orders.length - realOrders(orders).length;
+  const visibleIds = filtered.map((o) => o.id);
+  const pickedVisible = picked.filter((id) => orders.some((o) => o.id === id));
 
   const filterControls = (
     <>
@@ -337,7 +349,17 @@ export function OrdersManager() {
         <div className="grid gap-3">{filterControls}</div>
       </Modal>
 
-      <p className="mb-3 text-sm text-ink/60">{filtered.length} dari {orders.length} order · {orderWindowDays} hari terakhir. Order lebih lama? Ketik Order ID lengkap lalu klik Cari order lama.</p>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" data-testid="hide-test" className="size-4 accent-pink-deep" checked={hideTest} onChange={(e) => setHideTest(e.target.checked)} />
+          Sembunyikan order tes{testCount ? ` (${testCount})` : ""}
+        </label>
+        <div className="flex flex-wrap gap-2">
+          {selecting && <button type="button" className="btn-ghost btn-sm min-h-11" onClick={() => setPicked(pickedVisible.length === visibleIds.length ? [] : visibleIds)}>{pickedVisible.length === visibleIds.length && visibleIds.length ? "Kosongkan pilihan" : "Pilih semua"}</button>}
+          <button type="button" data-testid="toggle-select" className={cn(selecting ? "btn-dark" : "btn-ghost", "btn-sm min-h-11")} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>{selecting ? "Selesai pilih" : "Pilih order"}</button>
+        </div>
+      </div>
+      <p className="mb-3 text-sm text-ink/60">{filtered.length} dari {base.length} order · {orderWindowDays} hari terakhir. Order lebih lama? Ketik Order ID lengkap lalu klik Cari order lama.</p>
 
       {/^SNB-\d{1,6}-[A-Z0-9]{4}$/i.test(q.trim()) && !orders.some((o) => o.id === q.trim().toUpperCase()) && (
         <button type="button" onClick={searchOld} disabled={looking} className="btn-ghost mb-4">
@@ -363,9 +385,9 @@ export function OrdersManager() {
               </thead>
               <tbody className="divide-y divide-ink/15">
                 {filtered.map((o) => (
-                  <tr key={o.id} onClick={() => setOpenId(o.id)} className="cursor-pointer transition hover:bg-cream">
+                  <tr key={o.id} data-testid="order-row" data-order={o.id} onClick={() => openOrPick(o.id)} className={cn("cursor-pointer transition hover:bg-cream", picked.includes(o.id) && "bg-pink-soft")}>
                     <td className="px-4 py-3">
-                      <p className="font-display font-bold">{o.id}</p>
+                      <p className="flex items-center gap-2 font-display font-bold">{selecting && <input type="checkbox" readOnly tabIndex={-1} aria-label={`Pilih ${o.id}`} checked={picked.includes(o.id)} className="pointer-events-none size-4 accent-pink-deep" />}{o.id} <TestBadge order={o} /></p>
                       <p className="text-xs text-ink/50">{formatDateTime(o.createdAt)}</p>
                     </td>
                     <td className="px-4 py-3">
@@ -394,7 +416,7 @@ export function OrdersManager() {
           <ul className="space-y-3 md:hidden">
             {filtered.map((o) => (
               <li key={o.id}>
-                <button type="button" onClick={() => setOpenId(o.id)} className="panel w-full p-4 text-left active:bg-cream">
+                <button type="button" data-testid="order-card" data-order={o.id} aria-pressed={selecting ? picked.includes(o.id) : undefined} onClick={() => openOrPick(o.id)} className={cn("panel w-full p-4 text-left active:bg-cream", picked.includes(o.id) && "!bg-pink-soft")}>
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="font-display font-bold">{o.id}</p>
@@ -404,6 +426,7 @@ export function OrdersManager() {
                     <p className="font-display font-bold tabular-nums">{rupiah(o.total)}</p>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-1.5">
+                    <TestBadge order={o} />
                     <TypeBadge order={o} />
                     <CustomPlaceBadge queue={o.queue} />
                     <ConfirmBadge order={o} nowIso={nowIso} />
@@ -422,6 +445,8 @@ export function OrdersManager() {
           </ul>
         </>
       )}
+
+      {selecting && <SelectionBar ids={pickedVisible} onClear={() => setPicked([])} onDone={stopSelecting} />}
 
       <OrderDrawer
         key={selected?.id ?? "none"}
@@ -464,6 +489,7 @@ function OrderDrawer({
     <Modal open={!!order} onClose={onClose} title={order.id} side>
       <div className="space-y-5">
         <div className="flex flex-wrap gap-2">
+          <TestBadge order={order} />
           <TypeBadge order={order} />
           <OrderStatusBadge order={order} nowIso={drawerNow} />
           <CancelBadge order={order} />
@@ -608,6 +634,8 @@ function OrderDrawer({
           <p className="kicker text-[10px] text-pink-deep">Order notes</p>
           <p className="mt-2 text-sm">{order.notes || <span className="text-ink/50">Tidak ada catatan.</span>}</p>
         </section>
+
+        <DrawerTestSection order={order} onDeleted={onClose} />
       </div>
     </Modal>
   );

@@ -52,6 +52,7 @@ beforeEach(async () => {
     await setDoc(doc(db, "restaurantRequests/req-pending"), { status: "pending", name: "Resto B" });
     await setDoc(doc(db, "restaurantRequests/req-pub/votes/alice"), { uid: "alice" });
     await setDoc(doc(db, "restaurantRequests/req-pub/votes/bob"), { uid: "bob" });
+    await setDoc(doc(db, "adminAudit/a1"), { action: "order-delete", orderId: "SNB-9-ZZZZ", by: "owner" });
   });
 });
 
@@ -162,6 +163,16 @@ describe("restaurantRequests", () => {
     await assertSucceeds(getDoc(doc(asUser("alice"), "restaurantRequests/req-pub/votes/alice")));
     await assertFails(getDoc(doc(asUser("alice"), "restaurantRequests/req-pub/votes/bob")));
     await assertFails(setDoc(doc(asUser("alice"), "restaurantRequests/req-pub/votes/alice"), { uid: "alice" }));
+  });
+});
+
+describe("adminAudit", () => {
+  it("log audit cuma bisa dibaca admin dan gak bisa diubah dari client", async () => {
+    await assertSucceeds(getDoc(doc(asAdmin(), "adminAudit/a1")));
+    await assertFails(getDoc(doc(asUser(), "adminAudit/a1")));
+    await assertFails(getDoc(doc(asGuest(), "adminAudit/a1")));
+    await assertFails(setDoc(doc(asAdmin(), "adminAudit/a2"), { action: "x" }));
+    await assertFails(setDoc(doc(asAdmin(), "adminAudit/a1"), { action: "edit" }));
   });
 });
 

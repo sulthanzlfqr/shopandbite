@@ -20,7 +20,7 @@ import { useCatalogValue } from "./catalog-provider";
 import { useBaseStore } from "./store";
 import { openWaSheet } from "./wa-sheet";
 import { followUpForAction, followUpForProof, followUpForUpdate, type WaTemplateId } from "./wa-templates";
-import { AdminContext, CatalogContext, OrdersContext, type AdminOrderAction, type AdminValue } from "./store-context";
+import { AdminContext, CatalogContext, OrdersContext, type AdminOrderAction, type AdminValue, type BulkOrderAction, type BulkOrderResult } from "./store-context";
 import type { BankAccount, Batch, Expense, ImageKind, Order, Product, Restaurant } from "./types";
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -133,6 +133,15 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     },
     [refreshExtra, offerWa],
   );
+
+  const bulkOrders = useCallback(async (action: BulkOrderAction, ids: string[], confirm?: string) => {
+    const res = await apiFetch<{ results: BulkOrderResult[] }>("/api/admin/orders/bulk", "POST", { action, ids, confirm });
+    return res.results;
+  }, []);
+
+  const deleteOrder = useCallback(async (id: string, confirm: string) => {
+    await apiFetch(`/api/admin/orders/${encodeURIComponent(id)}`, "DELETE", { confirm });
+  }, []);
 
   const saveBankAccounts = useCallback(async (accounts: BankAccount[]) => {
     await apiFetch("/api/admin/payment-settings", "PATCH", { bankAccounts: accounts });
@@ -412,6 +421,8 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     reviewCharge,
     adminUploadChargeProof,
     adminOrderAction,
+    bulkOrders,
+    deleteOrder,
     saveBankAccounts,
     saveWaSettings,
     uploadQris,
