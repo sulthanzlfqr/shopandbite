@@ -25,7 +25,7 @@ export default function WaTemplatesPage() {
   const valueOf = (id: WaTemplateId) => drafts[id] ?? templateText(id, paymentSettings);
   const pickupValue = pickup ?? paymentSettings.waPickupInfo;
   const dirty = Object.keys(drafts).length > 0 || pickup !== null;
-  const sample = sampleVars(nowMs || Date.parse("2026-12-19T09:00:00+07:00"));
+  const sample = sampleVars(nowMs || Date.parse("2026-12-19T09:00:00+07:00"), paymentSettings);
 
   const save = async () => {
     setError(null);

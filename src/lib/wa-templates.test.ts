@@ -47,7 +47,7 @@ const ctx = {
   nowMs: at("2026-12-19T09:00"),
   origin: "https://shopandbite.id",
   batches: [{ id: "b14", number: 14, name: "Natal", shoppingDate: "2026-12-19", deadline: "2026-12-18T21:00" }],
-  settings: { bankAccounts: [{ code: "bca", name: "BCA", accountNumber: "1234567890", accountName: "Shop and Bite" }], waTemplates: {}, waPickupInfo: "Jl. Cilaki 9, jam 16.00–18.00" },
+  settings: { bankAccounts: [{ code: "seabank", name: "SeaBank", accountNumber: "901643878319", accountName: "Putri Julietha" }, { code: "bca", name: "BCA", accountNumber: "2802465841", accountName: "Putri Julietha" }], waTemplates: {}, waPickupInfo: "Jl. Cilaki 9, jam 16.00–18.00" },
 };
 
 describe("format WA", () => {
@@ -119,9 +119,25 @@ describe("render template", () => {
     const msg = renderOrderMessage("a-payment-reminder", order(), ctx);
     assert.ok(msg.includes("Batas pembayaran *Jum, 18 Des 2026 · 21:00*"));
     const accepted = renderOrderMessage("a-order-accepted", order({ orderType: "prioritas", deliverBy: "2026-12-20T14:00", confirmation: { status: "accepted" } }), ctx);
-    assert.ok(accepted.includes("• BCA 1234567890 a.n. Shop and Bite"));
+    assert.ok(accepted.includes("Silakan transfer ke:\nSeaBank 901643878319 a.n. Putri Julietha\nBCA 2802465841 a.n. Putri Julietha\natau scan QRIS"));
     assert.ok(accepted.includes("*Diantar sebelum:* 14:00"));
     assert.ok(!accepted.includes("Mohon selesaikan pembayaran sebelum"));
+  });
+
+  it("{rekening} selalu dari settings, satu rekening per baris tanpa bullet", () => {
+    const charge = renderOrderMessage("a-extra-charge", order({ paymentStatus: "paid", extraCharges: [{ id: "c1", reason: "Varian", amount: 3000, status: "unpaid", createdAt: "2026-12-19T09:00", createdBy: "a" }] }), ctx);
+    assert.ok(charge.includes("SeaBank 901643878319 a.n. Putri Julietha\nBCA 2802465841 a.n. Putri Julietha"));
+    assert.ok(!charge.includes("Shop and Bite\n"));
+    assert.ok(!charge.includes("• SeaBank"));
+    const custom = renderOrderMessage("a-order-accepted", order({ orderType: "dadakan", confirmation: { status: "accepted" } }), { ...ctx, settings: { ...ctx.settings, bankAccounts: [{ code: "bni", name: "BNI", accountNumber: "1487363213", accountName: "Putri Julietha" }] } });
+    assert.ok(custom.includes("Silakan transfer ke:\nBNI 1487363213 a.n. Putri Julietha\natau scan QRIS"));
+    const noSettings = renderOrderMessage("a-order-accepted", order({ orderType: "dadakan", confirmation: { status: "accepted" } }), { ...ctx, settings: null });
+    assert.ok(noSettings.includes("SeaBank 901643878319 a.n. Putri Julietha\nBCA 2802465841 a.n. Putri Julietha\nBNI 1487363213 a.n. Putri Julietha"));
+  });
+
+  it("contoh {rekening} di halaman template pakai rekening dari settings", () => {
+    assert.equal(sampleVars(at("2026-12-19T09:00")).rekening, "SeaBank 901643878319 a.n. Putri Julietha\nBCA 2802465841 a.n. Putri Julietha\nBNI 1487363213 a.n. Putri Julietha");
+    assert.equal(sampleVars(at("2026-12-19T09:00"), { bankAccounts: [{ code: "bca", name: "BCA", accountNumber: "2802465841", accountName: "Putri Julietha" }] }).rekening, "BCA 2802465841 a.n. Putri Julietha");
   });
 
   it("pembatalan disetujui: info refund cuma kalau sudah bayar", () => {

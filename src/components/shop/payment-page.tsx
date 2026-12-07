@@ -10,7 +10,7 @@ import { ProofUpload } from "@/components/shop/proof-upload";
 import { EmptyState, OrderStatusBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
 import { CONTACT, SHIPPING_NOTE } from "@/lib/config";
-import { cn, formatDateTime, paymentMethodLabel, rupiah } from "@/lib/format";
+import { bankOwner, cn, formatDateTime, paymentMethodLabel, rupiah } from "@/lib/format";
 import { dadakanPaymentOpen, ORDER_TYPE_LABEL, orderTypeOf } from "@/lib/dadakan";
 import { modifierLabel } from "@/lib/modifiers";
 import { useStore } from "@/lib/store";
@@ -168,7 +168,7 @@ export function PaymentPage() {
                       <div className="min-w-0">
                         <p className="text-[11px] text-ink/60 uppercase">Nomor rekening</p>
                         <p className="font-display text-xl font-bold tracking-wide break-all">{bank.accountNumber}</p>
-                        <p className="text-xs text-ink/70">a.n. {bank.accountName}</p>
+                        <p className="text-xs text-ink/70">{bankOwner(bank)}</p>
                       </div>
                       {copyBtn(bank.accountNumber, "acc", "Salin nomor")}
                     </div>

@@ -103,6 +103,18 @@ export const PAYMENT_STATUS_ID: Record<PaymentStatus, string> = {
   refunded: "Dana dikembalikan",
 };
 
+export function bankOwner(b: Pick<BankAccount, "accountName">) {
+  return `a.n. ${b.accountName}`;
+}
+
+export function bankAccountLine(b: Pick<BankAccount, "name" | "accountNumber" | "accountName">) {
+  return `${b.name} ${b.accountNumber} ${bankOwner(b)}`;
+}
+
+export function bankAccountLines(accounts: Pick<BankAccount, "name" | "accountNumber" | "accountName">[] | null | undefined) {
+  return (accounts ?? DEFAULT_BANK_ACCOUNTS).map(bankAccountLine).join("\n");
+}
+
 export function paymentMethodLabel(m?: PaymentMethod, banks: BankAccount[] = DEFAULT_BANK_ACCOUNTS) {
   if (!m) return "-";
   if (m.type === "qris") return "QRIS";

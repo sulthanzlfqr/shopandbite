@@ -1,5 +1,6 @@
 import { DEFAULT_CALLED_TEMPLATE, DEFAULT_REJOIN_MINUTES, DEFAULT_REMINDER_TEMPLATE } from "./antri";
-import { OWNER_WHATSAPP, paymentMethodLabel, rupiah } from "./format";
+import { DEFAULT_BANK_ACCOUNTS } from "./config";
+import { bankAccountLines, OWNER_WHATSAPP, paymentMethodLabel, rupiah } from "./format";
 import { ORDER_TYPE_LABEL, orderTypeOf, scheduledDateOf } from "./dadakan";
 import { cheaperRefundTotal, fulfilledQtyOf, outstandingCharges, shortageOf, stockRefundTotal } from "./price-adjust";
 import { shortageHandling } from "./shortage";
@@ -20,7 +21,7 @@ export const WA_PLACEHOLDERS = [
   { key: "potongan", label: "Potongan voucher", sample: "Rp5.000" },
   { key: "total", label: "Total pembayaran", sample: "Rp113.000" },
   { key: "metodeBayar", label: "Metode bayar", sample: "Transfer BCA" },
-  { key: "rekening", label: "Daftar rekening", sample: "• BCA 1234567890 a.n. Shop and Bite" },
+  { key: "rekening", label: "Daftar rekening dari menu Pembayaran", sample: bankAccountLines(DEFAULT_BANK_ACCOUNTS) },
   { key: "batasBayar", label: "Batas pembayaran", sample: "Jum, 18 Des 2026 · 21:00" },
   { key: "tanggalBelanja", label: "Tanggal belanja / jadwal", sample: "Sab, 19 Des 2026" },
   { key: "jamAntar", label: "Jam antar (prioritas)", sample: "14:00" },
@@ -272,7 +273,7 @@ export function orderVars(order: Order, ctx: WaContext): WaVars {
   const type = orderTypeOf(order);
   const batch = ctx.batches?.find((b) => b.id === order.batchId);
   const origin = (ctx.origin ?? waOrigin()).replace(/\/+$/, "");
-  const banks = ctx.settings?.bankAccounts ?? [];
+  const banks = ctx.settings?.bankAccounts ?? DEFAULT_BANK_ACCOUNTS;
   const q = order.queue;
   const charges = outstandingCharges(order).reduce((s, c) => s + c.amount, 0);
   const paid = order.paymentStatus === "paid";
@@ -291,7 +292,7 @@ export function orderVars(order: Order, ctx: WaContext): WaVars {
     potongan: order.voucherDiscount ? rupiah(order.voucherDiscount) : "",
     total: rupiah(order.total ?? 0),
     metodeBayar: paymentMethodLabel(order.paymentMethod, banks.length ? banks : undefined),
-    rekening: banks.map((b) => `• ${b.name} ${b.accountNumber} a.n. ${b.accountName}`).join("\n"),
+    rekening: bankAccountLines(banks),
     batasBayar: type === "batch" && batch?.deadline ? waDateTime(batch.deadline) : "",
     tanggalBelanja: waDate(scheduled),
     jamAntar: type === "prioritas" && order.deliverBy ? order.deliverBy.slice(11, 16) : "",
@@ -346,10 +347,11 @@ export function renderMessage(id: WaTemplateId, vars: WaVars, settings?: Templat
   return message;
 }
 
-export function sampleVars(nowMs: number): WaVars {
+export function sampleVars(nowMs: number, settings?: Partial<Pick<PaymentSettings, "bankAccounts">> | null): WaVars {
   const out: WaVars = {};
   for (const p of WA_PLACEHOLDERS) out[p.key] = p.sample;
   out.sapaan = greeting(nowMs);
+  if (settings?.bankAccounts) out.rekening = bankAccountLines(settings.bankAccounts);
   return out;
 }
 

@@ -6,7 +6,7 @@ import { FoodImage } from "@/components/food-image";
 import { BankTile } from "@/components/payment-picker";
 import { errorMessage } from "@/lib/api";
 import { chargeCanUpload, MAX_CHARGE_UPLOADS } from "@/lib/extra-charges";
-import { cn, formatDateTime, rupiah } from "@/lib/format";
+import { bankOwner, cn, formatDateTime, rupiah } from "@/lib/format";
 import { CHARGE_STATUS_LABEL, chargesOf } from "@/lib/price-adjust";
 import { PROOF_TYPES, MAX_PROOF_SIZE } from "@/lib/proof/rules";
 import { useStore } from "@/lib/store";
@@ -111,7 +111,7 @@ export function ExtraChargePay({ order, className }: { order: Order; className?:
               <BankTile code={b.code} name={b.name} className="h-9 min-w-16" />
               <div className="min-w-0 flex-1">
                 <p className="font-display font-bold tracking-wide break-all">{b.accountNumber}</p>
-                <p className="text-xs text-ink/70">a.n. {b.accountName}</p>
+                <p className="text-xs text-ink/70">{bankOwner(b)}</p>
               </div>
               <button type="button" onClick={() => copy(b.accountNumber, b.code)} className="btn-ghost btn-sm min-h-11 shrink-0" aria-label={`Salin nomor ${b.name}`}>
                 {copied === b.code ? <Check className="size-4" /> : <Copy className="size-4" />}
