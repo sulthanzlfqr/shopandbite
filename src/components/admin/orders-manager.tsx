@@ -17,6 +17,7 @@ import { useStore, type AdminOrderAction } from "@/lib/store";
 import { chargeTotals, completionNeedsConfirm, moneySummary, OUTSTANDING_COMPLETE_MESSAGE, outstandingCharges, pendingItemRefunds } from "@/lib/price-adjust";
 import { EMPTY_REPLACEMENT, ReplacementPicker, replacementDraftError, type ReplacementDraft } from "@/components/admin/replacement-picker";
 import { ExtraChargesSection } from "@/components/admin/extra-charges-admin";
+import { AntriNotifyTools } from "@/components/admin/antri-tools";
 import { AWAITING_VERIFICATION, MAX_PROOF_UPLOADS } from "@/lib/proof/rules";
 import { adminProofBlock } from "@/lib/proof/admin-upload";
 import { dadakanStage, isDadakan, needsDadakanConfirmation, ORDER_TYPE_LABEL, orderTypeOf, scheduledDateOf } from "@/lib/dadakan";
@@ -1038,6 +1039,7 @@ function AntriStatusControls({ order, onCancel }: { order: Order; onCancel: () =
       ) : (
         <p className="mt-1 text-xs text-ink/60">Gak ada aksi status lagi buat tahap ini.</p>
       )}
+      <AntriNotifyTools order={order} />
     </div>
   );
 }

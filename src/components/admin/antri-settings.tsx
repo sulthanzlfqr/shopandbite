@@ -4,13 +4,13 @@ import { useState } from "react";
 import { Loader2, Save, Trash2, Users } from "lucide-react";
 import { NumberInput } from "@/components/number-input";
 import { apiFetch, errorMessage } from "@/lib/api";
-import { ANTRI_LIMITS } from "@/lib/antri";
+import { ANTRI_LIMITS, TEMPLATE_PLACEHOLDERS } from "@/lib/antri";
 import { formatDay } from "@/lib/format";
 import { numberError } from "@/lib/number-input";
 import { useStore } from "@/lib/store";
 import type { AntriPrices, AntriSettings } from "@/lib/types";
 
-type Draft = { acceptAntri: boolean; confirmHours: number | null; largeFrom: number | null; prices: Record<keyof AntriPrices, number | null>; holidays: string[] };
+type Draft = { acceptAntri: boolean; confirmHours: number | null; largeFrom: number | null; prices: Record<keyof AntriPrices, number | null>; holidays: string[]; rejoinMinutes: number | null; reminderTemplate: string; calledTemplate: string };
 
 const PRICE_FIELDS: { key: keyof AntriPrices; label: string }[] = [
   { key: "weekdaySmall", label: "Weekday, rombongan kecil" },
@@ -20,7 +20,7 @@ const PRICE_FIELDS: { key: keyof AntriPrices; label: string }[] = [
 ];
 
 function toDraft(s: AntriSettings): Draft {
-  return { acceptAntri: s.acceptAntri, confirmHours: s.confirmHours, largeFrom: s.largeFrom, prices: { ...s.prices }, holidays: [...s.holidays] };
+  return { acceptAntri: s.acceptAntri, confirmHours: s.confirmHours, largeFrom: s.largeFrom, prices: { ...s.prices }, holidays: [...s.holidays], rejoinMinutes: s.rejoinMinutes, reminderTemplate: s.reminderTemplate, calledTemplate: s.calledTemplate };
 }
 
 function AntriForm({ initial, ready }: { initial: AntriSettings; ready: boolean }) {
@@ -36,12 +36,14 @@ function AntriForm({ initial, ready }: { initial: AntriSettings; ready: boolean 
     const problems = [
       numberError(d.confirmHours, ANTRI_LIMITS.confirmHours),
       numberError(d.largeFrom, ANTRI_LIMITS.largeFrom),
+      numberError(d.rejoinMinutes, ANTRI_LIMITS.rejoinMinutes),
+      ...[d.reminderTemplate, d.calledTemplate].map((t) => (t.trim().length < ANTRI_LIMITS.template.min || t.trim().length > ANTRI_LIMITS.template.max ? "template" : null)),
       ...PRICE_FIELDS.map((f) => numberError(d.prices[f.key], ANTRI_LIMITS.price, true)),
     ].filter(Boolean);
-    if (problems.length) return setError("Cek lagi angka yang merah.");
+    if (problems.length) return setError(`Cek lagi angka yang merah. Template pesan ${ANTRI_LIMITS.template.min}–${ANTRI_LIMITS.template.max} karakter.`);
     setSaving(true);
     try {
-      await apiFetch("/api/admin/payment-settings", "PATCH", { antri: { acceptAntri: d.acceptAntri, confirmHours: d.confirmHours, largeFrom: d.largeFrom, prices: d.prices, holidays: d.holidays } });
+      await apiFetch("/api/admin/payment-settings", "PATCH", { antri: { acceptAntri: d.acceptAntri, confirmHours: d.confirmHours, largeFrom: d.largeFrom, prices: d.prices, holidays: d.holidays, rejoinMinutes: d.rejoinMinutes, reminderTemplate: d.reminderTemplate.trim(), calledTemplate: d.calledTemplate.trim() } });
       setDirty(false);
       notify("Pengaturan jasa antri disimpan");
     } catch (err) {
@@ -99,6 +101,21 @@ function AntriForm({ initial, ready }: { initial: AntriSettings; ready: boolean 
             ))}
           </ul>
         )}
+      </div>
+      <div className="mt-5 space-y-4">
+        <div className="max-w-xs">
+          <label className="label" htmlFor="antri-rejoin">Batas minta masuk antrian lagi (menit setelah hangus)</label>
+          <NumberInput id="antri-rejoin" {...ANTRI_LIMITS.rejoinMinutes} value={d.rejoinMinutes} disabled={!ready} onValueChange={(n) => set({ rejoinMinutes: n })} />
+        </div>
+        <div>
+          <label className="label" htmlFor="antri-reminder-tpl">Template pengingat 30 menit</label>
+          <textarea id="antri-reminder-tpl" className="input min-h-28" maxLength={ANTRI_LIMITS.template.max} value={d.reminderTemplate} disabled={!ready} onChange={(e) => set({ reminderTemplate: e.target.value })} />
+        </div>
+        <div>
+          <label className="label" htmlFor="antri-called-tpl">Template giliran dipanggil</label>
+          <textarea id="antri-called-tpl" className="input min-h-28" maxLength={ANTRI_LIMITS.template.max} value={d.calledTemplate} disabled={!ready} onChange={(e) => set({ calledTemplate: e.target.value })} />
+        </div>
+        <p className="text-xs text-ink/60">Placeholder: {TEMPLATE_PLACEHOLDERS.join(", ")}. {"{jam}"} diisi jam datang customer.</p>
       </div>
       {error && <p className="mt-2 text-sm font-medium text-red-700">{error}</p>}
       <button type="button" className="btn-primary btn-sm mt-4 min-h-11" onClick={save} disabled={!dirty || saving}>

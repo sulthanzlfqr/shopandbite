@@ -31,7 +31,9 @@ export type AdminOrderAction =
   | { action: "reset-proof-uploads" }
   | { action: "accept-dadakan"; scheduledDate?: string; deliverBy?: string }
   | { action: "reject-dadakan"; note: string }
-  | { action: "queue-status"; queueStatus: QueueStatus };
+  | { action: "queue-status"; queueStatus: QueueStatus }
+  | { action: "queue-notify"; kind: "reminder" | "called" }
+  | { action: "rejoin-decision"; approve: boolean };
 
 export type NewQueueOrderInput = {
   placeId: string;

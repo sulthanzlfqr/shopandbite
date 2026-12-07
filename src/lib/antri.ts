@@ -2,30 +2,36 @@ import { formatDay, normalizePhone, rupiah } from "./format";
 import { chooseModifiers, validateModifierGroups } from "./modifiers";
 import { parseOpeningHours, validateOpeningHours } from "./opening-hours";
 import { normalizeInstagram } from "./restaurant-info";
-import type { AntriPrices, AntriSettings, ModifierGroup, Order, OrderQueue, QueueCustomPlace, QueueMenuItem, QueuePlace, QueuePreOrderLine, QueueStatus } from "./types";
+import type { AntriPrices, AntriSettings, ModifierGroup, Order, OrderQueue, QueueCustomPlace, QueueMenuItem, QueuePlace, QueuePreOrderLine, QueueRejoinRequest, QueueStatus } from "./types";
 
 export const DEFAULT_ANTRI_PRICES: AntriPrices = { weekdaySmall: 55000, weekdayLarge: 65000, weekendSmall: 65000, weekendLarge: 75000 };
-export const DEFAULT_ANTRI_SETTINGS: AntriSettings = { acceptAntri: true, confirmHours: 3, largeFrom: 6, prices: DEFAULT_ANTRI_PRICES, holidays: [] };
+export const DEFAULT_REMINDER_TEMPLATE = "Halo kak {nama}! Dari Shop and Bite nih 👋 Antrian atas nama {nama antrian} di {tempat} kira-kira 30 menit lagi dipanggil. Yuk siap-siap jalan ke sana ya, biar gak hangus. Kalau ada kendala, kabarin kami di sini.";
+export const DEFAULT_CALLED_TEMPLATE = "Kak {nama}, antrian atas nama {nama antrian} di {tempat} udah dipanggil sekarang! Langsung ke meja/kasir ya. Kalau belum sampai, kabarin kami secepatnya.";
+export const DEFAULT_REJOIN_MINUTES = 5;
+export const TEMPLATE_PLACEHOLDERS = ["{nama}", "{nama antrian}", "{tempat}", "{jam}"] as const;
+export const DEFAULT_ANTRI_SETTINGS: AntriSettings = { acceptAntri: true, confirmHours: 3, largeFrom: 6, prices: DEFAULT_ANTRI_PRICES, holidays: [], rejoinMinutes: DEFAULT_REJOIN_MINUTES, reminderTemplate: DEFAULT_REMINDER_TEMPLATE, calledTemplate: DEFAULT_CALLED_TEMPLATE };
 export const ANTRI_LIMITS = {
   confirmHours: { min: 1, max: 72 },
   largeFrom: { min: 2, max: 50 },
   price: { min: 0, max: 5_000_000 },
+  rejoinMinutes: { min: 1, max: 30 },
+  template: { min: 10, max: 600 },
 } as const;
 export const MAX_HOLIDAYS = 200;
 export const DEFAULT_MAX_PEOPLE = 20;
 export const MAX_PREORDER_LINES = 30;
 export const ANTRI_MAX_DAYS_AHEAD = 30;
 
-export const ANTRI_TERMS_VERSION = "2026-12-06-antri";
+export const ANTRI_TERMS_VERSION = "2026-12-07-antri";
 
-export function antriTerms(prices: AntriPrices = DEFAULT_ANTRI_PRICES, largeFrom = 6) {
+export function antriTerms(prices: AntriPrices = DEFAULT_ANTRI_PRICES, largeFrom = 6, rejoinMinutes = DEFAULT_REJOIN_MINUTES) {
   return [
     "Kami mengantrikan namamu untuk dine in di resto pilihan. Harga sudah termasuk jasa antri, belum termasuk makanan yang kamu pesan di tempat.",
     `Harga: weekday ${rupiah(prices.weekdaySmall)} (sampai ${largeFrom - 1} orang) / ${rupiah(prices.weekdayLarge)} (${largeFrom} orang ke atas). Weekend & tanggal merah ${rupiah(prices.weekendSmall)} / ${rupiah(prices.weekendLarge)}.`,
     "Pre-order makanan (kalau ada) dibayar di muka bersama biaya antri, nanti kami pesankan dan bayarkan.",
     "Admin konfirmasi dulu ketersediaannya, kamu bayar setelah dikonfirmasi.",
     "Kalau kami sudah mulai antri, pesanan gak bisa dibatalkan dan gak bisa direfund.",
-    "Kalau kamu gak jadi datang, terlambat, atau antrian sudah dipanggil tapi kamu belum ada, antrian hangus dan gak bisa direfund.",
+    `Kalau kamu gak jadi datang, terlambat, atau antrian udah dipanggil tapi kamu belum ada, antrian hangus dan gak bisa direfund. Kalau kamu udah hampir sampai, kamu bisa minta masuk antrian lagi maksimal ${rejoinMinutes} menit setelah status hangus, tergantung kondisi di resto.`,
   ];
 }
 
@@ -82,7 +88,16 @@ export function parseAntriSettings(raw: unknown): AntriSettings {
       weekendLarge: intIn(p.weekendLarge, ANTRI_LIMITS.price, d.prices.weekendLarge),
     },
     holidays: cleanHolidays(data.holidays),
+    rejoinMinutes: intIn(data.antriRejoinMinutes, ANTRI_LIMITS.rejoinMinutes, d.rejoinMinutes),
+    reminderTemplate: cleanTemplate(data.antriReminderTemplate) ?? d.reminderTemplate,
+    calledTemplate: cleanTemplate(data.antriCalledTemplate) ?? d.calledTemplate,
   };
+}
+
+function cleanTemplate(raw: unknown) {
+  if (typeof raw !== "string") return null;
+  const t = raw.trim();
+  return t.length >= ANTRI_LIMITS.template.min && t.length <= ANTRI_LIMITS.template.max ? t : null;
 }
 
 const PRICE_LABEL: Record<keyof AntriPrices, string> = {
@@ -103,6 +118,7 @@ export function validateAntriSettings(raw: unknown): Record<string, unknown> | {
   const ints = [
     ["confirmHours", "antriConfirmHours", "Batas konfirmasi", ANTRI_LIMITS.confirmHours],
     ["largeFrom", "antriLargeFrom", "Batas rombongan besar", ANTRI_LIMITS.largeFrom],
+    ["rejoinMinutes", "antriRejoinMinutes", "Batas minta masuk antrian lagi", ANTRI_LIMITS.rejoinMinutes],
   ] as const;
   for (const [key, stored, label, limit] of ints) {
     const v = body[key];
@@ -127,6 +143,17 @@ export function validateAntriSettings(raw: unknown): Record<string, unknown> | {
     const bad = body.holidays.find((h) => !validDate(h));
     if (bad !== undefined) return { error: `Tanggal merah ${String(bad)} gak valid. Pakai format YYYY-MM-DD.` };
     patch.holidays = cleanHolidays(body.holidays);
+  }
+  const templates = [
+    ["reminderTemplate", "antriReminderTemplate", "Template pengingat 30 menit"],
+    ["calledTemplate", "antriCalledTemplate", "Template giliran dipanggil"],
+  ] as const;
+  for (const [key, stored, label] of templates) {
+    const v = body[key];
+    if (v === undefined) continue;
+    const clean = cleanTemplate(v);
+    if (!clean) return { error: `${label} ${ANTRI_LIMITS.template.min}–${ANTRI_LIMITS.template.max} karakter.` };
+    patch[stored] = clean;
   }
   return patch;
 }
@@ -278,7 +305,7 @@ export function queueStatusUpdate(order: QueueOrder | undefined, next: unknown, 
   const finished = to === "done" || to === "forfeited";
   return {
     patch: {
-      queue: { ...order.queue, status: to, statusAt: input.now, statusBy: input.by },
+      queue: { ...order.queue, status: to, statusAt: input.now, statusBy: input.by, ...(to === "forfeited" ? { forfeitedAt: input.now } : {}) },
       ...(finished ? { status: "completed" } : order.status !== "processing" && order.paymentStatus === "paid" ? { status: "processing" } : {}),
     },
   };
@@ -331,4 +358,74 @@ export function validateQueuePlace(raw: unknown, restaurants: { id: string; name
   }
   if (preOrder.enabled && !useRestaurantMenu && menu.length === 0) return { error: "Tambahin minimal satu menu pre-order, atau pakai menu resto." };
   return { name, restaurantId, address, instagram, openingHours, active: b.active !== false, customerNote, maxPeople, preOrder, useRestaurantMenu, menu };
+}
+
+export type TemplateVars = { nama: string; namaAntrian: string; tempat: string; jam: string };
+
+export function fillTemplate(template: string, vars: TemplateVars) {
+  return template
+    .split("{nama antrian}").join(vars.namaAntrian)
+    .split("{nama}").join(vars.nama)
+    .split("{tempat}").join(vars.tempat)
+    .split("{jam}").join(vars.jam);
+}
+
+export function queueTemplateVars(order: Pick<Order, "customerName"> & { queue: Pick<OrderQueue, "queueName" | "placeName" | "arrivalTime"> }): TemplateVars {
+  return { nama: order.customerName, namaAntrian: order.queue.queueName, tempat: order.queue.placeName, jam: order.queue.arrivalTime };
+}
+
+export type QueueNotifyKind = "reminder" | "called";
+
+export const QUEUE_NOTIFY_STATUS: Record<QueueNotifyKind, QueueStatus> = { reminder: "queueing", called: "called" };
+
+export function queueNotifyUpdate(order: QueueOrder | undefined, kind: unknown, now: string): { patch: Record<string, unknown> } | { status: number; error: string } {
+  if (!order || order.orderType !== "antri" || !order.queue) return { status: 404, error: "Pesanan jasa antri gak ketemu." };
+  if (kind !== "reminder" && kind !== "called") return { status: 400, error: "Jenis pesan gak valid." };
+  if (order.queue.status !== QUEUE_NOTIFY_STATUS[kind]) return { status: 409, error: kind === "reminder" ? "Pengingat cuma bisa dikirim waktu lagi diantriin." : "Kabar giliran cuma bisa dikirim waktu giliran dipanggil." };
+  return { patch: { queue: { ...order.queue, [kind === "reminder" ? "reminderSentAt" : "calledNotifiedAt"]: now } } };
+}
+
+function localMs(iso: string | undefined | null) {
+  if (!iso) return null;
+  const ms = Date.parse(`${iso.slice(0, 16)}:00+07:00`);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+export function rejoinDeadlineMs(queue: Pick<OrderQueue, "forfeitedAt" | "statusAt"> | null | undefined, minutes: number) {
+  const start = localMs(queue?.forfeitedAt ?? null);
+  return start === null ? null : start + minutes * 60_000;
+}
+
+export function rejoinSecondsLeft(order: Partial<Pick<Order, "orderType" | "queue" | "status">>, minutes: number, nowMs: number) {
+  const q = order.queue;
+  if (order.orderType !== "antri" || !q || q.status !== "forfeited") return 0;
+  if (q.rejoinRequest && q.rejoinRequest.forfeitedAt === q.forfeitedAt) return 0;
+  const deadline = rejoinDeadlineMs(q, minutes);
+  if (deadline === null) return 0;
+  return Math.max(0, Math.floor((deadline - nowMs) / 1000));
+}
+
+export function requestRejoin(order: (QueueOrder & Partial<Pick<Order, "customerId">>) | undefined, uid: string, minutes: number, now: string, nowMs: number): { patch: Record<string, unknown>; request: QueueRejoinRequest } | { status: number; error: string } {
+  if (!order || order.customerId !== uid || order.orderType !== "antri" || !order.queue) return { status: 404, error: "Pesanan jasa antri gak ketemu." };
+  const q = order.queue;
+  if (q.status !== "forfeited" || !q.forfeitedAt) return { status: 409, error: "Antrian ini gak lagi hangus." };
+  if (q.rejoinRequest && q.rejoinRequest.forfeitedAt === q.forfeitedAt) return { status: 409, error: q.rejoinRequest.status === "pending" ? "Permintaan kamu lagi dicek admin." : "Kamu udah minta masuk antrian lagi." };
+  if (rejoinSecondsLeft(order, minutes, nowMs) <= 0) return { status: 410, error: `Batas ${minutes} menit buat minta masuk antrian lagi udah lewat.` };
+  const request: QueueRejoinRequest = { forfeitedAt: q.forfeitedAt, requestedAt: now, status: "pending" };
+  return { patch: { queue: { ...q, rejoinRequest: request } }, request };
+}
+
+export function decideRejoin(order: QueueOrder | undefined, input: { approve: unknown; minutes: number; by: string; now: string }): { patch: Record<string, unknown> } | { status: number; error: string } {
+  if (!order || order.orderType !== "antri" || !order.queue) return { status: 404, error: "Pesanan jasa antri gak ketemu." };
+  const q = order.queue;
+  const req = q.rejoinRequest;
+  if (!req || req.status !== "pending" || q.status !== "forfeited" || req.forfeitedAt !== q.forfeitedAt) return { status: 409, error: "Gak ada permintaan masuk antrian lagi yang perlu diputuskan." };
+  if (typeof input.approve !== "boolean") return { status: 400, error: "Pilih masukin lagi atau tolak." };
+  const decided: QueueRejoinRequest = { ...req, status: input.approve ? "approved" : "rejected", decidedAt: input.now, decidedBy: input.by };
+  if (!input.approve) return { patch: { queue: { ...q, rejoinRequest: decided } } };
+  const requested = localMs(req.requestedAt);
+  const deadline = rejoinDeadlineMs(q, input.minutes);
+  if (requested === null || deadline === null || requested > deadline) return { status: 409, error: `Permintaan dibuat lewat dari ${input.minutes} menit setelah hangus, jadi gak bisa dimasukin lagi.` };
+  if (order.paymentStatus !== "paid") return { status: 409, error: "Pembayaran belum lunas." };
+  return { patch: { status: "processing", queue: { ...q, status: "queueing", statusAt: input.now, statusBy: input.by, rejoinRequest: decided } } };
 }

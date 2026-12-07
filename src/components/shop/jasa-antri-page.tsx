@@ -27,7 +27,7 @@ type Errors = Partial<Record<"place" | "customName" | "customIg" | "name" | "wha
 function AntriTermsModal({ onClose, onAccept, busy }: { onClose: () => void; onAccept: () => void; busy: boolean }) {
   const { paymentSettings } = useStore();
   const [agreed, setAgreed] = useState(false);
-  const terms = antriTerms(paymentSettings.antri.prices, paymentSettings.antri.largeFrom);
+  const terms = antriTerms(paymentSettings.antri.prices, paymentSettings.antri.largeFrom, paymentSettings.antri.rejoinMinutes);
   return (
     <Modal
       open

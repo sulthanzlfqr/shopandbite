@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ExternalLink, Loader2, MessageCircle, Pencil, Plus, Trash2 } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { ModifierEditor } from "@/components/admin/modifier-editor";
+import { AntriNotifyTools } from "@/components/admin/antri-tools";
 import { OpeningHoursEditor } from "@/components/admin/opening-hours-editor";
 import { NumberInput } from "@/components/number-input";
 import { CustomPlaceBadge, CustomPlaceInstagram, EmptyState, PaymentStatusBadge } from "@/components/ui";
@@ -93,6 +94,7 @@ function QueueCard({ order }: { order: Order }) {
           ))}
         </div>
       )}
+      <AntriNotifyTools order={order} />
       {!paid && order.status !== "cancelled" && q.status === "scheduled" && <p className="mt-2 text-xs text-ink/60">Mulai antri bisa setelah pembayaran lunas.</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         <a href={waLink(`Halo ${q.queueName}, ini admin Shop and Bite soal jasa antri #${order.id} di ${q.placeName}.`, q.whatsapp)} target="_blank" rel="noreferrer" className="btn-ghost btn-sm min-h-11"><MessageCircle className="size-4" /> WA customer</a>

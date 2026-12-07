@@ -14,6 +14,7 @@ import { modifierLabel } from "@/lib/modifiers";
 import { ReorderModal } from "@/components/account/reorder-modal";
 import { ReviewForm } from "@/components/shop/review-form";
 import { CompleteOrderCard } from "@/components/account/complete-order";
+import { RejoinQueue } from "@/components/account/rejoin-queue";
 import { useOrderReviewed } from "@/lib/data/reviews";
 import { canReorder } from "@/lib/reorder";
 import { Modal } from "@/components/modal";
@@ -526,6 +527,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
             </ul>
           )}
           {order.queue.status === "called" && <p className="mt-2 rounded-md bg-yellow px-3 py-2 text-sm font-semibold">Giliranmu dipanggil! Segera datang ya, antrian bisa hangus kalau kamu belum ada.</p>}
+          <RejoinQueue order={order} minutes={paymentSettings.antri.rejoinMinutes} />
           <a href={waLink(`Halo admin Shop and Bite, aku mau tanya soal jasa antri #${order.id} di ${order.queue.placeName}.`)} target="_blank" rel="noreferrer" className="btn-primary btn-sm mt-3 min-h-11 !bg-green">
             <MessageCircle className="size-4" /> Chat admin di WhatsApp
           </a>

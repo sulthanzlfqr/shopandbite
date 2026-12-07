@@ -251,6 +251,19 @@ export type AntriSettings = {
   largeFrom: number;
   prices: AntriPrices;
   holidays: string[];
+  rejoinMinutes: number;
+  reminderTemplate: string;
+  calledTemplate: string;
+};
+
+export type QueueRejoinStatus = "pending" | "approved" | "rejected";
+
+export type QueueRejoinRequest = {
+  forfeitedAt: string;
+  requestedAt: string;
+  status: QueueRejoinStatus;
+  decidedAt?: string;
+  decidedBy?: string;
 };
 
 export type PaymentSettings = {
@@ -328,6 +341,10 @@ export type OrderQueue = {
   preOrder: QueuePreOrderLine[];
   preOrderTotal: number;
   termsVersion: string;
+  forfeitedAt?: string;
+  reminderSentAt?: string;
+  calledNotifiedAt?: string;
+  rejoinRequest?: QueueRejoinRequest | null;
 };
 
 export type ConfirmationStatus = "pending" | "accepted" | "rejected";

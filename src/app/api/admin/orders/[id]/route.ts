@@ -10,17 +10,17 @@ import { resetUploadsPatch } from "@/lib/proof/admin-upload";
 import { fieldOps } from "@/lib/server/proof";
 import { cancelRefundPlan, decideCancel, markItemRefunded, markRefunded, refundItem, replaceItem, type RuleResult } from "@/lib/order-rules";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
-import { HttpError, normalizeOrderId } from "@/lib/server/orders";
+import { HttpError, loadPaymentSettings, normalizeOrderId } from "@/lib/server/orders";
 import { voucherWrites } from "@/lib/server/vouchers";
 import { releaseOnStatusChange } from "@/lib/voucher-redeem";
 import { decideDadakanUpdate, expireDadakanUpdate, orderTypeOf } from "@/lib/dadakan";
 import { adminCompletePatch, handoverPatch } from "@/lib/order-complete";
-import { queueStatusUpdate } from "@/lib/antri";
+import { decideRejoin, queueNotifyUpdate, queueStatusUpdate } from "@/lib/antri";
 import { adminStatusChangeError, antriPaymentPatch } from "@/lib/order-status";
 import { confirmationRef } from "@/lib/server/dadakan";
 import type { Order, OrderStatus, PaymentStatus, Product } from "@/lib/types";
 
-const ACTIONS = ["approve-cancel", "reject-cancel", "mark-refunded", "replace-item", "refund-item", "mark-item-refunded", "reset-proof-uploads", "accept-dadakan", "reject-dadakan", "waive-extra-charge", "queue-status", "update"] as const;
+const ACTIONS = ["approve-cancel", "reject-cancel", "mark-refunded", "replace-item", "refund-item", "mark-item-refunded", "reset-proof-uploads", "accept-dadakan", "reject-dadakan", "waive-extra-charge", "queue-status", "queue-notify", "rejoin-decision", "update"] as const;
 type Action = (typeof ACTIONS)[number];
 
 type Body = {
@@ -39,6 +39,8 @@ type Body = {
   resolution?: unknown;
   chargeId?: unknown;
   confirmOutstanding?: unknown;
+  kind?: unknown;
+  approve?: unknown;
 };
 
 function parseUpdate(body: Body): { patch: Record<string, unknown>; status?: OrderStatus } | { error: string } {
@@ -88,6 +90,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
     replacement = snap.exists ? { ...(snap.data() as Product), id: snap.id } : undefined;
   }
 
+  const rejoinMinutes = action === "rejoin-decision" ? (await loadPaymentSettings(db)).antri.rejoinMinutes : 0;
   const update = action === "update" ? parseUpdate(body) : null;
   if (update && "error" in update) return jsonError(400, update.error);
 
@@ -111,6 +114,12 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
       }
       if (action === "queue-status") {
         const res = queueStatusUpdate(order, body.queueStatus, { by, now });
+        if ("error" in res) throw new HttpError(res.status, res.error);
+        tx.update(ref, { ...res.patch, updatedAt: FieldValue.serverTimestamp() });
+        return;
+      }
+      if (action === "queue-notify" || action === "rejoin-decision") {
+        const res = action === "queue-notify" ? queueNotifyUpdate(order, body.kind, now) : decideRejoin(order, { approve: body.approve, minutes: rejoinMinutes, by, now });
         if ("error" in res) throw new HttpError(res.status, res.error);
         tx.update(ref, { ...res.patch, updatedAt: FieldValue.serverTimestamp() });
         return;
