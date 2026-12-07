@@ -196,7 +196,7 @@ export function RestaurantDetail({ slug }: { slug: string }) {
       </div>
 
       {allCount > 0 && (
-        <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 px-3 pb-3 md:bottom-4 lg:hidden">
+        <div data-mobile-action-bar className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 px-3 pb-3 md:bottom-4 lg:hidden">
           <Link href="/cart" className="mx-auto flex max-w-xl items-center justify-between gap-3 rounded-xl border-2 border-ink bg-pink-strong px-4 py-3 text-ink shadow-hard">
             <span className="flex items-center gap-2 font-display font-bold">
               <ShoppingBag className="size-5" /> {allCount} item

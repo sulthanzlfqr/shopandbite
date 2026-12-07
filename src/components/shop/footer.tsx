@@ -2,12 +2,13 @@ import Link from "next/link";
 import { MessageCircle, MapPin } from "lucide-react";
 import { Wordmark, InstagramIcon } from "@/components/brand";
 import { CONTACT, instagramUrl } from "@/lib/config";
+import { CHAT_BUTTON_CLEARANCE } from "@/lib/chat-button";
 import { waLink } from "@/lib/format";
 
 export function Footer() {
   return (
     <footer className="border-t-2 border-ink bg-pink text-ink no-print">
-      <div className="mx-auto max-w-7xl px-4 pt-14 pb-28 sm:px-6 md:pb-10 lg:px-8">
+      <div className={`footer-clearance mx-auto max-w-7xl px-4 pt-14 sm:px-6 lg:px-8 ${CHAT_BUTTON_CLEARANCE}`}>
         <p className="display text-[13vw] leading-[0.85] text-ink/95 md:text-[8.5rem]">
           Your cravings.
           <br />

@@ -120,6 +120,15 @@ body {
   scrollbar-width: none;
 }
 
+@media (max-width: 767px) {
+  body:has([data-mobile-action-bar]) .footer-clearance {
+    padding-bottom: calc(14rem + env(safe-area-inset-bottom));
+  }
+  body:has([data-mobile-action-bar]) [data-testid="chat-admin-button"] {
+    bottom: calc(9.5rem + env(safe-area-inset-bottom));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .marquee {
     animation: none;
