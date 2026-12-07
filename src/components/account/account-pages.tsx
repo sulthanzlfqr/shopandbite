@@ -10,7 +10,7 @@ import { ProofUpload } from "@/components/shop/proof-upload";
 import { ExtraChargePay } from "@/components/shop/extra-charge-pay";
 import { fulfilledQtyOf, moneySummary, shortageRefundAmount } from "@/lib/price-adjust";
 import { SHORTAGE_STATUS_LABEL, shortageHandling } from "@/lib/shortage";
-import { antriStage, orderStatusLabel, paymentNotice } from "@/lib/order-status";
+import { antriStage, paymentNotice } from "@/lib/order-status";
 import { modifierLabel } from "@/lib/modifiers";
 import { ReorderModal } from "@/components/account/reorder-modal";
 import { ReviewForm } from "@/components/shop/review-form";
@@ -20,7 +20,7 @@ import { useOrderReviewed } from "@/lib/data/reviews";
 import { canReorder } from "@/lib/reorder";
 import { Modal } from "@/components/modal";
 import { Avatar } from "@/components/shop/navbar";
-import { CustomPlaceBadge, CustomPlaceInstagram, EmptyState, OrderStatusBadge, PaymentMethodBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
+import { CustomPlaceBadge, CustomPlaceInstagram, EmptyState, orderBadge, OrderStatusBadge, PaymentMethodBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
 import { errorMessage } from "@/lib/api";
 import { SHIPPING_NOTE } from "@/lib/config";
@@ -485,8 +485,8 @@ export function AccountOrderDetail({ id }: { id: string }) {
           <p className="mt-1 text-sm text-ink/60">Dibuat {formatDateTime(order.createdAt)} · {scheduleText(order) || (batch ? batchLabel(batch) : "")}</p>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <OrderStatusBadge order={order} id />
-          <PaymentStatusBadge value={order.paymentStatus} id />
+          <OrderStatusBadge order={order} nowIso={nowIso} />
+          <PaymentStatusBadge value={order.paymentStatus} />
         </div>
       </div>
 
@@ -529,7 +529,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
         <section className="mt-6 rounded-xl border-2 border-ink bg-paper p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="flex flex-wrap items-center gap-2 font-display text-lg font-bold">{order.queue.placeName} <CustomPlaceBadge queue={order.queue} /></p>
-            <span data-testid="queue-status" className={cn("rounded-full border-2 border-ink px-3 py-1 text-xs font-bold", queueStage === "called" ? "bg-yellow" : queueStage === "forfeited" ? "bg-red-100" : queueStage === "done" ? "bg-green/40" : "bg-pink-soft")}>{orderStatusLabel(order, nowIso)}</span>
+            <span data-testid="queue-status" className={cn("rounded-full border-2 border-ink px-3 py-1 text-xs font-bold", queueStage === "called" ? "bg-yellow" : queueStage === "forfeited" ? "bg-red-100" : queueStage === "done" ? "bg-green/40" : "bg-pink-soft")}>{orderBadge(order, nowIso).label}</span>
           </div>
           <CustomPlaceInstagram queue={order.queue} />
           <p className="mt-1 text-sm">{formatDate(order.queue.date)} · datang {order.queue.arrivalTime} · {order.queue.people} orang · atas nama <strong>{order.queue.queueName}</strong></p>
@@ -547,15 +547,15 @@ export function AccountOrderDetail({ id }: { id: string }) {
           </a>
         </section>
       )}
-      {order.status !== "cancelled" && payable && <ProofUpload order={order} className="mt-6" />}
+      {order.status !== "cancelled" && payable && <div id="kirim-bukti" className="scroll-mt-24"><ProofUpload order={order} className="mt-6" /></div>}
       <ExtraChargePay order={order} className="mt-6" />
       <div className="mt-6 empty:hidden"><CompleteOrderCard order={order} autoCompleteDays={paymentSettings.autoCompleteDays} nowIso={nowIso} onReview={() => setReviewOpen(true)} /></div>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <section className="space-y-5 rounded-xl border-2 border-ink bg-paper p-5 sm:p-6">
           <h2 className="font-display text-xl font-bold">Status pesanan</h2>
-          <CancelRefundStatus order={order} />
-          <OrderTimeline order={order} batch={batch} nowIso={nowIso} />
+          <CancelRefundStatus order={order} nowIso={nowIso} />
+          <OrderTimeline order={order} batch={batch} nowIso={nowIso} proofAnchor="kirim-bukti" />
         </section>
 
         <div className="space-y-6">

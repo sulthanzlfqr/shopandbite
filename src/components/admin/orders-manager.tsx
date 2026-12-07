@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Check, ChevronRight, ImageIcon, Loader2, MessageCircle, Printer, RefreshCw, Rocket, Search, SlidersHorizontal, Store, Truck, Upload, X, Zap } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { PrivateImage } from "@/components/admin/private-image";
+import { OrderTimeline } from "@/components/account/order-timeline";
 import { errorMessage } from "@/lib/api";
 import { CustomPlaceBadge, CustomPlaceInstagram, EmptyState, OrderStatusBadge, PaymentMethodBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
@@ -375,7 +376,7 @@ export function OrdersManager() {
                       </p>
                     </td>
                     <td className="hidden px-4 py-3 text-xs lg:table-cell"><div className="flex flex-col items-start gap-1"><TypeBadge order={o} /><CustomPlaceBadge queue={o.queue} /><span>{orderWhen(o, batches)}</span></div></td>
-                    <td className="px-4 py-3"><div className="flex flex-col items-start gap-1"><ConfirmBadge order={o} nowIso={nowIso} /><OrderStatusBadge order={o} /><CancelBadge order={o} /><RefundBadge order={o} /><ChargeBadge order={o} /><PrintedBadge order={o} /></div></td>
+                    <td className="px-4 py-3"><div className="flex flex-col items-start gap-1"><ConfirmBadge order={o} nowIso={nowIso} /><OrderStatusBadge order={o} nowIso={nowIso} /><CancelBadge order={o} /><RefundBadge order={o} /><ChargeBadge order={o} /><PrintedBadge order={o} /></div></td>
                     <td className="px-4 py-3">
                       <div className="flex flex-col items-start gap-1">
                         <PaymentStatusBadge value={o.paymentStatus} />
@@ -406,7 +407,7 @@ export function OrdersManager() {
                     <TypeBadge order={o} />
                     <CustomPlaceBadge queue={o.queue} />
                     <ConfirmBadge order={o} nowIso={nowIso} />
-                    <OrderStatusBadge order={o} />
+                    <OrderStatusBadge order={o} nowIso={nowIso} />
                     <CancelBadge order={o} />
                     <RefundBadge order={o} />
                     <ChargeBadge order={o} />
@@ -451,8 +452,9 @@ function OrderDrawer({
   const [tracking, setTracking] = useState(order?.courierTracking ?? "");
   const [courierName, setCourierName] = useState(order?.courierName ?? "");
   const [trackingUrl, setTrackingUrl] = useState(order?.trackingUrl ?? "");
-  const { paymentSettings } = useStore();
+  const { paymentSettings, batches } = useStore();
   const banks = paymentSettings.bankAccounts;
+  const drawerNow = useNowIso();
 
   if (!order) return null;
 
@@ -463,7 +465,7 @@ function OrderDrawer({
       <div className="space-y-5">
         <div className="flex flex-wrap gap-2">
           <TypeBadge order={order} />
-          <OrderStatusBadge order={order} />
+          <OrderStatusBadge order={order} nowIso={drawerNow} />
           <CancelBadge order={order} />
           <ChargeBadge order={order} />
           <PrintedBadge order={order} />
@@ -476,6 +478,11 @@ function OrderDrawer({
             <Printer className="size-4" /> Cetak label
           </Link>
         )}
+
+        <details className="rounded-lg border-2 border-ink bg-paper p-4" data-testid="admin-timeline">
+          <summary className="cursor-pointer font-display font-bold">Progres pesanan</summary>
+          <div className="mt-4"><OrderTimeline order={order} batch={batches.find((b) => b.id === order.batchId)} nowIso={drawerNow} compact /></div>
+        </details>
 
         <DadakanSection order={order} />
         <CancelSection order={order} />

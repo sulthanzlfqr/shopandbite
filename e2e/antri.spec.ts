@@ -69,7 +69,10 @@ async function runToDone(admin: Page, page: Page, id: string) {
   await expectQueueStatus(page, id, "Menunggu pembayaran");
   await expect(page.getByTestId("payment-notice")).toHaveAttribute("data-kind", "pay");
   await uploadProof(page);
-  await expect(page.getByTestId("queue-status")).toHaveText("Menunggu verifikasi");
+  await expect(page.getByTestId("queue-status")).toHaveText("Menunggu pembayaran");
+  await expect(page.getByTestId("order-timeline")).toHaveAttribute("data-current", "payment");
+  await expect(page.getByTestId("timeline-current")).toHaveCount(1);
+  await expect(page.locator("[data-step=payment]")).toContainText("Bukti bayar terkirim, lagi dicek admin.");
   await expect(page.getByTestId("payment-notice")).toHaveAttribute("data-kind", "verifying");
 
   await approveProof(admin, id);

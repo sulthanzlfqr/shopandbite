@@ -63,26 +63,6 @@ export function normalizePhone(raw: string) {
   return digits;
 }
 
-export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
-  "pending-confirmation": "Pending Confirmation",
-  "awaiting-payment": "Awaiting Payment",
-  processing: "Processing",
-  shopping: "Shopping",
-  "ready-to-ship": "Ready to Ship",
-  shipping: "Shipping",
-  completed: "Completed",
-  cancelled: "Cancelled",
-};
-
-export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
-  unpaid: "Unpaid",
-  "proof-submitted": "Proof Submitted",
-  verification: "Verification",
-  paid: "Paid",
-  rejected: "Rejected",
-  refunded: "Refunded",
-};
-
 export const ORDER_STATUS_ID: Record<OrderStatus, string> = {
   "pending-confirmation": "Menunggu konfirmasi",
   "awaiting-payment": "Menunggu pembayaran",
@@ -102,6 +82,10 @@ export const PAYMENT_STATUS_ID: Record<PaymentStatus, string> = {
   rejected: "Bukti ditolak",
   refunded: "Dana dikembalikan",
 };
+
+export const ORDER_STATUS_LABEL = ORDER_STATUS_ID;
+
+export const PAYMENT_STATUS_LABEL = PAYMENT_STATUS_ID;
 
 export function bankOwner(b: Pick<BankAccount, "accountName">) {
   return `a.n. ${b.accountName}`;

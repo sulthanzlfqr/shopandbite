@@ -1,10 +1,10 @@
 import { Minus, Plus } from "lucide-react";
 import { AVAILABILITY_LABEL } from "@/lib/availability";
-import { cn, ORDER_STATUS_LABEL, PAYMENT_STATUS_ID, PAYMENT_STATUS_LABEL, paymentMethodLabel } from "@/lib/format";
-import { orderTypeOf } from "@/lib/dadakan";
+import { cn, PAYMENT_STATUS_ID, paymentMethodLabel } from "@/lib/format";
 import { CUSTOM_PLACE_BADGE } from "@/lib/antri";
 import { instagramUrl } from "@/lib/config";
-import { statusKey, statusKeyLabel, statusTone, type StatusOrder, type StatusTone } from "@/lib/order-status";
+import type { StatusTone } from "@/lib/order-status";
+import { orderProgress, type ProgressOrder } from "@/lib/order-progress";
 import type { Availability, BatchStatus, PaymentMethod, PaymentStatus } from "@/lib/types";
 
 const availabilityTone: Record<Availability, string> = {
@@ -51,14 +51,17 @@ const paymentTone: Record<PaymentStatus, string> = {
 const pill =
   "inline-flex items-center rounded-full border-[1.5px] border-ink/80 px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap";
 
-export function OrderStatusBadge({ order, id, nowIso }: { order: StatusOrder; id?: boolean; nowIso?: string | null }) {
-  const key = statusKey(order, nowIso);
-  const label = id || orderTypeOf(order) === "antri" || key === "expired" ? statusKeyLabel(key) : ORDER_STATUS_LABEL[order.status];
-  return <span data-testid="order-status" className={cn(pill, orderTone[statusTone(key)])}>{label}</span>;
+export function orderBadge(order: ProgressOrder, nowIso?: string | null) {
+  return orderProgress(order, { nowIso }).badge;
 }
 
-export function PaymentStatusBadge({ value, id }: { value: PaymentStatus; id?: boolean }) {
-  return <span className={cn(pill, paymentTone[value])}>{id ? PAYMENT_STATUS_ID[value] : PAYMENT_STATUS_LABEL[value]}</span>;
+export function OrderStatusBadge({ order, nowIso, className }: { order: ProgressOrder; id?: boolean; nowIso?: string | null; className?: string }) {
+  const badge = orderBadge(order, nowIso);
+  return <span data-testid="order-status" className={cn(pill, orderTone[badge.tone], className)}>{badge.label}</span>;
+}
+
+export function PaymentStatusBadge({ value, className }: { value: PaymentStatus; id?: boolean; className?: string }) {
+  return <span data-testid="payment-status" className={cn(pill, paymentTone[value], className)}>{PAYMENT_STATUS_ID[value]}</span>;
 }
 
 export function PaymentMethodBadge({ value, label }: { value?: PaymentMethod; label?: string }) {
