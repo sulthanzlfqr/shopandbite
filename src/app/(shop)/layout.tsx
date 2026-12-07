@@ -6,6 +6,7 @@ import { AdminChatButton } from "@/components/shop/admin-chat-button";
 import { ProofReminderBanner } from "@/components/shop/proof-reminder";
 import { Wordmark } from "@/components/brand";
 import { CatalogProvider } from "@/lib/catalog-provider";
+import { CustomerOrdersProvider } from "@/lib/orders-provider";
 import { getShopShell } from "@/lib/server/public-data";
 
 function NavFallback() {
@@ -24,6 +25,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
   const shell = await getShopShell();
   return (
     <CatalogProvider data={shell}>
+      <CustomerOrdersProvider>
       <Suspense fallback={<NavFallback />}>
         <Navbar />
       </Suspense>
@@ -38,6 +40,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
       <Suspense fallback={null}>
         <AdminChatButton />
       </Suspense>
+      </CustomerOrdersProvider>
     </CatalogProvider>
   );
 }

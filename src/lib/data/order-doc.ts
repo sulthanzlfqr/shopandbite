@@ -62,6 +62,7 @@ export function orderFromDoc(id: string, d: OrderDoc): Order {
     status: d.status,
     paymentStatus: d.paymentStatus,
     proofUploaded: d.proofUploaded ?? !!d.proof,
+    ...(d.isTest === true ? { isTest: true, testMarkedAt: typeof d.testMarkedAt === "string" ? d.testMarkedAt : null } : {}),
     proof: d.proof
       ? {
           key: d.proof.key,

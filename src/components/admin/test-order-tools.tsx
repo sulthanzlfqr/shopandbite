@@ -135,7 +135,7 @@ export function SelectionBar({ ids, onClear, onDone }: { ids: string[]; onClear:
         <button type="button" className="btn-ghost btn-sm min-h-11" disabled={!!busy} onClick={() => mark("unmark-test")}>
           {busy === "unmark-test" ? <Loader2 className="size-4 animate-spin" /> : null} Batal tandai tes
         </button>
-        <button type="button" className="btn-sm min-h-11 rounded-md border-2 border-ink bg-red-600 px-3 font-semibold text-white" disabled={!!busy} onClick={() => setDeleting(true)}>
+        <button type="button" className="btn-primary btn-sm min-h-11 !bg-red-600 !text-white" disabled={!!busy} onClick={() => setDeleting(true)}>
           <Trash2 className="size-4" /> Hapus permanen
         </button>
         <button type="button" className="min-h-11 px-2 text-sm font-semibold underline underline-offset-4" onClick={onClear}>Batal pilih</button>
@@ -173,7 +173,7 @@ export function DrawerTestSection({ order, onDeleted }: { order: Order; onDelete
         <button type="button" className="btn-ghost btn-sm min-h-11" onClick={toggle} disabled={busy}>
           {busy ? <Loader2 className="size-4 animate-spin" /> : <FlaskConical className="size-4" />} {test ? "Batalkan tanda order tes" : "Tandai sebagai order tes"}
         </button>
-        <button type="button" className="btn-sm min-h-11 rounded-md border-2 border-ink bg-red-600 px-3 font-semibold text-white" onClick={() => setDeleting(true)}>
+        <button type="button" className="btn-primary btn-sm min-h-11 !bg-red-600 !text-white" onClick={() => setDeleting(true)}>
           <Trash2 className="size-4" /> Hapus permanen
         </button>
       </div>
@@ -193,7 +193,7 @@ export function TestOrdersSettingsPanel() {
         Hapus permanen semua order yang ditandai order tes, termasuk bukti bayar, ulasan, catatan internal, dan pemakaian voucher. Order yang bukan order tes gak ikut terhapus.
       </p>
       <p className="mt-2 text-sm font-semibold">{count} order tes di {orderWindowDays} hari terakhir yang kelihatan di daftar Orders</p>
-      <button type="button" className="btn-sm mt-4 min-h-11 rounded-md border-2 border-ink bg-red-600 px-3 font-semibold text-white" onClick={() => setOpen(true)}>
+      <button type="button" className="btn-primary btn-sm mt-4 min-h-11 !bg-red-600 !text-white" onClick={() => setOpen(true)}>
         <Trash2 className="size-4" /> Hapus semua order tes
       </button>
       <DeleteOrdersDialog ids={[]} allTest open={open} onClose={() => setOpen(false)} />

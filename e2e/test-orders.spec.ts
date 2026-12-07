@@ -54,11 +54,15 @@ test("order tes: tandai, filter, batal tandai, hapus permanen bersih total", asy
   await admin.getByTestId("selection-bar").getByRole("button", { name: "Batal tandai tes" }).click();
   await expect.poll(async () => (await orderDoc(id))?.isTest, { timeout: 20_000 }).toBe(false);
   await expect.poll(() => voucherUses(uid)).toBe(1);
+  await expect(admin.getByTestId("selection-bar")).toHaveCount(0, { timeout: 20_000 });
+  await expect(admin.getByTestId("toggle-select")).toHaveText("Pilih order");
 
   await admin.getByTestId("toggle-select").click();
+  await expect(admin.getByTestId("toggle-select")).toHaveText("Selesai pilih");
   await pickOrder(admin, id);
   await admin.getByTestId("selection-bar").getByRole("button", { name: "Tandai order tes" }).click();
   await expect.poll(async () => (await orderDoc(id))?.isTest, { timeout: 20_000 }).toBe(true);
+  await expect(admin.getByTestId("selection-bar")).toHaveCount(0, { timeout: 20_000 });
 
   const again = await openAdminOrder(admin, id);
   await again.getByTestId("test-order-section").getByRole("button", { name: "Hapus permanen" }).click();
@@ -79,7 +83,7 @@ test("order tes: tandai, filter, batal tandai, hapus permanen bersih total", asy
   const audit = await fs.collection("adminAudit").where("orderId", "==", id).get();
   expect(audit.docs.map((d) => d.data().action)).toContain("order-delete");
   expect(audit.docs.find((d) => d.data().action === "order-delete")?.data().by).toBe(E2E.ownerEmail);
-  expect(existsSync(path.join(E2E.storageDir, "private", "proofs", id))).toBe(false);
+  await expect.poll(() => existsSync(path.join(E2E.storageDir, "private", "proofs", id)), { timeout: 20_000 }).toBe(false);
 
   await admin.goto("/admin/orders");
   await admin.getByTestId("hide-test").uncheck();
