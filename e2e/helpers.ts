@@ -13,7 +13,7 @@ export function customer(tag: string): Account {
   return { email: `${id}@e2e.test`, name: `Kak ${tag.charAt(0).toUpperCase()}${tag.slice(1)}` };
 }
 
-async function pickGoogleAccount(context: BrowserContext, trigger: () => Promise<void>, account: Account) {
+export async function pickGoogleAccount(context: BrowserContext, trigger: () => Promise<void>, account: Account) {
   const [popup] = await Promise.all([context.waitForEvent("page"), trigger()]);
   await popup.waitForLoadState("domcontentloaded");
   const existing = popup.getByText(account.email, { exact: false });

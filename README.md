@@ -187,3 +187,49 @@ npm run migrate:proofcheck
 ```
 
 Deploy rules Firestore yang baru dulu, baru jalankan migrasi tanpa `--dry-run`. Route admin tetap bisa membaca `proofCheck` lama selama migrasi belum jalan.
+
+## Testing
+
+Semua test di bawah jalan di lokal dan gak nyentuh Firestore/R2 production. Rules test dan E2E pakai Firebase Emulator (project `demo-snb`), storage diganti folder lokal `.e2e-storage`, dan env dari `.env.local` dikosongkan buat server E2E.
+
+Persiapan sekali:
+
+- Java 11+ (buat Firebase Emulator), misalnya Eclipse Temurin.
+- `npx playwright install chromium`
+
+```bash
+npm run lint
+npm run typecheck
+npm test              # unit test (node:test)
+npm run test:rules    # rules Firestore di emulator
+npm run test:e2e      # Playwright, mobile 390px + desktop, ke emulator
+npm run build
+```
+
+`npm run test:e2e` menyalakan emulator Auth + Firestore, mengisi data dummy (`e2e/seed.ts`), build ke `.next-e2e`, lalu menjalankan Playwright di port 3100. Login pakai Auth Emulator, jadi gak ada akun Google asli yang dipakai. Owner E2E: `owner@e2e.test`.
+
+Alur yang dicek: batch (menu → ketentuan → checkout → upload bukti → approve → mode belanja → print → selesai → ulasan), dadakan dan prioritas, jasa antri (Tji Laki 9 dengan pre-order dan resto custom) sampai Selesai, varian lebih mahal → kekurangan bayar, batal + refund, link undangan ulasan dipakai lalu dicabut, voucher, pratinjau admin untuk bukti bayar, bukti dari WA, bukti kekurangan bayar, foto struk, dan foto ulasan. `e2e/console.spec.ts` memastikan halaman utama customer dan admin gak punya error console, CSP, atau hydration.
+
+Buat iterasi cepat pakai dev server:
+
+```bash
+firebase emulators:start --only auth,firestore --project demo-snb
+npx tsx e2e/seed.ts          # dengan FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
+npx tsx e2e/dev-server.ts
+E2E_REUSE_SERVER=1 npx playwright test
+```
+
+## Migrasi status jasa antri
+
+Order jasa antri yang statusnya sempat diubah pakai status jastip (mis. `shopping`) dibetulin sama `scripts/migrate-antri-status.ts`. Status antri sekarang cuma dibaca dari `queue.status` + status pembayaran, dan admin cuma dapat transisi antri yang valid.
+
+```bash
+npm run migrate:antri-status -- --dry-run
+npm run migrate:antri-status
+```
+
+## Pratinjau file privat di admin
+
+Bukti bayar, bukti dari WA, bukti kekurangan bayar, foto struk, dan foto ulasan yang belum dipublish dimuat lewat server (`?as=file`, same-origin) dulu. Kalau gagal, admin dapat pesan error dan tombol "Coba lagi" yang minta link baru. Link presigned R2 cuma dipakai sebagai cadangan atau buat "Buka ukuran penuh".
+
+CORS bucket gak dibutuhkan buat `<img>`. Kalau nanti ada fitur yang `fetch()` langsung ke R2 dari browser, atur CORS bucket privat manual di dashboard Cloudflare (R2 → bucket → Settings → CORS policy), izinkan origin situs dengan method `GET`/`PUT`. Jangan diubah dari kode.

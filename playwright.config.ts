@@ -20,7 +20,7 @@ export default defineConfig({
     { name: "mobile", use: { ...devices["Desktop Chrome"], viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } },
     { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 } } },
   ],
-  webServer: {
+  webServer: process.env.E2E_REUSE_SERVER === "1" ? undefined : {
     command: `npx next build && npx next start -p ${E2E.port} -H 127.0.0.1`,
     url: `${E2E.baseURL}/`,
     timeout: 900_000,
