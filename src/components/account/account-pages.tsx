@@ -7,6 +7,8 @@ import { ArrowLeft, ChevronRight, Loader2, LogOut, MapPin, MessageCircle, Pencil
 import { AddressCard, AddressForm, blankAddress } from "@/components/account/address-form";
 import { CancelRefundStatus, OrderTimeline } from "@/components/account/order-timeline";
 import { ProofUpload } from "@/components/shop/proof-upload";
+import { ProofReminderInline } from "@/components/shop/proof-reminder";
+import { needsProofReminder } from "@/lib/proof/upload-flow";
 import { ExtraChargePay } from "@/components/shop/extra-charge-pay";
 import { fulfilledQtyOf, moneySummary, shortageRefundAmount } from "@/lib/price-adjust";
 import { SHORTAGE_STATUS_LABEL, shortageHandling } from "@/lib/shortage";
@@ -59,8 +61,8 @@ function OrderCard({ order, onReorder }: { order: Order; onReorder?: () => void 
           <p className="text-xs text-ink/60">{formatDateTime(order.createdAt)}</p>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <OrderStatusBadge order={order} id />
-          <PaymentStatusBadge value={order.paymentStatus} id />
+          <OrderStatusBadge order={order} />
+          <PaymentStatusBadge value={order.paymentStatus} />
         </div>
       </div>
       <p className="mt-3 flex items-center gap-1.5 text-sm font-semibold">
@@ -79,13 +81,18 @@ function OrderCard({ order, onReorder }: { order: Order; onReorder?: () => void 
       </div>
     </Link>
   );
-  if (!onReorder || !canReorder(order)) return card;
+  const reorder = !!onReorder && canReorder(order);
+  const remind = needsProofReminder(order);
+  if (!reorder && !remind) return card;
   return (
     <div className="space-y-2">
       {card}
-      <button type="button" onClick={onReorder} className="btn-ghost btn-sm min-h-11 w-full">
-        <RotateCcw className="size-4" /> Pesan lagi
-      </button>
+      <ProofReminderInline order={order} />
+      {reorder && (
+        <button type="button" onClick={onReorder} className="btn-ghost btn-sm min-h-11 w-full">
+          <RotateCcw className="size-4" /> Pesan lagi
+        </button>
+      )}
     </div>
   );
 }
@@ -496,6 +503,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
           <Link href={`/payment?order=${order.id}`} className="btn-primary btn-sm min-h-11">Bayar sekarang</Link>
         </div>
       )}
+      {order.status !== "cancelled" && payable && <div id="kirim-bukti" className="scroll-mt-24"><ProofUpload order={order} className="mt-6" /></div>}
 
       {stage === "pending" && (
         <div className="mt-6 rounded-xl border-2 border-ink bg-yellow p-4">
@@ -547,7 +555,6 @@ export function AccountOrderDetail({ id }: { id: string }) {
           </a>
         </section>
       )}
-      {order.status !== "cancelled" && payable && <div id="kirim-bukti" className="scroll-mt-24"><ProofUpload order={order} className="mt-6" /></div>}
       <ExtraChargePay order={order} className="mt-6" />
       <div className="mt-6 empty:hidden"><CompleteOrderCard order={order} autoCompleteDays={paymentSettings.autoCompleteDays} nowIso={nowIso} onReview={() => setReviewOpen(true)} /></div>
 

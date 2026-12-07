@@ -142,6 +142,19 @@ export function PaymentPage() {
               )}
             </div>
 
+            <div className="mt-6 flex items-end justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold tracking-wider text-ink/60 uppercase">Total bayar</p>
+                <p className="font-display text-4xl font-bold text-pink-deep tabular-nums">{rupiah(order.total)}</p>
+              </div>
+              {copyBtn(String(order.total), "total", "Salin nominal")}
+            </div>
+            {order.delivery === "courier" && (
+              <p className="mt-3 flex items-start gap-2 rounded-lg border-2 border-dashed border-ink px-3 py-2 text-xs">
+                <Truck className="mt-0.5 size-4 shrink-0 text-pink-deep" /> {SHIPPING_NOTE}
+              </p>
+            )}
+
             <div className="mt-6 rounded-xl border-2 border-ink bg-yellow-soft p-5 text-ink">
               {m.type === "qris" &&
                 (qris ? (
@@ -179,20 +192,9 @@ export function PaymentPage() {
               {m.type === "ewallet" && <p className="text-sm font-semibold">E-wallet udah gak dipakai. Chat admin buat info pembayaran pesanan ini ya.</p>}
             </div>
 
-            <div className="mt-6 flex items-end justify-between gap-3">
-              <div>
-                <p className="text-[11px] font-bold tracking-wider text-ink/60 uppercase">Total bayar</p>
-                <p className="font-display text-4xl font-bold text-pink-deep tabular-nums">{rupiah(order.total)}</p>
-              </div>
-              {copyBtn(String(order.total), "total", "Salin nominal")}
+            <div id="kirim-bukti" className="scroll-mt-24">
+              <ProofUpload order={order} className="mt-6" />
             </div>
-            {order.delivery === "courier" && (
-              <p className="mt-3 flex items-start gap-2 rounded-lg border-2 border-dashed border-ink px-3 py-2 text-xs">
-                <Truck className="mt-0.5 size-4 shrink-0 text-pink-deep" /> {SHIPPING_NOTE}
-              </p>
-            )}
-
-            <ProofUpload order={order} className="mt-6" />
 
             {order.proof || order.proofUploaded ? (
             <a href={waHref("c-confirm-payment", order)} target="_blank" rel="noreferrer" className="btn-primary mt-6 min-h-14 w-full !bg-green text-base hover:!bg-[#a6dcb8]">
@@ -209,14 +211,14 @@ export function PaymentPage() {
             <p>
               {paid
                 ? "Pembayaran udah diverifikasi admin. Pesananmu masuk daftar belanja batch ini."
-                : "Upload bukti bayar di website ya. Status baru jadi Lunas setelah admin verifikasi."}
+                : "Kirim bukti bayar di website ya. Status baru jadi Lunas setelah admin verifikasi."}
             </p>
           </div>
 
           <div className="rounded-xl border-2 border-ink bg-paper p-5 sm:p-6">
             <p className="font-display text-xl font-bold">Cara bayar</p>
             <ol className="mt-4 space-y-4">
-              {[...steps(m, bank?.name), "Upload screenshot bukti bayar di halaman ini.", "Konfirmasi pesanan ke admin lewat WhatsApp, terus tunggu admin verifikasi."].map((t, i) => (
+              {[...steps(m, bank?.name), "Kirim foto bukti bayar lewat kartu Langkah terakhir di halaman ini.", "Konfirmasi pesanan ke admin lewat WhatsApp, terus tunggu admin verifikasi."].map((t, i) => (
                 <li key={t} className="flex gap-3 text-sm">
                   <span className="grid size-7 shrink-0 place-items-center rounded-full border-2 border-ink bg-pink font-display text-xs font-bold">{i + 1}</span>
                   <span className="pt-0.5">{t}</span>

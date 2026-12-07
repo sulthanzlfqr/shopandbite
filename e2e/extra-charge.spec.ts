@@ -47,10 +47,13 @@ test("varian lebih mahal → tagihan kekurangan bayar, struk dan bukti kekuranga
 
   await page.goto(`/account/orders/${encodeURIComponent(id)}`);
   await expect(page.getByText(MENU.pricier).first()).toBeVisible({ timeout: 20_000 });
-  const upload = page.locator("input[type=file]").first();
-  await upload.setInputFiles({ name: "kurang.png", mimeType: "image/png", buffer: pngImage(64, 48, [120, 200, 160]) });
-  await page.getByRole("button", { name: /Kirim bukti/ }).click();
-  await expect(page.getByRole("button", { name: /Kirim bukti/ })).toHaveCount(0, { timeout: 30_000 });
+  const chargeCard = page.getByTestId("charge-proof");
+  await expect(chargeCard).toContainText("Kirim bukti kekurangan bayar");
+  await chargeCard.locator("input[type=file]").setInputFiles({ name: "kurang.png", mimeType: "image/png", buffer: pngImage(64, 48, [120, 200, 160]) });
+  await expect(chargeCard.getByText("Ganti foto")).toBeVisible();
+  await chargeCard.getByRole("button", { name: "Kirim bukti bayar" }).click();
+  await expect(page.getByTestId("charge-proof-sent")).toContainText("Bukti bayar terkirim · menunggu verifikasi admin", { timeout: 30_000 });
+  await expect(page.getByTestId("charge-proof")).toHaveCount(0);
 
   const drawer = await openAdminOrder(admin, id);
   await expectImageLoaded(drawer.getByTestId("charge-proof-image"));

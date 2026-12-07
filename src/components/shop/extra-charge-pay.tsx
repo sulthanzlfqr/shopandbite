@@ -1,81 +1,31 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { AlertTriangle, Check, Copy, ImagePlus, Loader2, Upload } from "lucide-react";
+import { useState } from "react";
+import { AlertTriangle, Check, Copy, ImagePlus } from "lucide-react";
 import { FoodImage } from "@/components/food-image";
 import { BankTile } from "@/components/payment-picker";
-import { errorMessage } from "@/lib/api";
 import { chargeCanUpload, MAX_CHARGE_UPLOADS } from "@/lib/extra-charges";
-import { bankOwner, cn, formatDateTime, rupiah } from "@/lib/format";
+import { bankOwner, cn, rupiah } from "@/lib/format";
 import { CHARGE_STATUS_LABEL, chargesOf } from "@/lib/price-adjust";
-import { PROOF_TYPES, MAX_PROOF_SIZE } from "@/lib/proof/rules";
+import { PROOF_COPY, sentAtText } from "@/lib/proof/upload-flow";
+import { ProofPicker } from "@/components/shop/proof-picker";
 import { useStore } from "@/lib/store";
 import type { ExtraCharge, Order } from "@/lib/types";
 import { useWaLink } from "@/lib/use-wa";
 
 function ChargeUpload({ order, charge }: { order: Order; charge: ExtraCharge }) {
   const { uploadChargeProof, notify } = useStore();
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (preview) URL.revokeObjectURL(preview);
-    };
-  }, [preview]);
-
-  const choose = (f: File) => {
-    setError(null);
-    if (!PROOF_TYPES.includes(f.type)) return setError("Format file harus JPG, PNG, atau WEBP.");
-    if (f.size > MAX_PROOF_SIZE) return setError("Ukuran file maksimal 5 MB.");
-    setFile(f);
-    setPreview(URL.createObjectURL(f));
-  };
-
-  const submit = async () => {
-    if (!file) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await uploadChargeProof(order.id, charge.id, file);
-      setFile(null);
-      setPreview(null);
-      notify("Bukti kekurangan bayar terupload, tunggu verifikasi admin ya");
-    } catch (err) {
-      setError(errorMessage(err, "Upload gagal. Coba lagi ya."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
-    <div className="mt-3 space-y-3">
-      {preview && <FoodImage key={preview} src={preview} alt="Preview bukti kekurangan bayar" label="" className="aspect-[4/3] w-full max-w-xs rounded-lg border-2 border-ink" />}
-      <div className="flex flex-wrap gap-2">
-        <label className={cn(file ? "btn-ghost" : "btn-primary", "btn-sm min-h-11 cursor-pointer", busy && "pointer-events-none opacity-60")}>
-          <ImagePlus className="size-4" /> {file ? "Ganti file" : charge.proof ? "Upload ulang" : "Upload bukti transfer"}
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="sr-only"
-            disabled={busy}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = "";
-              if (f) choose(f);
-            }}
-          />
-        </label>
-        {file && (
-          <button type="button" onClick={submit} disabled={busy} className="btn-dark btn-sm min-h-11">
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />} {busy ? "Mengupload..." : "Kirim bukti"}
-          </button>
-        )}
-      </div>
-      <p className="text-xs text-ink/50">JPG, PNG, atau WEBP · maks 5 MB · sisa {MAX_CHARGE_UPLOADS - (charge.uploads ?? 0)} kali upload · dicek otomatis dengan bantuan AI (Google Gemini)</p>
-      {error && <p className="text-sm font-medium text-red-700">{error}</p>}
+    <div data-testid="charge-proof" className="mt-3 rounded-lg border-[3px] border-pink-deep bg-cream/60 p-3">
+      <p className="flex items-center gap-2 font-display font-bold"><ImagePlus className="size-4 text-pink-deep" /> {PROOF_COPY.chargeTitle}</p>
+      <p className="mt-1 text-sm">{PROOF_COPY.chargeBody}</p>
+      <ProofPicker
+        className="mt-3"
+        previewAlt="Preview bukti kekurangan bayar"
+        hint={<>JPG, PNG, atau WEBP · maks 5 MB · sisa {MAX_CHARGE_UPLOADS - (charge.uploads ?? 0)} kali kirim · dicek otomatis dengan bantuan AI (Google Gemini)</>}
+        onSend={(file, onProgress) => uploadChargeProof(order.id, charge.id, file, onProgress)}
+        onSent={() => notify("Bukti kekurangan bayar terkirim, tunggu verifikasi admin ya")}
+      />
     </div>
   );
 }
@@ -136,7 +86,12 @@ export function ExtraChargePay({ order, className }: { order: Order; className?:
               </div>
               <span className="inline-flex rounded-full border-2 border-ink bg-cream px-2 py-0.5 text-[11px] font-bold">{CHARGE_STATUS_LABEL[c.status]}</span>
             </div>
-            {c.proof && c.status === "submitted" && <p className="mt-2 flex items-center gap-2 text-sm font-semibold"><Check className="size-4 text-green-deep" /> Bukti terupload {formatDateTime(c.proof.uploadedAt)}, tunggu verifikasi admin ya.</p>}
+            {c.proof && c.status === "submitted" && (
+              <div data-testid="charge-proof-sent" className="mt-2 flex items-start gap-2 text-sm">
+                <Check className="mt-0.5 size-4 shrink-0 text-green-deep" />
+                <div><p className="font-semibold">{PROOF_COPY.sent}</p><p className="text-ink/70">{sentAtText(c.proof.uploadedAt)}</p></div>
+              </div>
+            )}
             {c.rejection && c.status === "unpaid" && (
               <p className="mt-2 flex items-start gap-2 rounded-md bg-red-100 px-3 py-2 text-sm font-semibold">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" /> Bukti ditolak admin: {c.rejection.reason}

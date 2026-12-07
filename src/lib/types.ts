@@ -454,6 +454,8 @@ export type Order = {
   status: OrderStatus;
   paymentStatus: PaymentStatus;
   proofUploaded?: boolean;
+  isTest?: boolean;
+  testMarkedAt?: string | null;
   proof?: OrderProof | null;
   courierTracking?: string;
   courierName?: string;

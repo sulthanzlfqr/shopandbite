@@ -8,6 +8,7 @@ import { TERMS_VERSION } from "./terms";
 import { ANTRI_TERMS_VERSION } from "./antri";
 import { isSelection } from "./modifiers";
 import { useMounted } from "./use-mounted";
+import { UPLOAD_PROGRESS, uploadPercent } from "./proof/upload-flow";
 import { AdminContext, BaseContext, CatalogContext, OrdersContext, type AdminValue, type BaseValue, type CatalogValue, type NewOrderInput, type NewQueueOrderInput, type ToastAction, type ToastState } from "./store-context";
 import type { CartItem, PaymentMethod } from "./types";
 
@@ -191,24 +192,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await apiFetch(`/api/orders/${encodeURIComponent(id)}`, "PATCH", patch);
   }, []);
 
-  const uploadProof = useCallback(async (id: string, file: File) => {
+  const uploadProof = useCallback(async (id: string, file: File, onProgress?: (percent: number) => void) => {
     if (!IMAGE_TYPES.includes(file.type)) throw new Error("Format file harus JPG, PNG, atau WEBP.");
     if (file.size > 5 * 1024 * 1024) throw new Error("Ukuran file maksimal 5 MB.");
     const path = `/api/orders/${encodeURIComponent(id)}/proof`;
+    onProgress?.(UPLOAD_PROGRESS.start);
     const { uploadUrl, key } = await apiFetch<{ uploadUrl: string; key: string }>(path, "POST", { contentType: file.type, size: file.size });
-    await uploadToSignedUrl(uploadUrl, file);
+    await uploadToSignedUrl(uploadUrl, file, onProgress ? (f) => onProgress(uploadPercent(f)) : undefined);
     await apiFetch(path, "PUT", { key });
+    onProgress?.(UPLOAD_PROGRESS.saved);
     await apiFetch(`${path}/check`, "POST", {}).catch(() => null);
+    onProgress?.(100);
   }, []);
 
-  const uploadChargeProof = useCallback(async (id: string, chargeId: string, file: File) => {
+  const uploadChargeProof = useCallback(async (id: string, chargeId: string, file: File, onProgress?: (percent: number) => void) => {
     if (!IMAGE_TYPES.includes(file.type)) throw new Error("Format file harus JPG, PNG, atau WEBP.");
     if (file.size > 5 * 1024 * 1024) throw new Error("Ukuran file maksimal 5 MB.");
     const path = `/api/orders/${encodeURIComponent(id)}/charges/${encodeURIComponent(chargeId)}`;
+    onProgress?.(UPLOAD_PROGRESS.start);
     const { uploadUrl, key } = await apiFetch<{ uploadUrl: string; key: string }>(`${path}/proof`, "POST", { contentType: file.type, size: file.size });
-    await uploadToSignedUrl(uploadUrl, file);
+    await uploadToSignedUrl(uploadUrl, file, onProgress ? (f) => onProgress(uploadPercent(f)) : undefined);
     await apiFetch(`${path}/proof`, "PUT", { key });
+    onProgress?.(UPLOAD_PROGRESS.saved);
     await apiFetch(`${path}/check`, "POST", {}).catch(() => null);
+    onProgress?.(100);
   }, []);
 
   const logout = useCallback(async () => {

@@ -52,7 +52,22 @@ export async function apiFetch<T>(path: string, method: string, body?: unknown, 
   return parse<T>(res);
 }
 
-export async function uploadToSignedUrl(url: string, file: File) {
+export async function uploadToSignedUrl(url: string, file: File, onProgress?: (fraction: number) => void) {
+  if (onProgress && typeof XMLHttpRequest !== "undefined") {
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", url);
+      xhr.setRequestHeader("Content-Type", file.type);
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
+      };
+      xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new ApiError(xhr.status, "Upload gagal. Coba lagi ya.")));
+      xhr.onerror = () => reject(new ApiError(0, "Upload gagal. Cek koneksi internetmu, terus coba lagi."));
+      xhr.send(file);
+    });
+    onProgress(1);
+    return;
+  }
   let res: Response;
   try {
     res = await fetch(url, { method: "PUT", headers: { "Content-Type": file.type }, body: file });

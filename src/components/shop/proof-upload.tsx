@@ -1,134 +1,91 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { AlertTriangle, BadgeCheck, Check, Clock, ImagePlus, Loader2, Upload } from "lucide-react";
-import { FoodImage } from "@/components/food-image";
-import { errorMessage } from "@/lib/api";
+import { useState } from "react";
+import { AlertTriangle, BadgeCheck, Clock, ImagePlus } from "lucide-react";
+import { ProofPicker } from "@/components/shop/proof-picker";
 import { cn, formatDateTime } from "@/lib/format";
 import { WHATSAPP_FALLBACK_COPY } from "@/lib/proof/admin-upload";
-import { AWAITING_VERIFICATION, canUploadProof, MAX_PROOF_SIZE, MAX_PROOF_UPLOADS, PROOF_TYPES, proofNeedsReupload, proofStageOpen, uploadLimitReached, uploadsUsed } from "@/lib/proof/rules";
+import { canUploadProof, MAX_PROOF_UPLOADS, proofNeedsReupload, proofStageOpen, uploadLimitReached, uploadsUsed } from "@/lib/proof/rules";
+import { PROOF_COPY, sentAtText } from "@/lib/proof/upload-flow";
 import { proofCardMode } from "@/lib/order-status";
 import { useStore } from "@/lib/store";
 import type { Order } from "@/lib/types";
 import { useWaLink } from "@/lib/use-wa";
 
+function proofSignature(order: Order) {
+  return [order.paymentStatus, order.proofState ?? "", order.proofRejection?.at ?? "", order.proof?.uploadedAt ?? "", order.proofCheck?.status ?? ""].join("|");
+}
+
+export function ProofSentCard({ sentAt, className, title = PROOF_COPY.sent }: { sentAt?: string | null; className?: string; title?: string }) {
+  return (
+    <div data-testid="proof-card" data-mode="submitted" className={cn("flex items-start gap-3 rounded-xl border-2 border-ink bg-yellow/40 p-4", className)}>
+      <Clock className="mt-0.5 size-5 shrink-0" />
+      <div>
+        <p className="font-display text-lg font-bold">{title}</p>
+        {sentAt && <p data-testid="proof-sent-at" className="text-sm text-ink/70">{sentAtText(sentAt)}</p>}
+        <p className="text-sm text-ink/70">Admin lagi ngecek pembayaranmu, biasanya gak lama kok.</p>
+      </div>
+    </div>
+  );
+}
+
 export function ProofUpload({ order, className }: { order: Order; className?: string }) {
   const waHref = useWaLink();
   const { uploadProof, notify } = useStore();
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<{ at: string; sig: string } | null>(null);
   const editable = canUploadProof(order);
   const limitReached = proofStageOpen(order) && uploadLimitReached(order);
   const unclear = proofNeedsReupload(order);
-  const checking = !!order.proof && AWAITING_VERIFICATION.includes(order.paymentStatus) && !unclear;
   const rejected = order.paymentStatus === "rejected";
-
-  useEffect(() => {
-    return () => {
-      if (preview) URL.revokeObjectURL(preview);
-    };
-  }, [preview]);
-
   const mode = proofCardMode(order, editable, unclear);
+  const justSent = !!sent && mode === "upload" && sent.sig === proofSignature(order);
+
   if (mode === "verified") {
     return (
       <div data-testid="proof-card" data-mode="verified" className={cn("flex items-start gap-3 rounded-xl border-2 border-ink bg-green/25 p-4", className)}>
         <BadgeCheck className="mt-0.5 size-5 shrink-0 text-green-deep" />
         <div>
           <p className="font-display text-lg font-bold">Pembayaran terverifikasi</p>
-          {order.proof && <p className="text-sm text-ink/70">Bukti diupload {formatDateTime(order.proof.uploadedAt)}</p>}
+          {order.proof && <p className="text-sm text-ink/70">Bukti dikirim {formatDateTime(order.proof.uploadedAt)}</p>}
         </div>
       </div>
     );
   }
-  if (mode === "submitted" && !limitReached) {
-    return (
-      <div data-testid="proof-card" data-mode="submitted" className={cn("flex items-start gap-3 rounded-xl border-2 border-ink bg-yellow/40 p-4", className)}>
-        <Clock className="mt-0.5 size-5 shrink-0" />
-        <div>
-          <p className="font-display text-lg font-bold">Bukti terupload{order.proof ? ` ${formatDateTime(order.proof.uploadedAt)}` : ""} · Menunggu verifikasi</p>
-          <p className="text-sm text-ink/70">Admin lagi ngecek pembayaranmu, biasanya gak lama kok.</p>
-        </div>
-      </div>
-    );
-  }
+  if (justSent || (mode === "submitted" && !limitReached)) return <ProofSentCard sentAt={order.proof?.uploadedAt ?? sent?.at} className={className} />;
   if (mode === "hidden" && !limitReached) return null;
 
-  const choose = (f: File) => {
-    setError(null);
-    if (!PROOF_TYPES.includes(f.type)) return setError("Format file harus JPG, PNG, atau WEBP.");
-    if (f.size > MAX_PROOF_SIZE) return setError("Ukuran file maksimal 5 MB.");
-    setFile(f);
-    setPreview(URL.createObjectURL(f));
-  };
-
-  const submit = async () => {
-    if (!file) return;
-    setError(null);
-    setBusy(true);
-    try {
-      await uploadProof(order.id, file);
-      setFile(null);
-      setPreview(null);
-      notify("Bukti bayar terupload, tunggu verifikasi admin ya");
-    } catch (err) {
-      setError(errorMessage(err, "Upload gagal. Coba lagi ya."));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const signature = proofSignature(order);
 
   return (
-    <div data-testid="proof-card" data-mode="upload" className={cn("rounded-xl border-2 border-ink bg-paper p-4 shadow-hard-sm", className)}>
-      <p className="flex items-center gap-2 font-display text-lg font-bold"><ImagePlus className="size-5 text-pink-deep" /> Upload bukti bayar</p>
-      {!order.proof && <p className="mt-1 text-sm text-ink/70">Wajib upload screenshot bukti bayar di sini. Setelah upload, statusnya jadi Menunggu verifikasi. Status Lunas cuma bisa diubah admin.</p>}
-      <p className="mt-1 text-xs text-ink/55">Bukti pembayaran dicek otomatis dengan bantuan AI (Google Gemini) sebelum diverifikasi admin.</p>
-      {order.proof && (
-        <p className="mt-3 flex items-center gap-2 text-sm font-semibold">
-          <Check className="size-4 text-green-deep" /> Bukti terupload {formatDateTime(order.proof.uploadedAt)}
-        </p>
-      )}
-      {checking && <p className="mt-2 rounded-md bg-yellow/50 px-3 py-2 text-sm font-semibold">Menunggu verifikasi admin, biasanya gak lama kok.</p>}
+    <div data-testid="proof-card" data-mode="upload" className={cn("relative rounded-2xl border-[3px] border-pink-deep bg-paper p-4 pt-5 shadow-hard sm:p-5 sm:pt-6", className)}>
+      <span className="absolute -top-3 left-4 inline-flex items-center rounded-full border-2 border-ink bg-yellow px-2.5 py-0.5 font-display text-[11px] font-bold tracking-wider uppercase">Wajib</span>
+      <p className="flex items-start gap-2.5 font-display text-xl font-bold">
+        <span className="grid size-8 shrink-0 place-items-center rounded-full border-2 border-ink bg-pink-strong"><ImagePlus className="size-4" /></span>
+        <span className="pt-0.5">{PROOF_COPY.title}</span>
+      </p>
+      <p className="mt-2 text-sm font-medium">{PROOF_COPY.body}</p>
       {unclear && (
-        <p className="mt-2 flex items-start gap-2 rounded-md bg-yellow px-3 py-2 text-sm font-semibold">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" /> Buktinya kurang jelas nih, coba upload ulang screenshot yang lebih jelas ya.
+        <p className="mt-3 flex items-start gap-2 rounded-md bg-yellow px-3 py-2 text-sm font-semibold">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" /> Buktinya kurang jelas nih, kirim ulang foto yang lebih jelas ya.
         </p>
       )}
       {rejected && order.proofRejection && (
-        <p className="mt-2 flex items-start gap-2 rounded-md bg-red-100 px-3 py-2 text-sm font-semibold">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" /> Bukti ditolak admin: {order.proofRejection.reason}
+        <p className="mt-3 flex items-start gap-2 rounded-md bg-red-100 px-3 py-2 text-sm font-semibold">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" /> Bukti bayar ditolak: {order.proofRejection.reason}. Kirim ulang ya.
         </p>
       )}
-      {limitReached && <p className="mt-3 text-sm font-semibold">Kamu udah upload bukti {MAX_PROOF_UPLOADS} kali. {WHATSAPP_FALLBACK_COPY}</p>}
+      {limitReached && <p className="mt-3 text-sm font-semibold">Kamu udah kirim bukti {MAX_PROOF_UPLOADS} kali. {WHATSAPP_FALLBACK_COPY}</p>}
       {editable && (
-        <div className="mt-3 space-y-3">
-          {preview && <FoodImage key={preview} src={preview} alt="Preview bukti bayar" label="" className="aspect-[4/3] w-full max-w-xs rounded-lg border-2 border-ink" />}
-          <div className="flex flex-wrap gap-2">
-            <label className={cn(file ? "btn-ghost" : "btn-primary", "btn-sm min-h-11 cursor-pointer", busy && "pointer-events-none opacity-60")}>
-              <ImagePlus className="size-4" /> {file ? "Ganti file" : order.proof ? "Upload ulang" : "Pilih file bukti"}
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="sr-only"
-                disabled={busy}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  e.target.value = "";
-                  if (f) choose(f);
-                }}
-              />
-            </label>
-            {file && (
-              <button type="button" onClick={submit} disabled={busy} className="btn-dark btn-sm min-h-11">
-                {busy ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />} {busy ? "Mengupload..." : "Upload bukti"}
-              </button>
-            )}
-          </div>
-          <p className="text-xs text-ink/50">JPG, PNG, atau WEBP · maks 5 MB · sisa {MAX_PROOF_UPLOADS - uploadsUsed(order)} kali upload</p>
-          {error && <p className="text-sm font-medium text-red-700">{error}</p>}
-        </div>
+        <ProofPicker
+          className="mt-4"
+          previewAlt="Preview bukti bayar"
+          hint={<>JPG, PNG, atau WEBP · maks 5 MB · sisa {MAX_PROOF_UPLOADS - uploadsUsed(order)} kali kirim · dicek otomatis dengan bantuan AI (Google Gemini) sebelum diverifikasi admin</>}
+          onSend={(file, onProgress) => uploadProof(order.id, file, onProgress)}
+          onSent={(at) => {
+            setSent({ at, sig: signature });
+            notify("Bukti bayar terkirim, tunggu verifikasi admin ya");
+          }}
+        />
       )}
       {(editable || limitReached) && (
         <a href={waHref("c-proof-failed", order)} target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs font-semibold text-ink/70 underline underline-offset-4 hover:text-ink">

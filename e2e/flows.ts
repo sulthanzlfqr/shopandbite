@@ -53,12 +53,19 @@ export async function checkout(page: Page, opts: CheckoutOptions = {}) {
 export async function uploadProof(page: Page) {
   const card = page.getByTestId("proof-card");
   await expect(card).toHaveAttribute("data-mode", "upload");
-  await expect(card).toContainText("Wajib upload");
+  await expect(card).toContainText("Langkah terakhir: kirim bukti bayar");
+  await expect(card).toContainText("Pesananmu baru diproses setelah bukti bayar dikirim dan diverifikasi admin.");
+  const picker = card.getByTestId("proof-picker");
+  await expect(picker).toHaveAttribute("data-flow", "choose");
+  await expect(card.getByText("Pilih foto bukti bayar")).toBeVisible();
   await card.locator("input[type=file]").setInputFiles(proofFile());
-  await card.getByRole("button", { name: /Upload bukti/ }).click();
+  await expect(picker).toHaveAttribute("data-flow", "ready");
+  await expect(card.getByText("Ganti foto")).toBeVisible();
+  await card.getByRole("button", { name: "Kirim bukti bayar" }).click();
   await expect(page.getByTestId("proof-card")).toHaveAttribute("data-mode", "submitted", { timeout: 30_000 });
-  await expect(page.getByTestId("proof-card")).toContainText("Menunggu verifikasi");
-  await expect(page.getByTestId("proof-card")).not.toContainText("Wajib upload");
+  await expect(page.getByTestId("proof-card")).toContainText("Bukti bayar terkirim · menunggu verifikasi admin");
+  await expect(page.getByTestId("proof-sent-at")).toContainText("Dikirim");
+  await expect(page.getByTestId("proof-card")).not.toContainText("Langkah terakhir");
 }
 
 export async function ownerPage(browser: Browser, viewport: { width: number; height: number } | null) {

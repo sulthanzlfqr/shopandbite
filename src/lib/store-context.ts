@@ -77,8 +77,8 @@ export type BaseValue = {
   setOrderPayment: (id: string, method: PaymentMethod) => Promise<void>;
   requestCancel: (id: string, reason: string) => Promise<void>;
   editOrder: (id: string, patch: { notes?: string; addressId?: string }) => Promise<void>;
-  uploadProof: (id: string, file: File) => Promise<void>;
-  uploadChargeProof: (id: string, chargeId: string, file: File) => Promise<void>;
+  uploadProof: (id: string, file: File, onProgress?: (percent: number) => void) => Promise<void>;
+  uploadChargeProof: (id: string, chargeId: string, file: File, onProgress?: (percent: number) => void) => Promise<void>;
   refreshClaims: () => Promise<boolean>;
   signOut: () => Promise<void>;
   logout: () => Promise<void>;

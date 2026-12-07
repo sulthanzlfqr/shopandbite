@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Navbar, MobileTabBar } from "@/components/shop/navbar";
 import { Footer } from "@/components/shop/footer";
 import { AdminChatButton } from "@/components/shop/admin-chat-button";
+import { ProofReminderBanner } from "@/components/shop/proof-reminder";
 import { Wordmark } from "@/components/brand";
 import { CatalogProvider } from "@/lib/catalog-provider";
 import { getShopShell } from "@/lib/server/public-data";
@@ -25,6 +26,9 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
     <CatalogProvider data={shell}>
       <Suspense fallback={<NavFallback />}>
         <Navbar />
+      </Suspense>
+      <Suspense fallback={null}>
+        <ProofReminderBanner />
       </Suspense>
       <main className="min-h-[60vh]">{children}</main>
       <Footer />
