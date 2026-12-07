@@ -57,7 +57,8 @@ export type BaseValue = {
   customer: Customer | null;
   toast: string | null;
   notify: (message: string) => void;
-  addToCart: (productId: string, batchId: string, qty?: number, name?: string) => void;
+  addToCart: (productId: string, batchId: string, qty?: number, name?: string, modifiers?: Record<string, string[]>) => void;
+  setCartModifiers: (productId: string, modifiers: Record<string, string[]>) => void;
   addManyToCart: (lines: { productId: string; qty: number }[], batchId: string) => void;
   setQty: (productId: string, qty: number) => void;
   removeFromCart: (productId: string) => void;
@@ -91,7 +92,7 @@ export type CatalogValue = {
   cartLines: CartLine[];
   cartTotals: { subtotal: number; jastip: number; total: number };
   cartCount: number;
-  addToCart: (productId: string, batchId: string, qty?: number) => void;
+  addToCart: (productId: string, batchId: string, qty?: number, modifiers?: Record<string, string[]>) => void;
 };
 
 export type OrdersValue = {

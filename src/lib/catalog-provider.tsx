@@ -41,7 +41,7 @@ export function useCatalogValue(raw: CatalogPart, options: { ready: boolean; eff
   const derived = useMemo(() => (hasProducts ? deriveCart(cart, products, batches, restaurants) : null), [hasProducts, cart, products, batches, restaurants]);
   const { addToCart: baseAdd } = base;
   const addToCart = useCallback(
-    (productId: string, batchId: string, qty?: number) => baseAdd(productId, batchId, qty, products.find((p) => p.id === productId)?.name),
+    (productId: string, batchId: string, qty?: number, modifiers?: Record<string, string[]>) => baseAdd(productId, batchId, qty, products.find((p) => p.id === productId)?.name, modifiers),
     [baseAdd, products],
   );
   return {

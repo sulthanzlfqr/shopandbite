@@ -104,6 +104,7 @@ export type CartItem = {
   productId: string;
   batchId: string;
   qty: number;
+  modifiers?: Record<string, string[]>;
 };
 
 export type Address = {

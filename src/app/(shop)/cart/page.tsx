@@ -2,6 +2,9 @@
 
 import { flexibleOrdering } from "@/lib/payment-settings";
 import Link from "next/link";
+import { useState } from "react";
+import { ModifierModal } from "@/components/shop/modifier-modal";
+import { needsModifiers, selectionExtra, selectionLabel } from "@/lib/modifiers";
 import { AlertTriangle, ArrowRight, Info, Trash2 } from "lucide-react";
 import { FoodImage } from "@/components/food-image";
 import { RestaurantLogo } from "@/components/shop/restaurant-bits";
@@ -16,11 +19,14 @@ import { rupiah } from "@/lib/format";
 import { useStore } from "@/lib/store";
 
 export default function CartPage() {
-  const { cartLines, cartTotals, cartCount, setQty, removeFromCart, batches, hydrated, boxRestaurantIds, setUseBox, paymentSettings } = useStore();
+  const { cartLines, cartTotals, cartCount, setQty, removeFromCart, batches, hydrated, boxRestaurantIds, setUseBox, paymentSettings, setCartModifiers } = useStore();
+  const [picking, setPicking] = useState<string | null>(null);
+  const pickingLine = cartLines.find((l) => l.productId === picking);
+  const missingModifiers = cartLines.filter((l) => needsModifiers(l.product.modifiers, l.modifiers));
   const nowIso = useNowIso();
   const acceptDadakan = flexibleOrdering(paymentSettings);
   const { unavailable, rules } = cartIssues(cartLines, batches, boxRestaurantIds, acceptDadakan, nowIso);
-  const blocked = unavailable.length > 0 || rules.length > 0;
+  const blocked = unavailable.length > 0 || rules.length > 0 || missingModifiers.length > 0;
   const grand = cartTotals.total;
 
   const groups = Array.from(
@@ -94,6 +100,11 @@ export default function CartPage() {
                             <div className="min-w-0">
                               <p className="font-display text-base leading-tight font-bold sm:text-lg">{l.product.name}</p>
                               <p className="mt-0.5 text-xs text-ink/60">{orderOptionLabel(productOrderOption(l.product, l.restaurant, batches, acceptDadakan, nowIso))}</p>
+                              {(l.product.modifiers?.length ?? 0) > 0 && (
+                                <button type="button" onClick={() => setPicking(l.productId)} className={`mt-1 block min-h-9 text-left text-xs font-semibold underline underline-offset-4 ${missingModifiers.includes(l) ? "text-red-700" : ""}`}>
+                                  {selectionLabel(l.product.modifiers, l.modifiers) ? `${selectionLabel(l.product.modifiers, l.modifiers)} · ubah` : "Pilih varian dulu"}
+                                </button>
+                              )}
                             </div>
                             <button type="button" onClick={() => removeFromCart(l.productId)} aria-label={`Hapus ${l.product.name}`} className="grid size-11 shrink-0 place-items-center rounded-md border-2 border-transparent text-ink/60 transition hover:border-ink hover:bg-cream hover:text-ink">
                               <Trash2 className="size-4" />
@@ -107,8 +118,8 @@ export default function CartPage() {
                           <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-3">
                             <QtyStepper value={l.qty} onChange={(v) => setQty(l.productId, v)} size="sm" />
                             <div className="text-right text-xs text-ink/60">
-                              <p>{rupiah(l.product.price)} + {feeLabel(l.product)}</p>
-                              <p className="font-display text-base font-bold text-ink tabular-nums">{rupiah((l.product.price + l.product.jastipFee) * l.qty)}</p>
+                              <p>{rupiah(l.product.price + selectionExtra(l.product.modifiers, l.modifiers))} + {feeLabel(l.product)}</p>
+                              <p className="font-display text-base font-bold text-ink tabular-nums">{rupiah((l.product.price + selectionExtra(l.product.modifiers, l.modifiers) + l.product.jastipFee) * l.qty)}</p>
                             </div>
                           </div>
                         </div>
@@ -166,6 +177,18 @@ export default function CartPage() {
             Checkout <ArrowRight className="size-4" />
           </Link>
         </div>
+      )}
+      {pickingLine && (
+        <ModifierModal
+          product={pickingLine.product}
+          initial={pickingLine.modifiers}
+          confirmLabel="Simpan"
+          onClose={() => setPicking(null)}
+          onConfirm={(sel) => {
+            setCartModifiers(pickingLine.productId, sel);
+            setPicking(null);
+          }}
+        />
       )}
     </div>
   );

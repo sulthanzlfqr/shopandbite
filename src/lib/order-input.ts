@@ -1,4 +1,5 @@
 import { normalizePhone } from "./format";
+import { isSelection } from "./modifiers";
 import { normalizeCode } from "./vouchers";
 import { paymentMethodShape } from "./payment-settings";
 import { TERMS_VERSION } from "./terms";
@@ -15,7 +16,7 @@ export type CreateOrderInput = {
   deliverBy?: string;
   notes?: string;
   paymentMethod: PaymentMethod;
-  items: { productId: string; qty: number }[];
+  items: { productId: string; qty: number; modifiers?: Record<string, string[]> }[];
   boxRestaurantIds: string[];
   termsVersion: string;
   voucherCode?: string;
@@ -51,12 +52,13 @@ export function parseCreateOrder(raw: unknown): CreateOrderInput | { error: stri
   const paymentMethod = paymentMethodShape(b.paymentMethod);
   if (!paymentMethod) return { error: "Metode pembayaran gak valid. Pilih transfer bank atau QRIS." };
   if (!Array.isArray(b.items) || b.items.length === 0 || b.items.length > 100) return { error: "Keranjangmu kosong." };
-  const items: { productId: string; qty: number }[] = [];
+  const items: { productId: string; qty: number; modifiers?: Record<string, string[]> }[] = [];
   for (const it of b.items) {
-    const { productId, qty } = (it ?? {}) as { productId?: unknown; qty?: unknown };
+    const { productId, qty, modifiers } = (it ?? {}) as { productId?: unknown; qty?: unknown; modifiers?: unknown };
     if (!isId(productId) || typeof qty !== "number" || !Number.isInteger(qty) || qty < 1 || qty > 20) return { error: "Isi keranjang gak valid." };
     if (items.some((x) => x.productId === productId)) return { error: "Isi keranjang gak valid." };
-    items.push({ productId, qty });
+    if (modifiers !== undefined && modifiers !== null && !isSelection(modifiers)) return { error: "Pilihan varian gak valid." };
+    items.push({ productId, qty, ...(isSelection(modifiers) ? { modifiers } : {}) });
   }
   let voucherCode: string | undefined;
   if (b.voucherCode !== undefined && b.voucherCode !== null && b.voucherCode !== "") {

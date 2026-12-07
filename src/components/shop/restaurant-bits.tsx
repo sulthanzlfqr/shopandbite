@@ -2,6 +2,9 @@
 
 import { flexibleOrdering } from "@/lib/payment-settings";
 import Link from "next/link";
+import { useState } from "react";
+import { ModifierModal } from "@/components/shop/modifier-modal";
+import { selectionLabel } from "@/lib/modifiers";
 import { ArrowUpRight, Clock, MapPin, Minus, Plus } from "lucide-react";
 import { InstagramIcon } from "@/components/brand";
 import { FoodImage } from "@/components/food-image";
@@ -113,7 +116,9 @@ export function RestaurantCard({ restaurant, compact }: { restaurant: Restaurant
 }
 
 export function MenuItemCard({ product, restaurant, layout = "row" }: { product: Product; restaurant?: Restaurant; layout?: "row" | "tile" }) {
-  const { batches, addToCart, cart, setQty, removeFromCart, paymentSettings } = useStore();
+  const { batches, addToCart, cart, setQty, removeFromCart, paymentSettings, setCartModifiers } = useStore();
+  const [picking, setPicking] = useState<"add" | "edit" | null>(null);
+  const hasModifiers = (product.modifiers?.length ?? 0) > 0;
   const acceptDadakan = flexibleOrdering(paymentSettings);
   const availability = getAvailability(product, batches, undefined, restaurant, undefined, acceptDadakan);
   const option = productOrderOption(product, restaurant ?? { id: product.restaurantId, isAvailable: true }, batches, acceptDadakan);
@@ -122,7 +127,27 @@ export function MenuItemCard({ product, restaurant, layout = "row" }: { product:
   const optionLabel = orderOptionLabel(option);
   const hint = canBuy ? <p className="mt-1.5 text-[11px] font-semibold text-pink-deep">{optionLabel}</p> : null;
   const inCart = cart.find((c) => c.productId === product.id);
+  const add = () => (hasModifiers ? setPicking("add") : addToCart(product.id, targetId));
+  const chosen = inCart && hasModifiers ? selectionLabel(product.modifiers, inCart.modifiers) : "";
   const badge = <AvailabilityBadge value={availability} />;
+  const picker = picking && (
+    <ModifierModal
+      product={product}
+      initial={inCart?.modifiers}
+      confirmLabel={picking === "add" ? "Tambah" : "Simpan"}
+      onClose={() => setPicking(null)}
+      onConfirm={(sel) => {
+        if (picking === "add") addToCart(product.id, targetId, 1, sel);
+        else setCartModifiers(product.id, sel);
+        setPicking(null);
+      }}
+    />
+  );
+  const modifierNote = inCart && hasModifiers ? (
+    <button type="button" onClick={() => setPicking("edit")} className="mt-1 block min-h-9 text-left text-xs font-semibold underline underline-offset-4">
+      {chosen ? `${chosen} · ubah` : "Pilih varian"}
+    </button>
+  ) : null;
 
   const control =
     canBuy ? (
@@ -137,7 +162,7 @@ export function MenuItemCard({ product, restaurant, layout = "row" }: { product:
           </button>
         </div>
       ) : (
-        <button type="button" onClick={() => addToCart(product.id, targetId)} className="btn-primary min-h-11 px-3 text-xs">
+        <button type="button" onClick={add} className="btn-primary min-h-11 px-3 text-xs">
           <Plus className="size-4" strokeWidth={3} /> <span className="sm:hidden">Tambah</span><span className="hidden sm:inline">Tambah ke Keranjang</span>
         </button>
       )
@@ -163,8 +188,10 @@ export function MenuItemCard({ product, restaurant, layout = "row" }: { product:
             <span className="text-xs text-ink/60">{feeLabel(product)}</span>
           </p>
           {hint}
+          {modifierNote}
           <div className="mt-auto pt-3 [&>*]:w-full [&>div]:justify-between">{control}</div>
         </div>
+        {picker}
       </article>
     );
   }
@@ -184,12 +211,14 @@ export function MenuItemCard({ product, restaurant, layout = "row" }: { product:
           <span className="text-xs text-ink/60">{feeLabel(product)}{product.unit ? ` · ${product.unit}` : ""}</span>
         </p>
         {hint}
+        {modifierNote}
+        {picker}
       </div>
       <div className="flex w-28 shrink-0 flex-col items-end gap-2 sm:w-36">
         <FoodImage src={product.image} alt={product.name} label="" tone={restaurant?.tone} className={cn("aspect-square w-full rounded-lg border-2 border-ink", availability === "sold-out" && "grayscale")} />
         <div className="w-full [&>button]:w-full [&>button]:px-1 [&>div]:w-full [&>div]:justify-between [&>span]:w-full [&>span]:justify-center [&>span]:text-center">
           {canBuy && !inCart ? (
-            <button type="button" onClick={() => addToCart(product.id, targetId)} className="btn-primary min-h-11 w-full px-1 text-xs">
+            <button type="button" onClick={add} className="btn-primary min-h-11 w-full px-1 text-xs">
               <Plus className="size-4" strokeWidth={3} /> Tambah
             </button>
           ) : (

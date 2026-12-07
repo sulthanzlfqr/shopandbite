@@ -56,6 +56,29 @@ export function chooseModifiers(groups: ModifierGroup[] | undefined, raw: unknow
   return { chosen, extra: modifierExtra(chosen) };
 }
 
+export function isSelection(raw: unknown): raw is ModifierSelection {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+  const entries = Object.entries(raw as Record<string, unknown>);
+  return entries.length <= MAX_MODIFIER_GROUPS && entries.every(([k, v]) => ID.test(k) && Array.isArray(v) && v.length <= MAX_MODIFIER_OPTIONS && v.every((x) => typeof x === "string" && ID.test(x)));
+}
+
+export function selectionExtra(groups: ModifierGroup[] | undefined, selection: ModifierSelection | undefined) {
+  if (!groups?.length || !selection) return 0;
+  const res = chooseModifiers(groups, selection);
+  return "error" in res ? 0 : res.extra;
+}
+
+export function selectionLabel(groups: ModifierGroup[] | undefined, selection: ModifierSelection | undefined) {
+  if (!groups?.length || !selection) return "";
+  const res = chooseModifiers(groups, selection);
+  return "error" in res ? "" : modifierLabel(res.chosen);
+}
+
+export function needsModifiers(groups: ModifierGroup[] | undefined, selection: ModifierSelection | undefined) {
+  if (!groups?.length) return false;
+  return "error" in chooseModifiers(groups, selection ?? {});
+}
+
 export function modifierLabel(chosen: Pick<ChosenModifier, "optionName">[]) {
   return chosen.map((c) => c.optionName).join(", ");
 }

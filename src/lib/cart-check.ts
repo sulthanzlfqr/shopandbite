@@ -1,5 +1,6 @@
 import { canAddToCart, productOrderOption } from "./batch-availability";
 import { boxEligible } from "./fees";
+import { selectionExtra } from "./modifiers";
 import type { CartLine } from "./store";
 import type { Batch, Restaurant } from "./types";
 
@@ -77,8 +78,8 @@ export function cartRuleIssues(lines: RuleCartLine[], boxRestaurantIds: string[]
   );
 }
 
-export function cartTotals(lines: Pick<CartLine, "qty" | "product">[]) {
-  return sumTotals(lines.map((l) => ({ price: l.product.price, jastipFee: l.product.jastipFee, qty: l.qty })));
+export function cartTotals(lines: (Pick<CartLine, "qty" | "product"> & { modifiers?: CartLine["modifiers"] })[]) {
+  return sumTotals(lines.map((l) => ({ price: l.product.price + selectionExtra(l.product.modifiers, l.modifiers), jastipFee: l.product.jastipFee, qty: l.qty })));
 }
 
 export function cartIssues(lines: CartLine[], batches: Batch[], boxRestaurantIds: string[] = [], acceptDadakan = false, nowIso?: string | null) {

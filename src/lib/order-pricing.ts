@@ -1,5 +1,6 @@
 import { checkRestaurantRules, sumTotals, validBoxIds } from "./cart-check";
 import { resolveFee } from "./fees";
+import { chooseModifiers } from "./modifiers";
 import type { OrderItem, Product, Restaurant } from "./types";
 
 export type PricedOrder = {
@@ -13,7 +14,7 @@ export type PricedOrder = {
 };
 
 export function priceOrder(
-  lines: { productId: string; qty: number }[],
+  lines: { productId: string; qty: number; modifiers?: Record<string, string[]> }[],
   products: Map<string, Product>,
   restaurants: Map<string, Restaurant>,
   requestedBoxIds: string[] = [],
@@ -27,15 +28,18 @@ export function priceOrder(
     if (!r) return { error: "Ada resto yang udah gak tersedia. Cek keranjangmu ya." };
     const fee = resolveFee(p, r);
     if (p.isDrink) drinks.add(p.id);
+    const mods = chooseModifiers(p.modifiers, line.modifiers);
+    if ("error" in mods) return { error: `${p.name}: ${mods.error}` };
     items.push({
       productId: p.id,
       restaurantId: p.restaurantId,
       restaurantName: r.name,
       name: p.name,
-      price: p.price,
+      price: p.price + mods.extra,
       jastipFee: fee.amount,
       feeUnit: fee.unit,
       qty: line.qty,
+      ...(mods.chosen.length ? { modifiers: mods.chosen } : {}),
     });
   }
 

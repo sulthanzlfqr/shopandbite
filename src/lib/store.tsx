@@ -6,6 +6,7 @@ import { useSession } from "./data/session";
 import { parsePaymentSettings } from "./payment-settings";
 import { TERMS_VERSION } from "./terms";
 import { ANTRI_TERMS_VERSION } from "./antri";
+import { isSelection } from "./modifiers";
 import { useMounted } from "./use-mounted";
 import { AdminContext, BaseContext, CatalogContext, OrdersContext, type AdminValue, type BaseValue, type CatalogValue, type NewOrderInput, type NewQueueOrderInput } from "./store-context";
 import type { CartItem, PaymentMethod } from "./types";
@@ -37,7 +38,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const raw = localStorage.getItem(CART_KEY);
       if (raw) {
         const saved = JSON.parse(raw) as unknown;
-        if (Array.isArray(saved)) setCart(saved.filter((c) => c && typeof c.productId === "string" && typeof c.batchId === "string" && typeof c.qty === "number"));
+        if (Array.isArray(saved)) setCart(saved.filter((c) => c && typeof c.productId === "string" && typeof c.batchId === "string" && typeof c.qty === "number").map((c) => (isSelection(c.modifiers) ? c : { productId: c.productId, batchId: c.batchId, qty: c.qty })));
       }
       const rawBox = localStorage.getItem(BOX_KEY);
       if (rawBox) {
@@ -57,12 +58,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [cart, boxRestaurantIds, cartLoaded]);
 
   const addToCart = useCallback(
-    (productId: string, batchId: string, qty = 1, name?: string) => {
+    (productId: string, batchId: string, qty = 1, name?: string, modifiers?: Record<string, string[]>) => {
       setCart((list) => {
         const existing = list.find((c) => c.productId === productId);
+        const mods = modifiers ? { modifiers } : {};
         return existing
-          ? list.map((c) => (c.productId === productId ? { ...c, batchId, qty: Math.min(c.qty + qty, MAX_QTY) } : c))
-          : [...list, { productId, batchId, qty }];
+          ? list.map((c) => (c.productId === productId ? { ...c, ...mods, batchId, qty: Math.min(c.qty + qty, MAX_QTY) } : c))
+          : [...list, { productId, batchId, qty, ...mods }];
       });
       notify(`${name ?? "Produk"} masuk keranjang`);
     },
@@ -86,6 +88,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     },
     [notify],
   );
+
+  const setCartModifiers = useCallback((productId: string, modifiers: Record<string, string[]>) => {
+    setCart((list) => list.map((c) => (c.productId === productId ? { ...c, modifiers } : c)));
+  }, []);
 
   const setQty = useCallback((productId: string, qty: number) => {
     setCart((list) => list.map((c) => (c.productId === productId ? { ...c, qty: Math.max(1, Math.min(qty, MAX_QTY)) } : c)));
@@ -128,7 +134,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       paymentMethod: input.paymentMethod,
       termsAccepted: input.termsAccepted,
       termsVersion: TERMS_VERSION,
-      items: current.map((c) => ({ productId: c.productId, qty: c.qty })),
+      items: current.map((c) => ({ productId: c.productId, qty: c.qty, ...(c.modifiers ? { modifiers: c.modifiers } : {}) })),
       boxRestaurantIds: boxIds,
       voucherCode: input.voucherCode || undefined,
     });
@@ -188,6 +194,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const actions = {
     notify,
     addToCart,
+    setCartModifiers,
     addManyToCart,
     setQty,
     removeFromCart,
@@ -288,7 +295,7 @@ function emptyCatalog(base: BaseValue): CatalogValue {
     cartLines: [],
     cartTotals: { subtotal: 0, jastip: 0, total: 0 },
     cartCount: base.cart.reduce((s, c) => s + c.qty, 0),
-    addToCart: (productId, batchId, qty) => base.addToCart(productId, batchId, qty),
+    addToCart: (productId, batchId, qty, modifiers) => base.addToCart(productId, batchId, qty, undefined, modifiers),
   };
 }
 
