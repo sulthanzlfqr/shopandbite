@@ -86,7 +86,7 @@ export function VoucherBox({ batchId, items, applied, onApply }: Props) {
         </p>
       )}
       {error && <p className="mt-1.5 text-xs font-medium text-red-700">{error}</p>}
-      <p className="mt-1.5 text-xs text-ink/55">Voucher cuma motong fee jastip, harga produk tetap. 1 voucher per pesanan.</p>
+      <p className="mt-1.5 text-xs text-ink/55">Voucher cuma motong biaya jasa, harga produk tetap. 1 voucher per pesanan.</p>
     </div>
   );
 }

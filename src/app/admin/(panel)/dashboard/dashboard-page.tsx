@@ -96,7 +96,7 @@ export default function DashboardPage() {
         <StatCard label="Pending payments" value={String(pendingPay.length)} hint="perlu dicek / ditagih" tone="yellow" icon={Hourglass} />
         <StatCard label="Being processed" value={String(inProgress.length)} hint="processing → shipping" icon={PackageCheck} />
         <StatCard label="Completed" value={String(completed.length)} hint="sudah diterima" icon={CheckCircle2} />
-        <StatCard label="Revenue" value={compactRupiah(revenue)} hint={`fee jastip · GMV ${compactRupiah(gmv)}`} tone="pink" icon={Wallet} />
+        <StatCard label="Revenue" value={compactRupiah(revenue)} hint={`biaya jasa · GMV ${compactRupiah(gmv)}`} tone="pink" icon={Wallet} />
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3 [&>*]:min-w-0">

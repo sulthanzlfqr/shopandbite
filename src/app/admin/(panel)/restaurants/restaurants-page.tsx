@@ -91,7 +91,7 @@ export default function RestaurantsAdminPage() {
                   </div>
                   <p className="mt-2 line-clamp-2 text-sm text-ink/70">{r.description}</p>
                   <p className="mt-2 text-xs text-ink/60">{menuCount} menu · kategori: {r.menuCategories.join(", ")}</p>
-                  <p className="mt-1 text-xs font-semibold text-pink-deep">{feeRuleSummary(r, { hasDrinks: products.some((p) => p.restaurantId === r.id && p.isDrink) }) || "Fee jastip belum diatur"}</p>
+                  <p className="mt-1 text-xs font-semibold text-pink-deep">{feeRuleSummary(r, { hasDrinks: products.some((p) => p.restaurantId === r.id && p.isDrink) }) || "Biaya jasa belum diatur"}</p>
                   <div className="mt-auto flex flex-wrap gap-2 pt-4">
                     <Link href={`/admin/menu?restaurant=${r.id}`} className="btn-dark btn-sm min-h-11"><UtensilsCrossed className="size-4" /> Kelola menu</Link>
                     <button type="button" onClick={() => setEditing(r)} className="btn-ghost btn-sm min-h-11"><Pencil className="size-4" /> Edit</button>
@@ -264,7 +264,7 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
           {err("description")}
         </div>
         <fieldset className="rounded-lg border-2 border-ink p-4">
-          <legend className="label -ml-1 px-1">Fee jastip</legend>
+          <legend className="label -ml-1 px-1">Biaya jasa</legend>
           <div className="grid gap-4 sm:grid-cols-4">
             <div>
               <label className="label" htmlFor="rf-fee">Nominal (Rp)</label>
@@ -289,13 +289,13 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
           <div className="mt-4 grid items-end gap-3 sm:grid-cols-[1fr_180px]">
             <label className="flex min-h-11 items-center gap-2 rounded-md border-2 border-ink bg-paper px-3 text-sm font-semibold">
               <input type="checkbox" className="size-4 accent-[#F28AB8]" checked={form.bundleFee !== null && form.bundleFee !== undefined} onChange={(e) => { set("bundleFee", e.target.checked ? 35000 : null); if (e.target.checked && bundleAmount === null) setBundleAmount(35000); }} />
-              Fee bundling (produk paket)
+              Biaya jasa bundling (produk paket)
             </label>
             {form.bundleFee !== null && form.bundleFee !== undefined && (
-              <NumberInput currency min={1} aria-label="Nominal fee bundling per bundling" value={bundleAmount} onValueChange={setBundleAmount} error={errors.bundleFee} />
+              <NumberInput currency min={1} aria-label="Nominal biaya jasa bundling per bundling" value={bundleAmount} onValueChange={setBundleAmount} error={errors.bundleFee} />
             )}
           </div>
-          <p className="mt-1 text-xs text-ink/55">Fee bundling dipakai produk yang ditandai bundling, satuannya per bundling. Minuman selalu {formatFee(DRINK_FEE.amount, DRINK_FEE.unit)}.</p>
+          <p className="mt-1 text-xs text-ink/55">Biaya jasa bundling dipakai produk yang ditandai bundling, satuannya per bundling. Minuman selalu {formatFee(DRINK_FEE.amount, DRINK_FEE.unit)}.</p>
           {err("fee")}
         </fieldset>
         <div>

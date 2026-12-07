@@ -199,15 +199,15 @@ export function VouchersManager() {
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
         <StatCard label="Voucher aktif" value={String(list.filter((v) => v.active).length)} hint={`${list.length} total`} />
         <StatCard label="Total dipakai" value={String(totalUsed)} hint="pesanan aktif" tone="pink" />
-        <StatCard label="Total potongan" value={rupiah(totalDiscount)} hint="fee jastip yang dipotong" tone="yellow" />
+        <StatCard label="Total potongan" value={rupiah(totalDiscount)} hint="biaya jasa yang dipotong" tone="yellow" />
       </div>
-      <p className="mt-3 text-xs text-ink/55">Voucher cuma motong fee jastip. Kuota balik otomatis kalau pesanan dibatalkan.</p>
+      <p className="mt-3 text-xs text-ink/55">Voucher cuma motong biaya jasa. Kuota balik otomatis kalau pesanan dibatalkan.</p>
 
       <div className="mt-6 space-y-3">
         {vouchers === null ? (
           <p className="text-sm text-ink/60">Memuat voucher...</p>
         ) : list.length === 0 ? (
-          <EmptyState title="Belum ada voucher" body="Bikin voucher pertama buat promo fee jastip." />
+          <EmptyState title="Belum ada voucher" body="Bikin voucher pertama buat promo biaya jasa." />
         ) : (
           list.map((v) => (
             <div key={v.code} className={cn("panel flex flex-wrap items-center gap-4 p-4", !v.active && "opacity-60")}>

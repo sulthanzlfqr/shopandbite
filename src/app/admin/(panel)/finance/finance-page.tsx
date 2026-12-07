@@ -95,10 +95,10 @@ export default function FinancePage() {
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5 [&>*:last-child]:col-span-2 xl:[&>*:last-child]:col-span-1">
         <StatCard label="Total product cost" value={rupiah(productCost)} hint="uang titipan, dibelanjakan" />
-        <StatCard label="Revenue jasa" value={rupiah(jastip)} hint={voucherTotal > 0 ? `bersih, udah dipotong voucher ${rupiah(voucherTotal)}` : "fee jastip + prioritas + antri"} tone="pink" />
+        <StatCard label="Revenue jasa" value={rupiah(jastip)} hint={voucherTotal > 0 ? `bersih, udah dipotong voucher ${rupiah(voucherTotal)}` : "biaya jasa + prioritas + antri"} tone="pink" />
         <StatCard label="Refund item" value={rupiah(itemRefunds)} hint="stok habis, dikembalikan" />
         <StatCard label="Operational expenses" value={rupiah(opex)} hint={`${scopedExpenses.length} catatan`} tone="yellow" />
-        <StatCard label="Estimated profit" value={rupiah(profit)} hint={`margin ${margin}% dari fee`} tone="ink" />
+        <StatCard label="Estimated profit" value={rupiah(profit)} hint={`margin ${margin}% dari biaya jasa`} tone="ink" />
       </div>
 
       {extra.count > 0 && (
@@ -127,10 +127,10 @@ export default function FinancePage() {
         </div>
         <div className="mt-5 flex h-10 overflow-hidden rounded-md border-2 border-ink text-[11px] font-bold">
           <div className="flex items-center overflow-hidden bg-cream-dark px-2 whitespace-nowrap" style={{ width: share(productCost) }}>Product cost</div>
-          <div className="flex items-center overflow-hidden border-l-2 border-ink bg-pink-strong px-2 whitespace-nowrap text-ink" style={{ width: share(jastip) }}>Jastip</div>
+          <div className="flex items-center overflow-hidden border-l-2 border-ink bg-pink-strong px-2 whitespace-nowrap text-ink" style={{ width: share(jastip) }}>Biaya jasa</div>
         </div>
         <p className="mt-3 text-sm text-ink/70">
-          Product cost adalah uang customer yang dipakai belanja di toko, <strong>bukan pendapatan</strong>. Ongkir dibayar customer langsung ke kurir, jadi gak masuk sini. Profit dihitung dari fee jastip dikurangi biaya operasional. Item yang direfund karena stok habis dan potongan voucher udah dikurangi.
+          Product cost adalah uang customer yang dipakai belanja di toko, <strong>bukan pendapatan</strong>. Ongkir dibayar customer langsung ke kurir, jadi gak masuk sini. Profit dihitung dari biaya jasa dikurangi biaya operasional. Item yang direfund karena stok habis dan potongan voucher udah dikurangi.
         </p>
       </section>
 
@@ -150,7 +150,7 @@ export default function FinancePage() {
                 <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs tabular-nums">
                   <dt className="text-ink/60">Order</dt><dd className="text-right">{r.orders}</dd>
                   <dt className="text-ink/60">Product cost</dt><dd className="text-right text-ink/60">{rupiah(r.cost)}</dd>
-                  <dt className="text-ink/60">Jastip</dt><dd className="text-right text-pink-deep">{rupiah(r.j)}</dd>
+                  <dt className="text-ink/60">Biaya jasa</dt><dd className="text-right text-pink-deep">{rupiah(r.j)}</dd>
                   <dt className="text-ink/60">Opex</dt><dd className="text-right">-{rupiah(r.e)}</dd>
                 </dl>
               </li>
@@ -163,7 +163,7 @@ export default function FinancePage() {
                   <th className="px-4 py-3 text-left">Batch</th>
                   <th className="px-4 py-3">Order</th>
                   <th className="px-4 py-3">Product cost</th>
-                  <th className="px-4 py-3">Jastip</th>
+                  <th className="px-4 py-3">Biaya jasa</th>
                   <th className="px-4 py-3">Opex</th>
                   <th className="px-4 py-3">Profit</th>
                 </tr>

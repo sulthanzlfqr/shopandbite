@@ -1,4 +1,4 @@
-export const TERMS_VERSION = "2026-12-07-prioritas-varian";
+export const TERMS_VERSION = "2026-12-08-biaya-jasa";
 
 export const TERMS_TITLE = "Ketentuan Jastip Shop and Bite";
 
@@ -6,8 +6,8 @@ export const TERMS_AGREE_LABEL = "Saya sudah baca dan setuju dengan ketentuan ja
 
 export const TERMS: { title: string; body: string }[] = [
   {
-    title: "Harga & fee.",
-    body: "Harga produk ngikutin harga resto. Fee jastip dihitung per satuan (pcs / box / porsi / bundling / cup) sesuai ketentuan tiap resto.",
+    title: "Harga & biaya jasa.",
+    body: "Harga produk ngikutin harga resto. Biaya jasa dihitung per satuan (pcs / box / porsi / bundling / cup) sesuai ketentuan tiap resto.",
   },
   {
     title: "Ongkir gak termasuk.",

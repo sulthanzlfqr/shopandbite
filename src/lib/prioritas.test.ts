@@ -64,7 +64,7 @@ describe("cek jam buka resto buat prioritas", () => {
 });
 
 describe("biaya prioritas gak kepotong voucher", () => {
-  it("voucher gratis fee cuma motong fee jastip", () => {
+  it("voucher gratis biaya jasa cuma motong biaya jasa", () => {
     const voucher = { code: "GRATIS", active: true, type: "free", value: 0, maxDiscount: null, startsAt: "2026-01-01T00:00", endsAt: "2027-01-01T00:00", quota: null, usedCount: 0, perUserLimit: 5, firstOrderOnly: false, batchIds: [], restaurantIds: [], minSubtotal: 0 } as unknown as Voucher;
     const items = [{ productId: "p1", restaurantId: "r1", jastipFee: 5000, qty: 2 }] as Order["items"];
     const res = evaluateVoucher(voucher, { subtotal: 50000, batchId: "", items }, { now: "2026-12-07T10:00", userUses: 0, hasPriorOrder: false });

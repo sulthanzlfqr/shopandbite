@@ -532,7 +532,7 @@ function OrderDrawer({
                 <div className="min-w-0">
                   <p className={cn("font-semibold", i.stockOut?.action === "refund" && "line-through")}>{i.name} <span className="text-ink/50">×{i.qty}</span></p>
                   {i.modifiers?.length ? <p className="text-xs font-semibold">{modifierLabel(i.modifiers)}</p> : null}
-                  <p className="text-xs text-ink/50">{i.restaurantName}{order.boxRestaurantIds?.includes(i.restaurantId) ? " (pakai box)" : ""} · {rupiah(i.price)} + jastip {i.feeUnit ? formatFee(i.jastipFee, i.feeUnit) : rupiah(i.jastipFee)}</p>
+                  <p className="text-xs text-ink/50">{i.restaurantName}{order.boxRestaurantIds?.includes(i.restaurantId) ? " (pakai box)" : ""} · {rupiah(i.price)} + biaya jasa {i.feeUnit ? formatFee(i.jastipFee, i.feeUnit) : rupiah(i.jastipFee)}</p>
                   <ItemStockOutControls order={order} item={i} />
                 </div>
                 <p className="tabular-nums">{rupiah((i.price + i.jastipFee) * i.qty)}</p>
@@ -541,7 +541,7 @@ function OrderDrawer({
           </ul>
           <div className="mt-3 space-y-1.5 border-t-2 border-dashed border-ink pt-3">
             {orderTypeOf(order) !== "antri" && <SummaryRow label="Product cost" value={rupiah(order.subtotal)} />}
-            {orderTypeOf(order) !== "antri" && <SummaryRow label="Jastip fee" value={rupiah(order.jastipTotal)} />}
+            {orderTypeOf(order) !== "antri" && <SummaryRow label="Biaya jasa" value={rupiah(order.jastipTotal)} />}
             {!!order.priorityFee && <SummaryRow label="Biaya prioritas" value={rupiah(order.priorityFee)} />}
             {order.queue && <SummaryRow label={`Jasa antri (${order.queue.weekend ? "weekend/tanggal merah" : "weekday"}, ${order.queue.people} orang)`} value={rupiah(order.queueFee ?? 0)} />}
             {order.queue && order.queue.preOrderTotal > 0 && <SummaryRow label="Pre-order makanan" value={rupiah(order.queue.preOrderTotal)} />}

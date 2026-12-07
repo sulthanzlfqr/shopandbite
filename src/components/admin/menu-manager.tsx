@@ -119,7 +119,7 @@ export function MenuManager() {
                       <th className="px-4 py-3">Menu</th>
                       <th className="px-4 py-3">Kategori</th>
                       <th className="px-4 py-3 text-right">Harga</th>
-                      <th className="px-4 py-3 text-right">Jastip</th>
+                      <th className="px-4 py-3 text-right">Biaya jasa</th>
                       <th className="px-4 py-3">Availability</th>
                       <th className="hidden px-4 py-3 lg:table-cell">Batch</th>
                       <th className="px-4 py-3 text-right">Aksi</th>
@@ -228,10 +228,10 @@ export function MenuManager() {
 function feeSourceLabel(p: Product, restaurant: Restaurant | undefined) {
   const source = resolveFee(p, restaurant).source;
   if (source === "product") return "override produk";
-  if (source === "bundle") return "fee bundling resto";
-  if (source === "drink") return "fee minuman";
+  if (source === "bundle") return "biaya jasa bundling resto";
+  if (source === "drink") return "biaya jasa minuman";
   if (source === "restaurant") return "ikut resto";
-  return "fee lama";
+  return "biaya jasa lama";
 }
 
 function MenuForm({
@@ -336,9 +336,9 @@ function MenuForm({
           </label>
         </div>
         <fieldset className="rounded-lg border-2 border-ink p-4 sm:col-span-2">
-          <legend className="label -ml-1 px-1">Fee jastip</legend>
+          <legend className="label -ml-1 px-1">Biaya jasa</legend>
           <p className="text-sm">
-            Fee dari resto: <strong>{inherited ? formatFee(inherited.amount, inherited.unit) : "belum diatur"}</strong>
+            Biaya jasa dari resto: <strong>{inherited ? formatFee(inherited.amount, inherited.unit) : "belum diatur"}</strong>
             <span className="ml-2 text-ink/60">· dipakai: <strong className="text-pink-deep">{formatFee(fee.amount, fee.unit)}</strong></span>
           </p>
           <div className="mt-3 flex flex-wrap gap-3">
@@ -355,7 +355,7 @@ function MenuForm({
           {form.feeOverride && (
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="label" htmlFor="mf-fee">Fee override (Rp)</label>
+                <label className="label" htmlFor="mf-fee">Override biaya jasa (Rp)</label>
                 <NumberInput id="mf-fee" currency min={0} value={feeAmount} onValueChange={setFeeAmount} error={errors.jastipFee} />
               </div>
               <div>
@@ -366,7 +366,7 @@ function MenuForm({
               </div>
             </div>
           )}
-          <p className="mt-2 text-xs text-ink/55">Urutan fee: override produk, lalu minuman (Rp5.000/cup), lalu fee bundling resto, lalu fee resto. Tanpa override, fee otomatis ikut berubah kalau fee resto diubah. Minuman ikut jastip, jadi pastikan masuk batch.</p>
+          <p className="mt-2 text-xs text-ink/55">Urutan biaya jasa: override produk, lalu minuman (Rp5.000/cup), lalu biaya jasa bundling resto, lalu biaya jasa resto. Tanpa override, biaya jasa otomatis ikut berubah kalau biaya jasa resto diubah. Minuman ikut jastip, jadi pastikan masuk batch.</p>
         </fieldset>
         <div className="sm:col-span-2">
           <p className="label">Batch</p>

@@ -34,7 +34,7 @@ import type { Batch, Review, ReviewStats } from "@/lib/types";
 
 const steps = [
   { icon: Store, title: "Pilih resto", body: "Jelajahi tempat jajan favorit di Bandung." },
-  { icon: ShoppingBag, title: "Pilih menu", body: "Masukin menu ke keranjang. Harga produk dan fee jastip ditulis terpisah." },
+  { icon: ShoppingBag, title: "Pilih menu", body: "Masukin menu ke keranjang. Harga produk dan biaya jasa ditulis terpisah." },
   { icon: ClipboardCheck, title: "Checkout", body: "Pilih ikut batch yang lagi buka, order dadakan di tanggal yang kamu mau, atau order prioritas kalau mau diantar di jam tertentu. Baca ketentuan, terus pilih alamat atau ambil sendiri." },
   { icon: CreditCard, title: "Bayar", body: "Transfer bank atau QRIS. Order dadakan dan prioritas baru dibayar setelah dikonfirmasi admin. Ongkir gak termasuk ya." },
   { icon: Upload, title: "Upload bukti", body: "Upload bukti bayar di halaman pesanan. WhatsApp buat konfirmasi atau kalau ada kendala." },
@@ -227,7 +227,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
                 <MenuItemCard key={p.id} product={p} restaurant={r} layout="tile" />
               ))}
             </div>
-            <p className="mt-6 text-xs text-ink/55">Harga ikut menu toko dan bisa berubah sewaktu-waktu. Fee jastip ditulis terpisah.</p>
+            <p className="mt-6 text-xs text-ink/55">Harga ikut menu toko dan bisa berubah sewaktu-waktu. Biaya jasa ditulis terpisah.</p>
           </div>
         </section>
       )}

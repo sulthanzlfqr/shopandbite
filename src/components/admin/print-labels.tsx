@@ -286,7 +286,7 @@ function Nota({ order }: { order: Order }) {
           <tr className="border-b border-black text-left text-[7pt] uppercase">
             <th className="py-[1mm] font-bold">Item</th>
             <th className="py-[1mm] text-right font-bold">Harga</th>
-            <th className="py-[1mm] text-right font-bold">Fee</th>
+            <th className="py-[1mm] text-right font-bold">Biaya jasa</th>
             <th className="py-[1mm] text-right font-bold">Jumlah</th>
           </tr>
         </thead>
@@ -305,7 +305,7 @@ function Nota({ order }: { order: Order }) {
       </table>
       <div className="mt-auto space-y-[0.8mm] border-t-2 border-black pt-[2mm]">
         <Row label="Harga produk" value={rupiah(n.subtotal)} />
-        <Row label="Fee jastip" value={rupiah(n.jastip)} />
+        <Row label="Biaya jasa" value={rupiah(n.jastip)} />
         {n.voucher && <Row label={`Voucher ${n.voucher.code}`} value={`-${rupiah(n.voucher.discount)}`} />}
         {n.legacyDelivery > 0 && <Row label="Ongkir (order lama)" value={rupiah(n.legacyDelivery)} />}
         <Row label={n.charges.length || n.priceDiff ? "Total awal dibayar" : "Total dibayar"} value={rupiah(n.total)} strong />

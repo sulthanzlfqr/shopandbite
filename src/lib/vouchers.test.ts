@@ -50,7 +50,7 @@ function errorOf(r: ReturnType<typeof evaluateVoucher>) {
 }
 
 describe("voucher: syarat", () => {
-  it("persen, nominal, dan gratis fee dihitung dari fee jastip aja", () => {
+  it("persen, nominal, dan gratis biaya jasa dihitung dari biaya jasa aja", () => {
     assert.equal(discountOf(evaluateVoucher(voucher(), ORDER, CTX)), 12500);
     assert.equal(discountOf(evaluateVoucher(voucher({ type: "amount", value: 7000 }), ORDER, CTX)), 7000);
     assert.equal(discountOf(evaluateVoucher(voucher({ type: "free-fee", value: 0 }), ORDER, CTX)), 25000);

@@ -133,7 +133,7 @@ export function DadakanSettingsPanel() {
 }
 
 const PRIORITAS_FIELDS: NumberField<keyof typeof PRIORITAS_LIMITS>[] = [
-  { key: "fee", label: "Biaya prioritas per order", hint: "Ditagih terpisah dari fee jastip dan gak kepotong voucher.", currency: true, ...PRIORITAS_LIMITS.fee },
+  { key: "fee", label: "Biaya prioritas per order", hint: "Ditagih terpisah dari biaya jasa dan gak kepotong voucher.", currency: true, ...PRIORITAS_LIMITS.fee },
   { key: "minLeadHours", label: "Jeda minimal (jam)", hint: "Jam antar paling cepat dihitung dari sekarang ditambah jeda ini.", ...PRIORITAS_LIMITS.minLeadHours },
   { key: "maxDaysAhead", label: "Maksimal hari ke depan", hint: "Customer bisa pilih jam antar sampai sekian hari dari hari ini.", ...PRIORITAS_LIMITS.maxDaysAhead },
   { key: "confirmMinutes", label: "Batas konfirmasi (menit)", hint: "Kalau admin belum terima atau tolak sampai batas ini, order otomatis dibatalkan.", ...PRIORITAS_LIMITS.confirmMinutes },

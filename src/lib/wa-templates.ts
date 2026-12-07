@@ -16,7 +16,7 @@ export const WA_PLACEHOLDERS = [
   { key: "jenisOrder", label: "Jenis pesanan", sample: "Batch #14" },
   { key: "ringkasanItem", label: "Daftar item per resto", sample: "*Toko Roti Merak*\n• 2x Roti Merak Keju\n• 1x Latte (Dingin, Less ice)" },
   { key: "subtotal", label: "Subtotal menu", sample: "Rp93.000" },
-  { key: "fee", label: "Fee jastip", sample: "Rp25.000" },
+  { key: "fee", label: "Biaya jasa", sample: "Rp25.000" },
   { key: "biayaPrioritas", label: "Biaya prioritas / jasa antri", sample: "Rp30.000" },
   { key: "potongan", label: "Potongan voucher", sample: "Rp5.000" },
   { key: "total", label: "Total pembayaran", sample: "Rp113.000" },

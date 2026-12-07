@@ -2,9 +2,9 @@ import { rupiah } from "./format";
 import type { Order, OrderVoucher, Voucher, VoucherType } from "./types";
 
 export const VOUCHER_TYPE_LABEL: Record<VoucherType, string> = {
-  percent: "Persen dari fee",
-  amount: "Potongan nominal dari fee",
-  "free-fee": "Gratis fee jastip",
+  percent: "Persen dari biaya jasa",
+  amount: "Potongan nominal dari biaya jasa",
+  "free-fee": "Gratis biaya jasa",
 };
 
 export const VOUCHER_ATTEMPT_LIMIT = 10;
@@ -88,7 +88,7 @@ export function evaluateVoucher(v: Voucher | null | undefined, order: VoucherOrd
   if (order.subtotal < v.minSubtotal) return { error: `Minimal belanja produk ${rupiah(v.minSubtotal)} buat pakai voucher ini.` };
   const eligible = v.restaurantIds.length ? order.items.filter((i) => v.restaurantIds.includes(i.restaurantId)) : order.items;
   const eligibleFee = eligible.reduce((s, i) => s + i.jastipFee * i.qty, 0);
-  if (eligibleFee <= 0) return { error: v.restaurantIds.length ? "Voucher ini cuma berlaku buat resto tertentu." : "Gak ada fee jastip yang bisa dipotong." };
+  if (eligibleFee <= 0) return { error: v.restaurantIds.length ? "Voucher ini cuma berlaku buat resto tertentu." : "Gak ada biaya jasa yang bisa dipotong." };
   let discount = v.type === "percent" ? Math.floor((eligibleFee * v.value) / 100) : v.type === "amount" ? v.value : eligibleFee;
   if (v.maxDiscount !== null) discount = Math.min(discount, v.maxDiscount);
   discount = Math.max(0, Math.min(Math.round(discount), eligibleFee));
@@ -118,7 +118,7 @@ export function netJastip(order: Pick<Order, "voucherDiscount" | "jastipTotal">,
 
 export function describeVoucher(v: Pick<Voucher, "type" | "value" | "maxDiscount">) {
   const cap = v.maxDiscount ? `, maks ${rupiah(v.maxDiscount)}` : "";
-  if (v.type === "percent") return `${v.value}% fee jastip${cap}`;
-  if (v.type === "amount") return `Potongan fee ${rupiah(v.value)}`;
-  return `Gratis fee jastip${cap}`;
+  if (v.type === "percent") return `${v.value}% biaya jasa${cap}`;
+  if (v.type === "amount") return `Potongan biaya jasa ${rupiah(v.value)}`;
+  return `Gratis biaya jasa${cap}`;
 }

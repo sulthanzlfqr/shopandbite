@@ -58,7 +58,7 @@ export function ReorderModal({ order, onClose }: { order: Order; onClose: () => 
                       </span>
                       <span className="shrink-0 text-right tabular-nums">
                         {rupiah(l.price)}
-                        <span className="block text-xs text-ink/60">+ fee {rupiah(l.jastipFee)}</span>
+                        <span className="block text-xs text-ink/60">+ biaya jasa {rupiah(l.jastipFee)}</span>
                       </span>
                     </div>
                     {l.priceChanged && (

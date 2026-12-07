@@ -390,7 +390,7 @@ export default function CheckoutPage() {
             <div className="my-4 border-t-2 border-dashed border-ink" />
             <div className="space-y-2.5">
               <SummaryRow label="Subtotal produk" value={rupiah(cartTotals.subtotal)} />
-              <SummaryRow label="Total fee jastip" value={rupiah(cartTotals.jastip)} />
+              <SummaryRow label="Total biaya jasa" value={rupiah(cartTotals.jastip)} />
               {activeVoucher && <SummaryRow label={`Voucher ${activeVoucher.code}`} value={`−${rupiah(activeVoucher.discount)}`} />}
               {priorityFee > 0 && <SummaryRow label="Biaya prioritas (gak kena voucher)" value={rupiah(priorityFee)} />}
             </div>

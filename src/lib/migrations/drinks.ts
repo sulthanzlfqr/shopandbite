@@ -136,7 +136,7 @@ export function planDrinks(restaurants: R[], products: P[], batches: B[], catalo
       const changes: string[] = [];
       const patch: Record<string, unknown> = {};
       if (p.isAvailable === false) { patch.isAvailable = true; changes.push("diaktifkan"); }
-      if (!p.isDrink) { patch.isDrink = true; changes.push("ditandai minuman (fee Rp5.000/cup)"); }
+      if (!p.isDrink) { patch.isDrink = true; changes.push("ditandai minuman (biaya jasa Rp5.000/cup)"); }
       if (!p.feeOverride && (p.jastipFee !== DRINK_FEE.amount || p.feeUnit !== DRINK_FEE.unit)) { patch.jastipFee = DRINK_FEE.amount; patch.feeUnit = DRINK_FEE.unit; changes.push(`fee ${p.jastipFee ?? "-"} → Rp5.000/cup`); }
       const excluded = (p.excludedBatchIds ?? []).filter((id) => activeIds.has(id));
       if (excluded.length) { patch.excludedBatchIds = (p.excludedBatchIds ?? []).filter((id) => !activeIds.has(id)); changes.push(`gak dikecualikan lagi dari batch aktif (${excluded.join(", ")})`); }

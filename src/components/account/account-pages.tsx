@@ -583,7 +583,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
             <div className="my-4 border-t-2 border-dashed border-ink" />
             <div className="space-y-2">
               {!order.queue && <SummaryRow label="Subtotal produk" value={rupiah(order.subtotal)} />}
-              {!order.queue && <SummaryRow label="Fee jastip" value={rupiah(order.jastipTotal)} />}
+              {!order.queue && <SummaryRow label="Biaya jasa" value={rupiah(order.jastipTotal)} />}
               {!!order.priorityFee && <SummaryRow label="Biaya prioritas" value={rupiah(order.priorityFee)} />}
               {order.queue && <SummaryRow label={`Jasa antri (${order.queue.people} orang, ${order.queue.weekend ? "weekend/tanggal merah" : "weekday"})`} value={rupiah(order.queueFee ?? 0)} />}
               {order.queue && order.queue.preOrderTotal > 0 && <SummaryRow label="Pre-order makanan" value={rupiah(order.queue.preOrderTotal)} />}

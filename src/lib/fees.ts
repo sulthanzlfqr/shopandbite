@@ -66,13 +66,13 @@ export function formatFee(amount: number, unit: FeeUnit | undefined) {
 }
 
 export function feeLabel(fee: { jastipFee: number; feeUnit?: FeeUnit }) {
-  return `Fee jastip ${formatFee(fee.jastipFee, fee.feeUnit)}`;
+  return `Biaya jasa ${formatFee(fee.jastipFee, fee.feeUnit)}`;
 }
 
 export function feeRuleSummary(restaurant: FeeRestaurant, options: { hasDrinks?: boolean } = {}) {
   const parts: string[] = [];
   const rule = restaurant.feeRule;
-  if (validFee(rule)) parts.push(`Fee jastip ${formatFee(rule.amount, rule.unit)}`);
+  if (validFee(rule)) parts.push(`Biaya jasa ${formatFee(rule.amount, rule.unit)}`);
   const bundle = bundleFeeOf(restaurant);
   if (bundle) parts.push(`bundling ${formatFee(bundle.amount, bundle.unit)}`);
   if (options.hasDrinks) parts.push(`minuman ${formatFee(DRINK_FEE.amount, DRINK_FEE.unit)}`);

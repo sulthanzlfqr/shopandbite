@@ -35,7 +35,7 @@ describe("fee per resto", () => {
 
   it("Batagor Kahuripan pakai fee per porsi", () => {
     assert.equal(feeOf("r-batagor-kahuripan", "Batagor Kering"), "20000/porsi");
-    assert.equal(feeLabel(product("r-batagor-kahuripan", "Batagor Kering")), "Fee jastip Rp20.000/porsi");
+    assert.equal(feeLabel(product("r-batagor-kahuripan", "Batagor Kering")), "Biaya jasa Rp20.000/porsi");
   });
 
   it("produk bundling Roti Macan pakai fee bundling resto", () => {
@@ -82,12 +82,12 @@ describe("fee per resto", () => {
     const r: Restaurant = { ...resto("r-puln"), feeRule: { amount: 40000, unit: "box" } };
     const [p] = applyFees([product("r-puln", "Kataifi Rolls · Personal")], [r]);
     assert.equal(p.jastipFee, 40000);
-    assert.equal(feeLabel(p), "Fee jastip Rp40.000/box");
+    assert.equal(feeLabel(p), "Biaya jasa Rp40.000/box");
   });
 
   it("ringkasan fee resto nyebut bundling dan minuman", () => {
-    assert.equal(feeRuleSummary(resto("r-roti-macan")), "Fee jastip Rp10.000/pcs · bundling Rp35.000/bundling");
-    assert.equal(feeRuleSummary(resto("r-roti-merak"), { hasDrinks: true }), "Fee jastip Rp15.000/pcs · minuman Rp5.000/cup · minimal 3 pcs per order");
+    assert.equal(feeRuleSummary(resto("r-roti-macan")), "Biaya jasa Rp10.000/pcs · bundling Rp35.000/bundling");
+    assert.equal(feeRuleSummary(resto("r-roti-merak"), { hasDrinks: true }), "Biaya jasa Rp15.000/pcs · minuman Rp5.000/cup · minimal 3 pcs per order");
   });
 });
 

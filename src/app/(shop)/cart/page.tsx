@@ -147,7 +147,7 @@ export default function CartPage() {
               <div className="my-4 border-t-2 border-dashed border-ink" />
               <div className="space-y-2.5">
                 <SummaryRow label="Subtotal produk" value={rupiah(cartTotals.subtotal)} />
-                <SummaryRow label="Total fee jastip" value={rupiah(cartTotals.jastip)} />
+                <SummaryRow label="Total biaya jasa" value={rupiah(cartTotals.jastip)} />
               </div>
               <div className="my-4 border-t-2 border-dashed border-ink" />
               <SummaryRow label="Total" value={rupiah(grand)} strong />

@@ -259,7 +259,7 @@ export function PaymentPage() {
               ) : (
                 <>
                   <SummaryRow label="Subtotal produk" value={rupiah(order.subtotal)} />
-                  <SummaryRow label="Fee jastip" value={rupiah(order.jastipTotal)} />
+                  <SummaryRow label="Biaya jasa" value={rupiah(order.jastipTotal)} />
                 </>
               )}
               {(order.priorityFee ?? 0) > 0 && <SummaryRow label="Biaya prioritas" value={rupiah(order.priorityFee ?? 0)} />}
