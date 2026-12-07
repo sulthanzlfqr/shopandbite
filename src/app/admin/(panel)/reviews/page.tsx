@@ -1,7 +1,7 @@
-"use client";
+import ClientPage from "./reviews-page";
 
-import { ReviewsManager } from "@/components/admin/reviews-manager";
+export const instant = false;
 
 export default function Page() {
-  return <ReviewsManager />;
+  return <ClientPage />;
 }

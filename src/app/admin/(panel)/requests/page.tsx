@@ -1,7 +1,7 @@
-"use client";
+import ClientPage from "./requests-page";
 
-import { RequestsManager } from "@/components/admin/requests-manager";
+export const instant = false;
 
 export default function Page() {
-  return <RequestsManager />;
+  return <ClientPage />;
 }

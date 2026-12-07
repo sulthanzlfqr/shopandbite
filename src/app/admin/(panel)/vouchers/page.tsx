@@ -1,7 +1,7 @@
-"use client";
+import ClientPage from "./vouchers-page";
 
-import { VouchersManager } from "@/components/admin/vouchers-manager";
+export const instant = false;
 
 export default function Page() {
-  return <VouchersManager />;
+  return <ClientPage />;
 }
