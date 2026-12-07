@@ -9,9 +9,10 @@ import { feeRuleSummary } from "@/lib/fees";
 import { MenuItemCard, RestaurantCover, RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { EmptyState } from "@/components/ui";
 import { batchLabel, openBatches } from "@/lib/availability";
-import { cn, formatDateTime, formatDay, rupiah } from "@/lib/format";
+import { cn, formatDay, rupiah } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import { useNowIso } from "@/lib/use-mounted";
+import { BatchDeadlineText } from "@/components/shop/batch-deadline";
 import { dayKeyOf, hoursRows, parseOpeningHours, summarizeHours } from "@/lib/opening-hours";
 
 export function RestaurantDetail({ slug }: { slug: string }) {
@@ -105,7 +106,7 @@ export function RestaurantDetail({ slug }: { slug: string }) {
                 <>
                   <p className="mt-1 font-display text-lg font-bold">{batchLabel(active)}</p>
                   <p className="mt-2 flex items-center gap-2 text-sm text-ink/80"><CalendarDays className="size-4 text-pink-deep" /> Belanja {formatDay(active.shoppingDate)}</p>
-                  <p className="mt-1 text-xs text-ink/60">Order sebelum {formatDateTime(active.deadline)}</p>
+                  <p className="mt-1 text-xs text-ink/60"><BatchDeadlineText batch={active} strongClassName="font-normal" /></p>
                 </>
               ) : (
                 <p className="mt-1 text-sm text-ink/75">Belum ada batch yang buka.</p>

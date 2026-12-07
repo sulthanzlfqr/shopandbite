@@ -2,12 +2,12 @@ import { batchIsOpen, openBatchesForProduct, productBatchIssue, productListedInB
 import { formatDay } from "./format";
 import type { Availability, Batch, Product, Restaurant } from "./types";
 
-export function openBatches(batches: Batch[], nowIso?: string | null) {
-  return batches.filter((b) => batchIsOpen(b, nowIso));
+export function openBatches(batches: Batch[]) {
+  return batches.filter((b) => batchIsOpen(b));
 }
 
-export function openBatchesFor(product: Product, batches: Batch[], nowIso?: string | null) {
-  return openBatchesForProduct(product, batches, nowIso);
+export function openBatchesFor(product: Product, batches: Batch[]) {
+  return openBatchesForProduct(product, batches);
 }
 
 export function nextBatchFor(product: Product, batches: Batch[]) {
@@ -16,12 +16,12 @@ export function nextBatchFor(product: Product, batches: Batch[]) {
     .sort((a, b) => a.shoppingDate.localeCompare(b.shoppingDate))[0];
 }
 
-export function getAvailability(product: Product, batches: Batch[], batchId?: string, restaurant?: Restaurant, nowIso?: string | null, acceptDadakan = false): Availability {
+export function getAvailability(product: Product, batches: Batch[], batchId?: string, restaurant?: Restaurant, acceptDadakan = false): Availability {
   if (product.stock === "sold-out" || !product.isAvailable) return "sold-out";
   const scope = restaurant ?? { id: product.restaurantId, isAvailable: true };
   if (!scope.isAvailable) return "next";
   const pool = batchId ? batches.filter((b) => b.id === batchId) : batches;
-  if (!acceptDadakan && !pool.some((b) => productBatchIssue(product, scope, b, nowIso) === null)) return "next";
+  if (!acceptDadakan && !pool.some((b) => productBatchIssue(product, scope, b) === null)) return "next";
   return product.stock === "limited" ? "limited" : "available";
 }
 

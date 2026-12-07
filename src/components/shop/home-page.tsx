@@ -26,10 +26,11 @@ import { BatchStatusBadge, SectionHeading, Sticker } from "@/components/ui";
 import { FOOD_CATEGORIES } from "@/lib/mock-data";
 import { batchLabel, getAvailability, isPurchasable, openBatches } from "@/lib/availability";
 import { CONTACT, instagramUrl } from "@/lib/config";
-import { cn, formatDateTime, formatDay, shortDate } from "@/lib/format";
+import { cn, formatDay, shortDate } from "@/lib/format";
 import { useStore } from "@/lib/store";
-import { productAvailableInBatch } from "@/lib/batch-availability";
-import type { Review, ReviewStats } from "@/lib/types";
+import { BATCH_STILL_OPEN, productAvailableInBatch } from "@/lib/batch-availability";
+import { BatchDeadlineText, useBatchDeadlinePassed } from "@/components/shop/batch-deadline";
+import type { Batch, Review, ReviewStats } from "@/lib/types";
 
 const steps = [
   { icon: Store, title: "Pilih resto", body: "Jelajahi tempat jajan favorit di Bandung." },
@@ -39,6 +40,23 @@ const steps = [
   { icon: Upload, title: "Upload bukti", body: "Upload bukti bayar di halaman pesanan. WhatsApp buat konfirmasi atau kalau ada kendala." },
   { icon: Truck, title: "Terima pesanan", body: "Kami belanja di hari belanja batch, tanggal dadakan, atau sebelum jam antar prioritas yang dikonfirmasi, packing rapi, terus kirim ke kamu. Kalau ada item habis dan diganti varian beda harga, selisihnya ditagih atau direfund." },
 ];
+
+function DeadlineCell({ batch }: { batch: Batch }) {
+  const passed = useBatchDeadlinePassed(batch);
+  return (
+    <div data-testid="batch-deadline-cell" className="rounded-lg border-2 border-ink bg-paper p-3">
+      <dt className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-ink/60 uppercase"><Clock className="size-3.5" />Deadline</dt>
+      {passed ? (
+        <dd className="mt-1 font-display text-lg leading-tight font-bold">{BATCH_STILL_OPEN}</dd>
+      ) : (
+        <>
+          <dd className="mt-1 font-display text-lg font-bold">{formatDay(batch.deadline)}</dd>
+          <dd className="text-xs text-ink/60">pukul {batch.deadline.slice(11, 16)} WIB</dd>
+        </>
+      )}
+    </div>
+  );
+}
 
 export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewStats: ReviewStats }) {
   const router = useRouter();
@@ -57,7 +75,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
       .filter((p) => p.restaurantId === r.id && p.isAvailable)
       .sort((a, b) => Number(!!b.popular) - Number(!!a.popular))
       .slice(0, 2)
-      .sort((a, b) => Number(isPurchasable(getAvailability(b, batches, undefined, r, undefined, acceptDadakan))) - Number(isPurchasable(getAvailability(a, batches, undefined, r, undefined, acceptDadakan))))
+      .sort((a, b) => Number(isPurchasable(getAvailability(b, batches, undefined, r, acceptDadakan))) - Number(isPurchasable(getAvailability(a, batches, undefined, r, acceptDadakan))))
       .map((p) => ({ p, r })),
   );
   const popular: { p: (typeof products)[number]; r: (typeof restaurants)[number] }[] = [];
@@ -131,7 +149,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
                   </div>
                   <p className="mt-1 font-display text-lg font-bold">{batchLabel(active)}</p>
                   <p className="mt-0.5 text-sm text-ink/70">
-                    Order sebelum <strong className="text-ink">{formatDateTime(active.deadline)}</strong>
+                    <BatchDeadlineText batch={active} strongClassName="text-ink" className="text-ink" />
                   </p>
                   <div className="mt-3 flex items-center gap-3">
                     <div className="h-2 flex-1 overflow-hidden rounded-full border border-ink bg-cream">
@@ -293,11 +311,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
                     <BatchStatusBadge value={active.status} />
                   </div>
                   <dl className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3">
-                    <div className="rounded-lg border-2 border-ink bg-paper p-3">
-                      <dt className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-ink/60 uppercase"><Clock className="size-3.5" />Deadline</dt>
-                      <dd className="mt-1 font-display text-lg font-bold">{formatDay(active.deadline)}</dd>
-                      <dd className="text-xs text-ink/60">pukul {active.deadline.slice(11, 16)} WIB</dd>
-                    </div>
+                    <DeadlineCell batch={active} />
                     <div className="rounded-lg border-2 border-ink bg-paper p-3">
                       <dt className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-ink/60 uppercase"><CalendarDays className="size-3.5" />Hari belanja</dt>
                       <dd className="mt-1 font-display text-lg font-bold">{formatDay(active.shoppingDate)}</dd>

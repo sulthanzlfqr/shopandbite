@@ -61,7 +61,7 @@ export function RestaurantCover({ restaurant, className, priority, bare }: { res
 export function RestaurantCard({ restaurant, compact }: { restaurant: Restaurant; compact?: boolean }) {
   const { products, batches, paymentSettings } = useStore();
   const menu = products.filter((p) => p.restaurantId === restaurant.id);
-  const buyable = menu.filter((p) => isPurchasable(getAvailability(p, batches, undefined, restaurant, undefined, flexibleOrdering(paymentSettings)))).length;
+  const buyable = menu.filter((p) => isPurchasable(getAvailability(p, batches, undefined, restaurant, flexibleOrdering(paymentSettings)))).length;
   const preview = (menu.filter((p) => p.popular).length ? menu.filter((p) => p.popular) : menu).slice(0, 2);
 
   return (
@@ -120,7 +120,7 @@ export function MenuItemCard({ product, restaurant, layout = "row" }: { product:
   const [picking, setPicking] = useState<"add" | "edit" | null>(null);
   const hasModifiers = (product.modifiers?.length ?? 0) > 0;
   const acceptDadakan = flexibleOrdering(paymentSettings);
-  const availability = getAvailability(product, batches, undefined, restaurant, undefined, acceptDadakan);
+  const availability = getAvailability(product, batches, undefined, restaurant, acceptDadakan);
   const option = productOrderOption(product, restaurant ?? { id: product.restaurantId, isAvailable: true }, batches, acceptDadakan);
   const canBuy = canAddToCart(option);
   const targetId = option.kind === "batch" ? option.batch.id : "";

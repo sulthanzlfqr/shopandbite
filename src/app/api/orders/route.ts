@@ -57,7 +57,7 @@ export async function POST(request: Request) {
     const batchSnap = await batchRef.get();
     if (!batchSnap.exists) return jsonError(409, "Batch ini gak ditemukan. Pilih batch lain ya.");
     batch = plainDoc<Batch>(batchSnap.id, batchSnap.data() ?? {});
-    const early = batchOrderBlock(batch, now);
+    const early = batchOrderBlock(batch);
     if (early) return jsonError(409, early);
   } else if (prioritas) {
     const deliverError = deliverByError(input.deliverBy, settings.prioritas, now);
@@ -80,7 +80,7 @@ export async function POST(request: Request) {
     if (!snap.exists) return jsonError(409, "Ada resto yang udah gak tersedia. Cek keranjangmu ya.");
     restaurants.set(snap.id, { ...(snap.data() as Restaurant), id: snap.id });
   }
-  const availabilityError = batch ? orderBatchError(products, restaurants, batch, toLocalIso(now), BATCH_CLOSED_MESSAGE) : orderDadakanError(products, restaurants);
+  const availabilityError = batch ? orderBatchError(products, restaurants, batch, BATCH_CLOSED_MESSAGE) : orderDadakanError(products, restaurants);
   if (availabilityError) return jsonError(409, availabilityError);
   const hours = prioritas && input.deliverBy ? restaurantWindowCheck(Array.from(restaurants.values()), toLocalIso(now), input.deliverBy) : null;
   if (hours?.closed.length) return jsonError(409, closedMessage(hours.closed));
@@ -158,7 +158,7 @@ export async function POST(request: Request) {
         if ((await tx.get(orderRef)).exists) throw Object.assign(new Error("exists"), { code: 6 });
         if (batchRef) {
           const liveBatch = await tx.get(batchRef);
-          const blocked = liveBatch.exists ? batchOrderBlock(plainDoc<Batch>(liveBatch.id, liveBatch.data() ?? {}), new Date()) : BATCH_CLOSED_MESSAGE;
+          const blocked = liveBatch.exists ? batchOrderBlock(plainDoc<Batch>(liveBatch.id, liveBatch.data() ?? {})) : BATCH_CLOSED_MESSAGE;
           if (blocked) throw new HttpError(409, blocked);
         }
         const mine = await tx.get(recentOrders);

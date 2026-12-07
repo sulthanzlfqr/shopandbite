@@ -83,37 +83,38 @@ const voucher = { code: "HEMAT", type: "amount", value: 5000, discount: 5000, la
 
 describe("label ketersediaan di kartu menu", () => {
   it("produk di batch yang buka dapat label ikut batch", () => {
-    const option = productOrderOption(product(), macan, [batch], true, NOW_ISO);
+    const option = productOrderOption(product(), macan, [batch], true);
     assert.equal(option.kind, "batch");
     assert.equal(orderOptionLabel(option as never), "Ikut Weekend Hunt · belanja Sab, 19 Des");
     assert.equal(canAddToCart(option), true);
   });
 
   it("resto di luar batch tetap bisa ditambah lewat dadakan", () => {
-    const option = productOrderOption(product({ restaurantId: "r-merak" }), merak, [batch], true, NOW_ISO);
+    const option = productOrderOption(product({ restaurantId: "r-merak" }), merak, [batch], true);
     assert.equal(option.kind, "dadakan");
     assert.equal(orderOptionLabel(option), "Bisa order dadakan");
     assert.equal(canAddToCart(option), true);
   });
 
   it("produk yang dikecualikan dari batch jadi dadakan", () => {
-    assert.equal(productOrderOption(product({ excludedBatchIds: ["b1"] }), macan, [batch], true, NOW_ISO).kind, "dadakan");
+    assert.equal(productOrderOption(product({ excludedBatchIds: ["b1"] }), macan, [batch], true).kind, "dadakan");
   });
 
   it("acceptDadakan false dan gak ada batch: belum ada jadwal, tombol mati", () => {
-    const option = productOrderOption(product({ restaurantId: "r-merak" }), merak, [batch], false, NOW_ISO);
+    const option = productOrderOption(product({ restaurantId: "r-merak" }), merak, [batch], false);
     assert.equal(orderOptionLabel(option), "Belum ada jadwal");
     assert.equal(canAddToCart(option), false);
   });
 
-  it("batch penuh atau lewat deadline gak dihitung buka", () => {
-    assert.equal(productOrderOption(product(), macan, [{ ...batch, orderCount: 50 }], true, NOW_ISO).kind, "dadakan");
-    assert.equal(productOrderOption(product(), macan, [batch], true, "2026-12-18T20:00").kind, "dadakan");
+  it("batch penuh gak dihitung buka, lewat deadline tetap bisa ikut selama open", () => {
+    assert.equal(productOrderOption(product(), macan, [{ ...batch, orderCount: 50 }], true).kind, "dadakan");
+    assert.equal(productOrderOption(product(), macan, [batch], false).kind, "batch");
+    assert.equal(productOrderOption(product(), macan, [{ ...batch, status: "closed" }], false).kind, "none");
   });
 
   it("produk habis atau resto tutup gak bisa ditambah sama sekali", () => {
-    assert.equal(canAddToCart(productOrderOption(product({ stock: "sold-out" }), macan, [batch], true, NOW_ISO)), false);
-    assert.equal(canAddToCart(productOrderOption(product({ restaurantId: "r-tutup" }), closedResto, [batch], true, NOW_ISO)), false);
+    assert.equal(canAddToCart(productOrderOption(product({ stock: "sold-out" }), macan, [batch], true)), false);
+    assert.equal(canAddToCart(productOrderOption(product({ restaurantId: "r-tutup" }), closedResto, [batch], true)), false);
   });
 });
 
@@ -121,7 +122,7 @@ describe("pilihan checkout", () => {
   const line = (p: Product, r: Restaurant) => ({ productId: p.id, product: p, restaurant: r });
 
   it("batch muncul kalau semua item ada di batch", () => {
-    const plan = checkoutPlan([line(product(), macan)], [batch], true, NOW_ISO);
+    const plan = checkoutPlan([line(product(), macan)], [batch], true);
     assert.equal(plan.fitBatch?.id, "b1");
     assert.equal(plan.defaultType, "batch");
   });
@@ -129,7 +130,7 @@ describe("pilihan checkout", () => {
   it("item campuran: produk dikecualikan dan resto di luar restaurantIds diblok, default dadakan", () => {
     const excluded = product({ id: "p2", name: "Roti Sobek", excludedBatchIds: ["b1"] });
     const outside = product({ id: "p3", name: "Roti Merak", restaurantId: "r-merak" });
-    const plan = checkoutPlan([line(product(), macan), line(excluded, macan), line(outside, merak)], [batch], true, NOW_ISO);
+    const plan = checkoutPlan([line(product(), macan), line(excluded, macan), line(outside, merak)], [batch], true);
     assert.equal(plan.fitBatch, null);
     assert.deepEqual(
       plan.batchOptions[0].blocked.map((b) => [b.line.productId, b.issue]),
@@ -139,13 +140,13 @@ describe("pilihan checkout", () => {
   });
 
   it("gak ada batch buka: default dadakan", () => {
-    const plan = checkoutPlan([line(product(), macan)], [{ ...batch, status: "closed" }], true, NOW_ISO);
+    const plan = checkoutPlan([line(product(), macan)], [{ ...batch, status: "closed" }], true);
     assert.equal(plan.batchOptions.length, 0);
     assert.equal(plan.defaultType, "dadakan");
   });
 
   it("gak ada batch dan dadakan ditutup: gak ada pilihan", () => {
-    const plan = checkoutPlan([line(product(), macan)], [], false, NOW_ISO);
+    const plan = checkoutPlan([line(product(), macan)], [], false);
     assert.equal(plan.defaultType, null);
     assert.equal(plan.dadakan, false);
   });
@@ -334,7 +335,7 @@ describe("validasi server per tipe", () => {
   it("batch nolak menu yang gak ikut batch, dadakan cuma cek resto dan stok", () => {
     const restaurants = new Map([[macan.id, macan], [merak.id, merak], [closedResto.id, closedResto]]);
     const outside = product({ id: "p3", name: "Roti Merak", restaurantId: "r-merak" });
-    assert.equal(orderBatchError([outside], restaurants, batch, NOW_ISO, "tutup"), "Roti Merak gak tersedia di batch ini.");
+    assert.equal(orderBatchError([outside], restaurants, batch, "tutup"), "Roti Merak gak tersedia di batch ini.");
     assert.equal(orderDadakanError([outside], restaurants), null);
     assert.equal(orderDadakanError([product({ stock: "sold-out" })], restaurants), "Salt Bread lagi habis. Hapus dari keranjang dulu ya.");
     assert.equal(orderDadakanError([product({ restaurantId: "r-tutup" })], restaurants), "Resto Tutup lagi gak tersedia. Hapus menunya dari keranjang dulu ya.");

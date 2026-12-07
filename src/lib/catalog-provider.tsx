@@ -2,12 +2,12 @@
 
 import { createContext, useCallback, useContext, useMemo } from "react";
 import { cartTotals as sumCart } from "./cart-check";
-import { effectiveBatches, type CatalogPart } from "./catalog-data";
+import type { CatalogPart } from "./catalog-data";
 import { applyFees } from "./fees";
 import { parsePaymentSettings } from "./payment-settings";
 import { useBaseStore } from "./store";
 import { CatalogContext, type CartLine, type CatalogValue } from "./store-context";
-import { useMounted, useNowIso } from "./use-mounted";
+import { useMounted } from "./use-mounted";
 import type { Batch, CartItem, Product, Restaurant } from "./types";
 
 const RawCatalogContext = createContext<CatalogPart>({});
@@ -27,15 +27,14 @@ function deriveCart(cart: CartItem[], products: Product[], batches: Batch[], res
   return { cartLines, cartTotals: sumCart(cartLines), cartCount: cartLines.reduce((s, l) => s + l.qty, 0) };
 }
 
-export function useCatalogValue(raw: CatalogPart, options: { ready: boolean; effective: boolean; paymentReady?: boolean }): CatalogValue {
+export function useCatalogValue(raw: CatalogPart, options: { ready: boolean; paymentReady?: boolean }): CatalogValue {
   const base = useBaseStore();
   const mounted = useMounted();
-  const nowIso = useNowIso();
   const restaurants = raw.restaurants ?? NONE;
   const rawProducts = raw.products ?? NONE;
   const rawBatches = raw.batches ?? NONE;
   const products = useMemo(() => applyFees(rawProducts, restaurants), [rawProducts, restaurants]);
-  const batches = useMemo(() => (options.effective && mounted && nowIso ? effectiveBatches(rawBatches, nowIso) : rawBatches), [options.effective, mounted, nowIso, rawBatches]);
+  const batches = rawBatches;
   const hasProducts = raw.products !== undefined;
   const cart = mounted ? base.cart : NONE;
   const derived = useMemo(() => (hasProducts ? deriveCart(cart, products, batches, restaurants) : null), [hasProducts, cart, products, batches, restaurants]);
@@ -62,7 +61,7 @@ export function useCatalogValue(raw: CatalogPart, options: { ready: boolean; eff
 export function CatalogProvider({ data, children }: { data: CatalogPart; children: React.ReactNode }) {
   const parent = useContext(RawCatalogContext);
   const raw = useMemo(() => ({ ...parent, ...data }), [parent, data]);
-  const value = useCatalogValue(raw, { ready: true, effective: true });
+  const value = useCatalogValue(raw, { ready: true });
   return (
     <RawCatalogContext.Provider value={raw}>
       <CatalogContext.Provider value={value}>{children}</CatalogContext.Provider>

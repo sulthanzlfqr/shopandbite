@@ -41,7 +41,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const [extra, setExtra] = useState<Order[]>([]);
 
   const raw = useMemo(() => ({ restaurants: live.restaurants, products: live.products, batches: live.batches, paymentSettings }), [live.restaurants, live.products, live.batches, paymentSettings]);
-  const catalog = useCatalogValue(raw, { ready: live.catalogReady, effective: false, paymentReady: paymentSettingsReady });
+  const catalog = useCatalogValue(raw, { ready: live.catalogReady, paymentReady: paymentSettingsReady });
 
   const [proofFocus, setProofFocus] = useState<string | null>(null);
   const baseOrders = useMemo(() => {

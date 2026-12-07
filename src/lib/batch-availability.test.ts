@@ -6,7 +6,6 @@ import { createBatchHandlers, type BatchRouteDeps } from "./batch-routes";
 import { planBatchRestaurants, planFeeFixes } from "./migrations/batch-restaurants";
 import type { Batch, Product, Restaurant } from "./types";
 
-const NOW = "2026-12-10T12:00";
 const CLOSED = "Yah, batch ini udah tutup. Cek batch berikutnya ya";
 
 const batch: Batch = { id: "b1", number: 1, name: "Weekend Hunt", shoppingDate: "2026-12-19", deadline: "2026-12-18T19:45", status: "open", capacity: 50, restaurantIds: ["r-macan", "r-tunggal"] };
@@ -16,41 +15,42 @@ const product = (patch: Partial<Product> = {}) => ({ id: "p1", name: "Salt Bread
 
 describe("ketersediaan produk berbasis resto", () => {
   it("tersedia kalau restonya ikut batch, walau batchIds lama gak nyambung", () => {
-    assert.equal(productBatchIssue(product(), macan, batch, NOW), null);
-    assert.equal(getAvailability(product(), [batch], undefined, macan, NOW), "available");
+    assert.equal(productBatchIssue(product(), macan, batch), null);
+    assert.equal(getAvailability(product(), [batch], undefined, macan), "available");
   });
 
   it("gak tersedia kalau resto gak ikut batch", () => {
     const p = product({ restaurantId: "r-merak" });
-    assert.equal(productBatchIssue(p, merak, batch, NOW), "restaurant-not-in-batch");
-    assert.equal(getAvailability(p, [batch], undefined, merak, NOW), "next");
+    assert.equal(productBatchIssue(p, merak, batch), "restaurant-not-in-batch");
+    assert.equal(getAvailability(p, [batch], undefined, merak), "next");
   });
 
   it("excludedBatchIds mengecualikan produk dari batch itu saja", () => {
     const p = product({ excludedBatchIds: ["b1"] });
-    assert.equal(productBatchIssue(p, macan, batch, NOW), "excluded");
-    assert.equal(productBatchIssue(p, macan, { ...batch, id: "b2" }, NOW), null);
+    assert.equal(productBatchIssue(p, macan, batch), "excluded");
+    assert.equal(productBatchIssue(p, macan, { ...batch, id: "b2" }), null);
   });
 
-  it("batch lewat deadline atau gak open gak bisa dipesan", () => {
-    assert.equal(productBatchIssue(product(), macan, batch, "2026-12-18T19:46"), "batch-closed");
-    assert.equal(productBatchIssue(product(), macan, { ...batch, status: "closed" }, NOW), "batch-closed");
-    assert.equal(getAvailability(product(), [batch], undefined, macan, "2026-12-18T19:46"), "next");
+  it("batch open tetap bisa dipesan walau lewat deadline, batch gak open ditolak", () => {
+    assert.equal(productBatchIssue(product(), macan, batch), null);
+    assert.equal(getAvailability(product(), [batch], undefined, macan), "available");
+    assert.equal(productBatchIssue(product(), macan, { ...batch, status: "closed" }), "batch-closed");
+    assert.equal(getAvailability(product(), [{ ...batch, status: "closed" }], undefined, macan), "next");
   });
 
   it("resto atau produk nonaktif / stok habis", () => {
-    assert.equal(productBatchIssue(product(), { ...macan, isAvailable: false }, batch, NOW), "restaurant-unavailable");
-    assert.equal(productBatchIssue(product({ isAvailable: false }), macan, batch, NOW), "product-unavailable");
-    assert.equal(productBatchIssue(product({ stock: "sold-out" }), macan, batch, NOW), "product-unavailable");
-    assert.equal(getAvailability(product({ stock: "sold-out" }), [batch], undefined, macan, NOW), "sold-out");
-    assert.equal(getAvailability(product({ stock: "limited" }), [batch], undefined, macan, NOW), "limited");
+    assert.equal(productBatchIssue(product(), { ...macan, isAvailable: false }, batch), "restaurant-unavailable");
+    assert.equal(productBatchIssue(product({ isAvailable: false }), macan, batch), "product-unavailable");
+    assert.equal(productBatchIssue(product({ stock: "sold-out" }), macan, batch), "product-unavailable");
+    assert.equal(getAvailability(product({ stock: "sold-out" }), [batch], undefined, macan), "sold-out");
+    assert.equal(getAvailability(product({ stock: "limited" }), [batch], undefined, macan), "limited");
   });
 
   it("batch lama tanpa restaurantIds dianggap mencakup semua resto", () => {
     const { restaurantIds: _ids, ...legacy } = batch;
     void _ids;
-    assert.equal(productBatchIssue(product({ restaurantId: "r-merak" }), merak, legacy, NOW), null);
-    assert.equal(productBatchIssue(product({ restaurantId: "r-merak" }), merak, { ...batch, restaurantIds: [] }, NOW), "restaurant-not-in-batch");
+    assert.equal(productBatchIssue(product({ restaurantId: "r-merak" }), merak, legacy), null);
+    assert.equal(productBatchIssue(product({ restaurantId: "r-merak" }), merak, { ...batch, restaurantIds: [] }), "restaurant-not-in-batch");
   });
 
   it("jumlah menu per batch dihitung dari resto dan pengecualian", () => {
@@ -63,22 +63,23 @@ describe("validasi order di server", () => {
   const restaurants = new Map([[macan.id, macan], [merak.id, merak]]);
 
   it("menolak produk yang restonya gak ikut batch", () => {
-    assert.equal(orderBatchError([product(), product({ id: "p3", name: "Roti Merak Keju", restaurantId: "r-merak" })], restaurants, batch, NOW, CLOSED), "Roti Merak Keju gak tersedia di batch ini.");
+    assert.equal(orderBatchError([product(), product({ id: "p3", name: "Roti Merak Keju", restaurantId: "r-merak" })], restaurants, batch, CLOSED), "Roti Merak Keju gak tersedia di batch ini.");
   });
 
   it("menolak produk yang dikecualikan, habis, atau resto nonaktif", () => {
-    assert.equal(orderBatchError([product({ excludedBatchIds: ["b1"] })], restaurants, batch, NOW, CLOSED), "Salt Bread gak tersedia di batch ini.");
-    assert.equal(orderBatchError([product({ stock: "sold-out" })], restaurants, batch, NOW, CLOSED), "Salt Bread lagi habis. Hapus dari keranjang dulu ya.");
-    assert.equal(orderBatchError([product()], new Map([[macan.id, { ...macan, isAvailable: false }]]), batch, NOW, CLOSED), "Roti Macan lagi gak tersedia. Hapus menunya dari keranjang dulu ya.");
-    assert.equal(orderBatchError([product()], restaurants, batch, "2026-12-19T08:00", CLOSED), CLOSED);
+    assert.equal(orderBatchError([product({ excludedBatchIds: ["b1"] })], restaurants, batch, CLOSED), "Salt Bread gak tersedia di batch ini.");
+    assert.equal(orderBatchError([product({ stock: "sold-out" })], restaurants, batch, CLOSED), "Salt Bread lagi habis. Hapus dari keranjang dulu ya.");
+    assert.equal(orderBatchError([product()], new Map([[macan.id, { ...macan, isAvailable: false }]]), batch, CLOSED), "Roti Macan lagi gak tersedia. Hapus menunya dari keranjang dulu ya.");
+    assert.equal(orderBatchError([product()], restaurants, batch, CLOSED), null);
+    assert.equal(orderBatchError([product()], restaurants, { ...batch, status: "closed" }, CLOSED), CLOSED);
   });
 
   it("lolos kalau semua produk ikut batch, sama dengan hasil di client", () => {
-    assert.equal(orderBatchError([product()], restaurants, batch, NOW, CLOSED), null);
+    assert.equal(orderBatchError([product()], restaurants, batch, CLOSED), null);
     for (const p of [product(), product({ restaurantId: "r-merak" }), product({ excludedBatchIds: ["b1"] }), product({ isAvailable: false })]) {
       const r = restaurants.get(p.restaurantId)!;
-      const client = getAvailability(p, [batch], batch.id, r, NOW);
-      const server = orderBatchError([p], restaurants, batch, NOW, CLOSED);
+      const client = getAvailability(p, [batch], batch.id, r);
+      const server = orderBatchError([p], restaurants, batch, CLOSED);
       assert.equal(client === "available" || client === "limited", server === null, p.restaurantId);
     }
   });

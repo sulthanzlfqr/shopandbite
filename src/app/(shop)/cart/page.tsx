@@ -11,7 +11,6 @@ import { RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { EmptyState, QtyStepper, SummaryRow } from "@/components/ui";
 import { orderOptionLabel } from "@/lib/availability";
 import { productOrderOption } from "@/lib/batch-availability";
-import { useNowIso } from "@/lib/use-mounted";
 import { cartIssues } from "@/lib/cart-check";
 import { boxEligible, feeLabel } from "@/lib/fees";
 import { SHIPPING_NOTE } from "@/lib/config";
@@ -23,9 +22,8 @@ export default function CartPage() {
   const [picking, setPicking] = useState<string | null>(null);
   const pickingLine = cartLines.find((l) => l.productId === picking);
   const missingModifiers = cartLines.filter((l) => needsModifiers(l.product.modifiers, l.modifiers));
-  const nowIso = useNowIso();
   const acceptDadakan = flexibleOrdering(paymentSettings);
-  const { unavailable, rules } = cartIssues(cartLines, batches, boxRestaurantIds, acceptDadakan, nowIso);
+  const { unavailable, rules } = cartIssues(cartLines, batches, boxRestaurantIds, acceptDadakan);
   const blocked = unavailable.length > 0 || rules.length > 0 || missingModifiers.length > 0;
   const grand = cartTotals.total;
 
@@ -99,7 +97,7 @@ export default function CartPage() {
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
                               <p className="font-display text-base leading-tight font-bold sm:text-lg">{l.product.name}</p>
-                              <p className="mt-0.5 text-xs text-ink/60">{orderOptionLabel(productOrderOption(l.product, l.restaurant, batches, acceptDadakan, nowIso))}</p>
+                              <p className="mt-0.5 text-xs text-ink/60">{orderOptionLabel(productOrderOption(l.product, l.restaurant, batches, acceptDadakan))}</p>
                               {(l.product.modifiers?.length ?? 0) > 0 && (
                                 <button type="button" onClick={() => setPicking(l.productId)} className={`mt-1 block min-h-9 text-left text-xs font-semibold underline underline-offset-4 ${missingModifiers.includes(l) ? "text-red-700" : ""}`}>
                                   {selectionLabel(l.product.modifiers, l.modifiers) ? `${selectionLabel(l.product.modifiers, l.modifiers)} · ubah` : "Pilih varian dulu"}

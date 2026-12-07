@@ -82,8 +82,8 @@ export function cartTotals(lines: (Pick<CartLine, "qty" | "product"> & { modifie
   return sumTotals(lines.map((l) => ({ price: l.product.price + selectionExtra(l.product.modifiers, l.modifiers), jastipFee: l.product.jastipFee, qty: l.qty })));
 }
 
-export function cartIssues(lines: CartLine[], batches: Batch[], boxRestaurantIds: string[] = [], acceptDadakan = false, nowIso?: string | null) {
-  const unavailable = lines.filter((l) => !canAddToCart(productOrderOption(l.product, l.restaurant, batches, acceptDadakan, nowIso)));
+export function cartIssues(lines: CartLine[], batches: Batch[], boxRestaurantIds: string[] = [], acceptDadakan = false) {
+  const unavailable = lines.filter((l) => !canAddToCart(productOrderOption(l.product, l.restaurant, batches, acceptDadakan)));
   const rules = cartRuleIssues(lines, boxRestaurantIds);
   return { unavailable, rules };
 }

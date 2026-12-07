@@ -21,6 +21,7 @@ import { batchOrderBlock } from "@/lib/catalog-data";
 import { BATCH_ISSUE_MESSAGE, checkoutPlan } from "@/lib/batch-availability";
 import { DADAKAN_INFO, dadakanDateRange, requestedDateError } from "@/lib/dadakan";
 import { useNowIso } from "@/lib/use-mounted";
+import { BatchDeadlineText } from "@/components/shop/batch-deadline";
 import type { Address, DeliveryMethod, OrderType, PaymentMethod } from "@/lib/types";
 
 type Errors = Partial<Record<"name" | "whatsapp" | "address" | "batch" | "cart" | "payment", string>>;
@@ -83,8 +84,8 @@ export default function CheckoutPage() {
   const dadakanSettings = paymentSettings.dadakan;
   const prioritasSettings = paymentSettings.prioritas;
   const flexible = flexibleOrdering(paymentSettings);
-  const plan = checkoutPlan(cartLines, batches, flexible, nowIso);
-  const { unavailable, rules } = cartIssues(cartLines, batches, boxRestaurantIds, flexible, nowIso);
+  const plan = checkoutPlan(cartLines, batches, flexible);
+  const { unavailable, rules } = cartIssues(cartLines, batches, boxRestaurantIds, flexible);
   const dadakanOn = plan.dadakan && dadakanSettings.acceptDadakan;
   const prioritasOn = plan.dadakan && prioritasSettings.acceptPrioritas;
   const fallbackType: OrderType | null = plan.defaultType === "batch" ? "batch" : dadakanOn ? "dadakan" : prioritasOn ? "prioritas" : null;
@@ -93,7 +94,7 @@ export default function CheckoutPage() {
   const batchOption = plan.batchOptions.find((o) => o.batch.id === batchChoice) ?? plan.batchOptions.find((o) => o.blocked.length === 0) ?? plan.batchOptions[0];
   const batch = orderType === "batch" ? batchOption?.batch : undefined;
   const batchId = batch?.id ?? "";
-  const batchBlock = batch && nowIso ? batchOrderBlock(batch, nowIso) : null;
+  const batchBlock = batch ? batchOrderBlock(batch) : null;
   const now = nowIso ? new Date(`${nowIso}:00+07:00`) : null;
   const range = now ? dadakanDateRange(dadakanSettings, now) : null;
   const requestedDate = range && dateChoice >= range.min && dateChoice <= range.max ? dateChoice : (range?.min ?? "");
@@ -283,7 +284,7 @@ export default function CheckoutPage() {
                       <CalendarDays className="mt-0.5 size-5 shrink-0 text-pink-deep" />
                       <span className="min-w-0">
                         <span className="block font-display font-bold">Ikut {o.batch.name} · belanja {formatDay(o.batch.shoppingDate)}</span>
-                        <span className="block text-xs text-ink/65">Deadline {formatDateTime(o.batch.deadline)}</span>
+                        <span className="block text-xs text-ink/65"><BatchDeadlineText batch={o.batch} prefix="Deadline" strongClassName="font-normal" /></span>
                       </span>
                     </button>
                     {!fits && (

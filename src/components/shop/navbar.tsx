@@ -7,8 +7,9 @@ import { ArrowUpRight, Home, Menu, ReceiptText, ShoppingBag, Store, User, X } fr
 import { Wordmark, InstagramIcon } from "@/components/brand";
 import { loginHref } from "@/lib/login-next";
 import { useStore } from "@/lib/store";
-import { cn, formatDay, initials, INSTAGRAM_URL } from "@/lib/format";
+import { cn, initials, INSTAGRAM_URL } from "@/lib/format";
 import { batchLabel, openBatches } from "@/lib/availability";
+import { BatchDeadlineText } from "@/components/shop/batch-deadline";
 
 const links = [
   { href: "/", label: "Beranda" },
@@ -60,7 +61,7 @@ export function Navbar() {
               {active ? (
                 <>
                   <span className="font-extrabold">● {batchLabel(active)} lagi buka</span>
-                  <span>Order sampai {formatDay(active.deadline)}</span>
+                  <span><BatchDeadlineText batch={active} prefix="Order sampai" short strongClassName="font-bold" /></span>
                 </>
               ) : (
                 <span className="font-extrabold">● Batch berikutnya segera dibuka</span>
