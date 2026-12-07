@@ -12,8 +12,13 @@ function required(name: string) {
   return value;
 }
 
+export function usingEmulator() {
+  return !!process.env.FIRESTORE_EMULATOR_HOST;
+}
+
 function adminApp(): App {
   if (getApps().some((a) => a.name === APP_NAME)) return getApp(APP_NAME);
+  if (usingEmulator()) return initializeApp({ projectId: process.env.FIREBASE_ADMIN_PROJECT_ID || "demo-snb" }, APP_NAME);
   return initializeApp(
     {
       credential: cert({

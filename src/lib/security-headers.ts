@@ -2,6 +2,9 @@ export type CspEnv = {
   NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN?: string;
   NEXT_PUBLIC_R2_PUBLIC_URL?: string;
   R2_ACCOUNT_ID?: string;
+  NEXT_PUBLIC_FIREBASE_EMULATOR?: string;
+  NEXT_PUBLIC_AUTH_EMULATOR_HOST?: string;
+  NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST?: string;
 };
 
 function origin(value: string | undefined) {
@@ -21,10 +24,17 @@ function r2Origins(accountId: string | undefined) {
   return [`https://${id}.r2.cloudflarestorage.com`, `https://*.${id}.r2.cloudflarestorage.com`];
 }
 
+function emulatorOrigins(env: CspEnv) {
+  return [env.NEXT_PUBLIC_AUTH_EMULATOR_HOST || "127.0.0.1:9099", env.NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080"]
+    .filter((h) => /^(127\.0\.0\.1|localhost):\d{2,5}$/.test(h))
+    .map((h) => `http://${h}`);
+}
+
 export function buildCsp(env: CspEnv, isDev: boolean) {
   const authDomain = origin(env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN);
   const publicR2 = origin(env.NEXT_PUBLIC_R2_PUBLIC_URL);
   const r2 = r2Origins(env.R2_ACCOUNT_ID);
+  const emulators = env.NEXT_PUBLIC_FIREBASE_EMULATOR === "1" ? emulatorOrigins(env) : [];
   const list = (...items: (string | null | false | undefined)[]) => Array.from(new Set(items.filter((i): i is string => !!i))).join(" ");
   const directives: [string, string][] = [
     ["default-src", "'self'"],
@@ -32,8 +42,8 @@ export function buildCsp(env: CspEnv, isDev: boolean) {
     ["style-src", "'self' 'unsafe-inline'"],
     ["img-src", list("'self'", "data:", "blob:", publicR2, ...r2, "https://*.googleusercontent.com")],
     ["font-src", "'self' data:"],
-    ["connect-src", list("'self'", "https://*.googleapis.com", "https://apis.google.com", authDomain, publicR2, ...r2, isDev && "ws:")],
-    ["frame-src", list("'self'", authDomain, "https://apis.google.com")],
+    ["connect-src", list("'self'", "https://*.googleapis.com", "https://apis.google.com", authDomain, publicR2, ...r2, ...emulators, isDev && "ws:")],
+    ["frame-src", list("'self'", authDomain, "https://apis.google.com", ...emulators)],
     ["worker-src", "'self' blob:"],
     ["manifest-src", "'self'"],
     ["media-src", "'self' data: blob:"],

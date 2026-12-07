@@ -48,3 +48,13 @@ describe("CSP", () => {
     assert.equal(siteUrl(""), "http://localhost:3000");
   });
 });
+
+describe("CSP emulator", () => {
+  it("cuma tambah origin emulator lokal kalau mode emulator aktif", () => {
+    const off = buildCsp(env, false);
+    assert.ok(!off.includes("127.0.0.1"));
+    const on = buildCsp({ ...env, NEXT_PUBLIC_FIREBASE_EMULATOR: "1", NEXT_PUBLIC_AUTH_EMULATOR_HOST: "evil.com:9099" }, false);
+    assert.ok(!on.includes("evil.com"));
+    assert.ok(on.includes("http://127.0.0.1:8080"));
+  });
+});

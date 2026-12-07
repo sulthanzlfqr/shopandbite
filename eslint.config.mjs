@@ -14,6 +14,11 @@ const eslintConfig = defineConfig([
   },
   globalIgnores([
     ".next/**",
+    ".next-e2e/**",
+    ".next-e2e-dev/**",
+    ".e2e-storage/**",
+    "test-results/**",
+    "playwright-report/**",
     "out/**",
     "build/**",
     "next-env.d.ts",

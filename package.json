@@ -18,7 +18,10 @@
     "migrate:proofcheck": "tsx scripts/migrate-proofcheck-internal.ts",
     "migrate:batch-restaurants": "tsx scripts/migrate-batch-restaurants.ts",
     "migrate:opening-hours": "tsx scripts/migrate-opening-hours.ts",
-    "seed:tji-laki-antri": "tsx scripts/seed-tji-laki-antri.ts"
+    "seed:tji-laki-antri": "tsx scripts/seed-tji-laki-antri.ts",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-snb \"tsx --test tests/rules/*.test.ts\"",
+    "test:e2e": "firebase emulators:exec --only auth,firestore --project demo-snb \"tsx e2e/seed.ts && playwright test\"",
+    "migrate:antri-status": "tsx scripts/migrate-antri-status.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1185.0",
@@ -39,6 +42,8 @@
     "sharp": "^0.35.6"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/qrcode": "^1.5.6",
@@ -46,6 +51,7 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
+    "firebase-tools": "^15.38.1",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5"
