@@ -304,7 +304,7 @@ function RestaurantCard({
                 <li key={item.productId} className={cn("px-4 py-3", p.done && "bg-green/15")}>
                   <div className="flex items-start gap-3">
                     <label className="relative grid size-12 shrink-0 cursor-pointer place-items-center">
-                      <input type="checkbox" className="peer sr-only" checked={p.done} disabled={item.allocated} onChange={(e) => (e.target.checked && p.bought < item.qty ? onAllocate(item, p.bought) : write(setItemDone(batchId, item.productId, e.target.checked, item.qty, by)))} aria-label={`Selesai ${item.name}`} />
+                      <input type="checkbox" className="peer sr-only" checked={p.done} disabled={item.allocated} onChange={(e) => (e.target.checked && p.bought > 0 && p.bought < item.qty ? onAllocate(item, p.bought) : write(setItemDone(batchId, item.productId, e.target.checked, item.qty, by)))} aria-label={`Selesai ${item.name}`} />
                       <span className={cn("grid size-12 place-items-center rounded-lg border-2 border-ink peer-focus-visible:ring-4 peer-focus-visible:ring-pink-deep/30", p.done ? "bg-pink" : "bg-cream")}>
                         {p.done && <Check className="size-7" strokeWidth={3} />}
                       </span>

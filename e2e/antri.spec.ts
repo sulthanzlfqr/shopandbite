@@ -114,3 +114,35 @@ test("jasa antri resto custom sampai Selesai, badge Resto custom tampil", async 
   await admin.context().close();
   await page.context().close();
 });
+
+test("antri hangus → customer minta masuk lagi → admin setujui", async ({ browser, viewport }) => {
+  const page = await customerPage(browser, viewport, customer("rejoin"));
+  const id = await bookAntri(page, {});
+  const admin = await ownerPage(browser, viewport);
+  const drawer = await openAdminOrder(admin, id);
+  await drawer.getByRole("button", { name: /^Terima$/ }).click();
+  await expect(drawer.getByRole("button", { name: /^Terima$/ })).toHaveCount(0, { timeout: 20_000 });
+  await expectQueueStatus(page, id, "Menunggu pembayaran");
+  await uploadProof(page);
+  await approveProof(admin, id);
+  await antriAction(admin, id, "Mulai antri");
+  admin.once("dialog", (d) => d.accept());
+  await antriAction(admin, id, "Hangus");
+
+  await expectQueueStatus(page, id, "Hangus");
+  const rejoin = page.getByTestId("rejoin-queue");
+  await expect(rejoin).toContainText("Sisa waktu");
+  await rejoin.getByRole("button", { name: /masukin lagi/ }).click();
+  await expect(page.getByTestId("rejoin-status")).toHaveAttribute("data-status", "pending", { timeout: 20_000 });
+
+  const again = await openAdminOrder(admin, id);
+  const request = again.getByTestId("rejoin-request");
+  await expect(request).toHaveAttribute("data-status", "pending");
+  await request.getByRole("button", { name: /Masukin lagi ke antrian/ }).click();
+  await expect(again.getByTestId("rejoin-request")).toHaveAttribute("data-status", "approved", { timeout: 20_000 });
+
+  await expectQueueStatus(page, id, "Lagi diantriin");
+  await expect(page.getByText("Masuk antrian lagi").first()).toBeVisible();
+  await admin.context().close();
+  await page.context().close();
+});
