@@ -4,6 +4,7 @@ import { validateBankAccounts } from "@/lib/payment-settings";
 import { validateDadakanSettings } from "@/lib/dadakan";
 import { validatePrioritasSettings } from "@/lib/prioritas";
 import { validateAntriSettings } from "@/lib/antri";
+import { validateAutoCompleteDays } from "@/lib/order-complete";
 import { deleteObject, IMAGE_TYPES, presignPut, publicBucket, publicUrlFor } from "@/lib/r2";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { expireTags } from "@/lib/server/revalidate";
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const denied = await authorize(request);
   if (denied) return denied;
-  const body = (await readJson<{ bankAccounts?: unknown; qrisImageUrl?: unknown; dadakan?: unknown; prioritas?: unknown; antri?: unknown }>(request)) ?? {};
+  const body = (await readJson<{ bankAccounts?: unknown; qrisImageUrl?: unknown; dadakan?: unknown; prioritas?: unknown; antri?: unknown; autoCompleteDays?: unknown }>(request)) ?? {};
   const patch: Record<string, unknown> = {};
 
   if (body.bankAccounts !== undefined) {
@@ -68,6 +69,11 @@ export async function PATCH(request: Request) {
     const antri = validateAntriSettings(body.antri);
     if ("error" in antri) return jsonError(400, antri.error as string);
     Object.assign(patch, antri);
+  }
+  if (body.autoCompleteDays !== undefined) {
+    const days = validateAutoCompleteDays(body.autoCompleteDays);
+    if ("error" in days) return jsonError(400, days.error);
+    Object.assign(patch, days);
   }
   if (!Object.keys(patch).length) return jsonError(400, "Gak ada perubahan yang dikirim.");
 

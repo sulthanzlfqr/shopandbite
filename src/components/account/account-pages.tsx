@@ -13,6 +13,7 @@ import { antriStage, orderStatusLabel, paymentNotice } from "@/lib/order-status"
 import { modifierLabel } from "@/lib/modifiers";
 import { ReorderModal } from "@/components/account/reorder-modal";
 import { ReviewForm } from "@/components/shop/review-form";
+import { CompleteOrderCard } from "@/components/account/complete-order";
 import { useOrderReviewed } from "@/lib/data/reviews";
 import { canReorder } from "@/lib/reorder";
 import { Modal } from "@/components/modal";
@@ -532,6 +533,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
       )}
       {order.status !== "cancelled" && payable && <ProofUpload order={order} className="mt-6" />}
       <ExtraChargePay order={order} className="mt-6" />
+      <div className="mt-6 empty:hidden"><CompleteOrderCard order={order} autoCompleteDays={paymentSettings.autoCompleteDays} nowIso={nowIso} onReview={() => setReviewOpen(true)} /></div>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <section className="space-y-5 rounded-xl border-2 border-ink bg-paper p-5 sm:p-6">

@@ -2,6 +2,7 @@ import { DEFAULT_BANK_ACCOUNTS } from "./config";
 import { parseDadakanSettings } from "./dadakan";
 import { parsePrioritasSettings } from "./prioritas";
 import { parseAntriSettings } from "./antri";
+import { parseAutoCompleteDays } from "./order-complete";
 import type { BankAccount, PaymentMethod, PaymentSettings } from "./types";
 
 export const MAX_BANK_ACCOUNTS = 10;
@@ -19,7 +20,7 @@ export function parsePaymentSettings(raw: unknown): PaymentSettings {
     ? data.bankAccounts.map(cleanAccount).filter((a): a is BankAccount => !!a)
     : DEFAULT_BANK_ACCOUNTS;
   const qrisImageUrl = typeof data.qrisImageUrl === "string" && data.qrisImageUrl ? data.qrisImageUrl : null;
-  return { bankAccounts, qrisImageUrl, dadakan: parseDadakanSettings(data), prioritas: parsePrioritasSettings(data), antri: parseAntriSettings(data) };
+  return { bankAccounts, qrisImageUrl, dadakan: parseDadakanSettings(data), prioritas: parsePrioritasSettings(data), antri: parseAntriSettings(data), autoCompleteDays: parseAutoCompleteDays(data.autoCompleteDays) };
 }
 
 const codeOf = (name: string) =>

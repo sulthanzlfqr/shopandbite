@@ -243,8 +243,8 @@ describe("event toggles", () => {
   });
 
   it("defaults every event to on and respects explicit false", () => {
-    assert.deepEqual(parseNotifySettings(undefined).events, { order: true, dadakan: true, prioritas: true, antri: true, proof: true, cancel: true, review: true, request: true });
-    assert.deepEqual(parseNotifySettings({ events: { proof: false, review: "no", order: true } }).events, { order: true, dadakan: true, prioritas: true, antri: true, proof: false, cancel: true, review: true, request: true });
+    assert.deepEqual(parseNotifySettings(undefined).events, { order: true, dadakan: true, prioritas: true, antri: true, proof: true, cancel: true, review: true, request: true, complete: true, rejoin: true, shortage: true });
+    assert.deepEqual(parseNotifySettings({ events: { proof: false, review: "no", order: true } }).events, { order: true, dadakan: true, prioritas: true, antri: true, proof: false, cancel: true, review: true, request: true, complete: true, rejoin: true, shortage: true });
   });
 });
 

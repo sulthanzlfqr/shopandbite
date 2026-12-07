@@ -9,6 +9,7 @@ import { HttpError, normalizeOrderId } from "@/lib/server/orders";
 import { PACKING_STATUS, parseActualTotal, planFinish, planStart, planStockOut, shoppingExpense } from "@/lib/shopping";
 import { flexKeyInfo, isFlexKey, shoppingKeyOf } from "@/lib/dadakan";
 import { newChargeId } from "@/lib/extra-charges";
+import { handoverPatch } from "@/lib/order-complete";
 import type { Order, Product } from "@/lib/types";
 
 const ID = /^[A-Za-z0-9_-]{1,100}$/;
@@ -103,7 +104,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/shopp
         const orders = toOrders((await tx.get(ordersQuery)).docs);
         const plan = planFinish(orders, batchId);
         if (plan.finish.length > 450) throw new HttpError(400, "Order kebanyakan buat diproses sekaligus.");
-        for (const o of plan.finish) tx.update(db.collection("orders").doc(o.id), { status: PACKING_STATUS, updatedAt: FieldValue.serverTimestamp() });
+        for (const o of plan.finish) tx.update(db.collection("orders").doc(o.id), { status: PACKING_STATUS, ...handoverPatch(o, PACKING_STATUS, now), updatedAt: FieldValue.serverTimestamp() });
         tx.set(shoppingRef, { batchId, finishedAt: FieldValue.serverTimestamp(), finishedBy: by, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
         return { finished: plan.finish.length, status: PACKING_STATUS };
       });

@@ -259,7 +259,10 @@ export type PaymentSettings = {
   dadakan: DadakanSettings;
   prioritas: PrioritasSettings;
   antri: AntriSettings;
+  autoCompleteDays: number;
 };
+
+export type CompletedBy = "customer" | "system" | "admin";
 
 export type OrderType = "batch" | "dadakan" | "prioritas" | "antri";
 
@@ -428,6 +431,9 @@ export type Order = {
   voucher?: OrderVoucher | null;
   voucherDiscount?: number;
   extraCharges?: ExtraCharge[];
+  handoverAt?: string;
+  completedBy?: CompletedBy;
+  completedAt?: string;
 };
 
 export type Expense = {

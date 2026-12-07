@@ -89,5 +89,8 @@ export function orderFromDoc(id: string, d: OrderDoc): Order {
     voucher: d.voucher ?? null,
     voucherDiscount: d.voucherDiscount ?? 0,
     extraCharges: Array.isArray(d.extraCharges) ? d.extraCharges : [],
+    ...(typeof d.handoverAt === "string" ? { handoverAt: d.handoverAt } : {}),
+    ...(d.completedBy === "customer" || d.completedBy === "system" || d.completedBy === "admin" ? { completedBy: d.completedBy } : {}),
+    ...(typeof d.completedAt === "string" ? { completedAt: d.completedAt } : {}),
   };
 }

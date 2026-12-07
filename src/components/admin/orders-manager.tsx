@@ -24,6 +24,7 @@ import { acceptDeliverByError, formatDeliverBy } from "@/lib/prioritas";
 import { useNowIso } from "@/lib/use-mounted";
 import { antriActions, orderStatusLabel, statusFilterOptions, statusKey, type AntriAction, type StatusKey } from "@/lib/order-status";
 import { QUEUE_STATUS_LABEL } from "@/lib/antri";
+import { COMPLETED_BY_LABEL, completionReminders } from "@/lib/order-complete";
 import type { Order, OrderItem, OrderProof, OrderStatus, PaymentStatus, PaymentType, ProofCheck, ProofCheckStatus, QueueStatus } from "@/lib/types";
 
 const CHECK_BADGE: Record<ProofCheckStatus, { label: string; className: string }> = {
@@ -474,6 +475,7 @@ function OrderDrawer({
         <CancelSection order={order} />
         <RefundSection order={order} />
         <ExtraChargesSection order={order} />
+        <CompletionInfo order={order} />
 
         <div className="grid gap-3 sm:grid-cols-2">
           {isQueue ? <AntriStatusControls order={order} onCancel={() => onUpdate({ status: "cancelled" })} /> : (
@@ -584,6 +586,18 @@ function OrderDrawer({
         </section>
       </div>
     </Modal>
+  );
+}
+
+function CompletionInfo({ order }: { order: Order }) {
+  if (order.status !== "completed") return null;
+  const reminders = completionReminders(order);
+  return (
+    <section data-testid="completion-info" className={cn("rounded-lg border-2 border-ink p-4 text-sm", reminders.length ? "bg-yellow" : "bg-green/25")}>
+      <p className="kicker text-[10px] text-pink-deep">Pesanan selesai</p>
+      <p className="mt-1 font-semibold">Diselesaikan {order.completedBy ? COMPLETED_BY_LABEL[order.completedBy] : "(data lama)"}{order.completedAt ? ` · ${formatDateTime(order.completedAt)}` : ""}</p>
+      {reminders.map((r) => <p key={r} className="mt-1 font-bold text-red-700">{r}</p>)}
+    </section>
   );
 }
 

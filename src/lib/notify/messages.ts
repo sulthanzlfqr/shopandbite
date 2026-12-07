@@ -1,7 +1,7 @@
 import { formatDateTime, formatDay } from "../format";
 import type { DeliveryMethod, ProofCheckStatus } from "../types";
 
-export const NOTIFY_EVENT_TYPES = ["order", "dadakan", "prioritas", "antri", "proof", "cancel", "review", "request"] as const;
+export const NOTIFY_EVENT_TYPES = ["order", "dadakan", "prioritas", "antri", "proof", "cancel", "review", "request", "complete", "rejoin", "shortage"] as const;
 
 export type NotifyEventType = (typeof NOTIFY_EVENT_TYPES)[number];
 
@@ -14,6 +14,9 @@ export const NOTIFY_EVENT_LABEL: Record<NotifyEventType, string> = {
   cancel: "Pengajuan pembatalan",
   review: "Ulasan baru",
   request: "Request resto baru",
+  complete: "Pesanan diselesaikan customer",
+  rejoin: "Minta masuk antrian lagi",
+  shortage: "Ringkasan stok kurang setelah belanja",
 };
 
 export type OrderNotifyEvent = {
@@ -100,7 +103,30 @@ export type RequestNotifyEvent = {
   instagram: string;
 };
 
-export type NotifyEvent = OrderNotifyEvent | DadakanNotifyEvent | PrioritasNotifyEvent | AntriNotifyEvent | ProofNotifyEvent | CancelNotifyEvent | ReviewNotifyEvent | RequestNotifyEvent;
+export type CompleteNotifyEvent = {
+  type: "complete";
+  orderId: string;
+  completedAt: string;
+  customerName: string;
+};
+
+export type RejoinNotifyEvent = {
+  type: "rejoin";
+  orderId: string;
+  requestedAt: string;
+  placeName: string;
+  queueName: string;
+};
+
+export type ShortageNotifyEvent = {
+  type: "shortage";
+  batchId: string;
+  batchLabel: string;
+  finishedAt: string;
+  orders: { orderId: string; lines: { name: string; fulfilled: number; qty: number; handling: string }[] }[];
+};
+
+export type NotifyEvent = OrderNotifyEvent | DadakanNotifyEvent | PrioritasNotifyEvent | AntriNotifyEvent | ProofNotifyEvent | CancelNotifyEvent | ReviewNotifyEvent | RequestNotifyEvent | CompleteNotifyEvent | RejoinNotifyEvent | ShortageNotifyEvent;
 
 export type NotifySettings = { events: Record<NotifyEventType, boolean> };
 
@@ -130,6 +156,12 @@ export function notifyTarget(event: NotifyEvent): NotifyTarget {
       return { collection: "reviewMeta", id: event.reviewId, key: "review", ref: event.reviewId };
     case "request":
       return { collection: "restaurantRequests", id: event.requestId, key: "request", ref: event.requestId };
+    case "complete":
+      return { collection: "orders", id: event.orderId, key: "complete", ref: event.completedAt };
+    case "rejoin":
+      return { collection: "orders", id: event.orderId, key: "rejoin", ref: event.requestedAt };
+    case "shortage":
+      return { collection: "shopping", id: event.batchId, key: "shortage", ref: event.finishedAt };
   }
 }
 
@@ -289,6 +321,31 @@ export function formatNotifyMessage(event: NotifyEvent, baseUrl?: string) {
         `IG: @${e(event.instagram.replace(/^@+/, ""))}`,
         link(baseUrl, "/admin/requests"),
       );
+    case "complete":
+      return lines(
+        `✅ <b>Pesanan #${e(event.orderId)} diselesaikan customer</b>`,
+        `Nama: ${e(event.customerName)}`,
+        `Waktu: ${e(formatDateTime(event.completedAt))}`,
+        link(baseUrl, orderPath(event.orderId)),
+      );
+    case "rejoin":
+      return lines(
+        `🔁 <b>Minta masuk antrian lagi #${e(event.orderId)}</b>`,
+        `Tempat: <b>${e(event.placeName)}</b>`,
+        `Atas nama: ${e(event.queueName)}`,
+        `Diminta: ${e(formatDateTime(event.requestedAt))}`,
+        link(baseUrl, orderPath(event.orderId)),
+      );
+    case "shortage": {
+      const blocks = event.orders.slice(0, 20).map((o) => `<b>#${e(o.orderId)}</b>\n${o.lines.map((l) => `• ${e(l.name)}: dapat ${l.fulfilled} dari ${l.qty} · ${e(l.handling)}`).join("\n")}`);
+      return lines(
+        `📦 <b>Stok kurang · ${e(event.batchLabel)}</b>`,
+        `${event.orders.length} pesanan kena kekurangan.`,
+        blocks.join("\n"),
+        event.orders.length > 20 ? `dan ${event.orders.length - 20} pesanan lain` : null,
+        link(baseUrl, "/admin/orders"),
+      );
+    }
   }
 }
 

@@ -13,7 +13,8 @@ import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/a
 import { HttpError, normalizeOrderId } from "@/lib/server/orders";
 import { voucherWrites } from "@/lib/server/vouchers";
 import { releaseOnStatusChange } from "@/lib/voucher-redeem";
-import { decideDadakanUpdate, expireDadakanUpdate } from "@/lib/dadakan";
+import { decideDadakanUpdate, expireDadakanUpdate, orderTypeOf } from "@/lib/dadakan";
+import { adminCompletePatch, handoverPatch } from "@/lib/order-complete";
 import { queueStatusUpdate } from "@/lib/antri";
 import { adminStatusChangeError, antriPaymentPatch } from "@/lib/order-status";
 import { confirmationRef } from "@/lib/server/dadakan";
@@ -127,7 +128,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
         const nextState = update.patch.paymentStatus && order.proof ? stateForPayment(update.patch.paymentStatus as Order["paymentStatus"], order.proofState) : undefined;
         const statePatch = nextState && nextState !== order.proofState ? { proofState: nextState } : {};
         const antriPatch = update.status === undefined ? antriPaymentPatch(order, update.patch.paymentStatus as Order["paymentStatus"] | undefined) : {};
-        tx.update(ref, { ...update.patch, ...antriPatch, ...voucherPatch, ...refundPatch, ...statePatch, updatedAt: FieldValue.serverTimestamp() });
+        const completion = orderTypeOf(order) === "antri" ? {} : { ...handoverPatch(order, update.status, now), ...adminCompletePatch(order, update.status, now) };
+        tx.update(ref, { ...update.patch, ...antriPatch, ...voucherPatch, ...refundPatch, ...statePatch, ...completion, updatedAt: FieldValue.serverTimestamp() });
         if (statusBatch && statusBatchExists) tx.update(statusBatch, { orderCount: FieldValue.increment(update.status === "cancelled" ? -1 : 1) });
         return;
       }

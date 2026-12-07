@@ -5,6 +5,7 @@ import { Bell, BellOff } from "lucide-react";
 import { ADMIN_TITLE, adminTitle, alertMessage, diffAlerts, needsActionCount, readSoundPref, snapshotOrders, writeSoundPref, type AlertSnapshot } from "@/lib/admin-alerts";
 import { apiFetch } from "@/lib/api";
 import { dadakanExpired } from "@/lib/dadakan";
+import { autoCompleteDue } from "@/lib/order-complete";
 import { useStore } from "@/lib/store";
 import { useNowIso } from "@/lib/use-mounted";
 
@@ -59,7 +60,7 @@ function beep() {
 }
 
 export function useAdminAlerts(pathname: string) {
-  const { orders, ordersReady, notify } = useStore();
+  const { orders, ordersReady, notify, paymentSettings, paymentSettingsReady } = useStore();
   const soundOn = useSyncExternalStore(subscribeSound, soundSnapshot, () => true);
   const baseline = useRef<AlertSnapshot | null>(null);
   const soundRef = useRef(soundOn);
@@ -76,6 +77,19 @@ export function useAdminAlerts(pathname: string) {
       sweptKey.current = "";
     });
   }, [expiredKey]);
+
+  const nowMs = nowIso ? Date.parse(`${nowIso.slice(0, 16)}:00+07:00`) : 0;
+  const dueKey = paymentSettingsReady && nowMs ? orders.filter((o) => autoCompleteDue(o, paymentSettings.autoCompleteDays, nowMs)).map((o) => o.id).sort().join(",") : "";
+  const completeSwept = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!ordersReady || !paymentSettingsReady || completeSwept.current === dueKey) return;
+    if (completeSwept.current !== null && !dueKey) return;
+    completeSwept.current = dueKey;
+    apiFetch("/api/admin/orders/auto-complete", "POST").catch(() => {
+      completeSwept.current = null;
+    });
+  }, [dueKey, ordersReady, paymentSettingsReady]);
 
   useEffect(() => {
     soundRef.current = soundOn;
