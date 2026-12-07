@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { UrgentOrderNote } from "@/components/shop/urgent-order-note";
 import { HomeReviews } from "@/components/shop/home-reviews";
+import { HomeJasaAntri } from "@/components/shop/home-jasa-antri";
 import { InstagramIcon, StampBadge } from "@/components/brand";
 import { MenuItemCard, RestaurantCard, RestaurantCover, RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { BatchStatusBadge, SectionHeading, Sticker } from "@/components/ui";
@@ -334,6 +335,8 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
           </div>
         </div>
       </section>
+
+      <HomeJasaAntri antri={paymentSettings.antri} />
 
       <section className="py-16 lg:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
