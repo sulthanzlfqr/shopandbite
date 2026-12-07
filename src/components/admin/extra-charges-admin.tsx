@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Check, ExternalLink, Loader2, RefreshCw, Upload, X } from "lucide-react";
-import { FoodImage } from "@/components/food-image";
+import { useRef, useState } from "react";
+import { Check, Loader2, RefreshCw, Upload, X } from "lucide-react";
+import { PrivateImage } from "@/components/admin/private-image";
 import { errorMessage } from "@/lib/api";
 import { CHARGE_STATUS_LABEL, chargesOf, chargeTotals } from "@/lib/price-adjust";
 import { MAX_CHARGE_UPLOADS } from "@/lib/extra-charges";
@@ -26,40 +26,11 @@ const STATUS_STYLE: Record<ExtraCharge["status"], string> = {
 };
 
 function ChargeProofImage({ orderId, charge }: { orderId: string; charge: ExtraCharge }) {
-  const { getChargeProofUrl } = useStore();
-  const [state, setState] = useState<{ url?: string; error?: string }>({});
-  const key = charge.proof?.key;
-
-  useEffect(() => {
-    if (!key) return;
-    let alive = true;
-    getChargeProofUrl(orderId, charge.id)
-      .then((url) => alive && setState({ url }))
-      .catch((err) => alive && setState({ error: errorMessage(err, "Gagal memuat bukti") }));
-    return () => {
-      alive = false;
-    };
-  }, [orderId, charge.id, key, getChargeProofUrl]);
-
-  if (!key) return <p className="text-sm text-ink/60">Belum ada file bukti.</p>;
-  if (!state.url) {
-    return (
-      <div className="grid aspect-[4/3] place-items-center rounded-md border-2 border-dashed border-ink bg-cream text-center text-sm">
-        {state.error ? <p className="px-4 font-semibold text-red-700">{state.error}</p> : <Loader2 className="size-6 animate-spin" />}
-      </div>
-    );
-  }
+  if (!charge.proof?.key) return <p className="text-sm text-ink/60">Belum ada file bukti.</p>;
   return (
     <div>
-      <a href={state.url} target="_blank" rel="noreferrer" className="block">
-        <FoodImage src={state.url} alt={`Bukti kekurangan bayar ${orderId}`} label="" className="aspect-[4/3] w-full rounded-md border-2 border-ink bg-cream" />
-      </a>
-      <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-ink/60">
-        Diupload {formatDateTime(charge.proof!.uploadedAt)}{charge.proof!.uploadedBy === "admin" ? " oleh admin" : ""}
-        <a href={state.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold underline underline-offset-4">
-          <ExternalLink className="size-3" /> Buka
-        </a>
-      </p>
+      <PrivateImage key={charge.proof.key} path={`/api/orders/${encodeURIComponent(orderId)}/charges/${encodeURIComponent(charge.id)}/proof`} alt={`Bukti kekurangan bayar ${orderId}`} testId="charge-proof-image" className="aspect-[4/3] w-full" />
+      <p className="mt-1 text-xs text-ink/60">Diupload {formatDateTime(charge.proof.uploadedAt)}{charge.proof.uploadedBy === "admin" ? " oleh admin" : ""}</p>
     </div>
   );
 }

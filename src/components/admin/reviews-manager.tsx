@@ -1,5 +1,6 @@
 "use client";
 
+import { PrivateImage } from "@/components/admin/private-image";
 import { useState } from "react";
 import { BadgeCheck, Copy, Eye, EyeOff, ImageIcon, Link2, MessageSquareReply, Send, XCircle } from "lucide-react";
 import { Modal, PageHeader, StatCard } from "@/components/admin/admin-shell";
@@ -97,21 +98,13 @@ function ReplyModal({ review, onClose }: { review: Review; onClose: () => void }
 
 function ReviewRow({ review, meta, onHide, onReply }: { review: Review; meta?: ReviewMeta; onHide: () => void; onReply: () => void }) {
   const { notify } = useStore();
-  const [photo, setPhoto] = useState<string | null>(null);
+  const [showPhoto, setShowPhoto] = useState(review.status === "pending");
   const publish = async () => {
     try {
       await apiFetch(`/api/admin/reviews/${encodeURIComponent(review.id)}`, "POST", { action: "publish" });
       notify("Ulasan dipublish");
     } catch (err) {
       notify(errorMessage(err, "Gagal publish"));
-    }
-  };
-  const viewPhoto = async () => {
-    try {
-      const { url } = await apiFetch<{ url: string }>(`/api/admin/reviews/${encodeURIComponent(review.id)}`, "GET");
-      setPhoto(url);
-    } catch (err) {
-      notify(errorMessage(err, "Gagal memuat foto"));
     }
   };
   return (
@@ -141,10 +134,10 @@ function ReviewRow({ review, meta, onHide, onReply }: { review: Review; meta?: R
       {review.hiddenReason && <p className="mt-2 text-xs font-semibold text-red-700">Disembunyikan: {HIDE_REASON_LABEL[review.hiddenReason]}</p>}
       {review.reply && <p className="mt-2 rounded-lg bg-cream px-3 py-2 text-sm"><strong>Balasan:</strong> {review.reply.text}</p>}
       {review.hasPhoto && (
-        photo ? (
-          <a href={photo} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-sm font-bold underline underline-offset-4"><ImageIcon className="size-4" /> Buka foto (link 5 menit)</a>
+        showPhoto ? (
+          <div className="mt-2 max-w-xs"><PrivateImage path={`/api/admin/reviews/${encodeURIComponent(review.id)}`} alt={`Foto ulasan ${review.displayName}`} testId="review-photo" className="aspect-[4/3] w-full" /></div>
         ) : (
-          <button type="button" className="mt-2 inline-flex min-h-11 items-center gap-1 text-sm font-bold underline underline-offset-4" onClick={viewPhoto}><ImageIcon className="size-4" /> Lihat foto</button>
+          <button type="button" className="mt-2 inline-flex min-h-11 items-center gap-1 text-sm font-bold underline underline-offset-4" onClick={() => setShowPhoto(true)}><ImageIcon className="size-4" /> Lihat foto</button>
         )
       )}
     </div>

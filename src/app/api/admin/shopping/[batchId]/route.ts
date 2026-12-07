@@ -2,7 +2,8 @@ import { randomInt, randomUUID } from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { toLocalIso } from "@/lib/data/convert";
-import { deleteObject, headObject, IMAGE_TYPES, presignGet, presignPut, privateBucket } from "@/lib/r2";
+import { deleteObject, headObject, IMAGE_TYPES, presignPut, privateBucket } from "@/lib/r2";
+import { privateFileResponse } from "@/lib/server/private-file";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { HttpError, normalizeOrderId } from "@/lib/server/orders";
 import { PACKING_STATUS, parseActualTotal, planFinish, planStart, planStockOut, shoppingExpense } from "@/lib/shopping";
@@ -53,7 +54,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/admin/shoppi
   const snap = await adminDb().collection("shopping").doc(batchId).get();
   const key = snap.data()?.restaurants?.[restaurantId]?.receipt?.key;
   if (typeof key !== "string" || !receiptPattern(batchId, restaurantId).test(key)) return jsonError(404, "Struk belum diupload.");
-  return Response.json({ url: await presignGet(privateBucket(), key, 300) });
+  return privateFileResponse(request, key);
 }
 
 export async function POST(request: Request, ctx: RouteContext<"/api/admin/shopping/[batchId]">) {

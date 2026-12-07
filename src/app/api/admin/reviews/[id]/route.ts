@@ -1,7 +1,7 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { toLocalIso } from "@/lib/data/convert";
-import { presignGet, privateBucket } from "@/lib/r2";
+import { privateFileResponse } from "@/lib/server/private-file";
 import { moderateReview } from "@/lib/reviews";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { HttpError } from "@/lib/server/orders";
@@ -75,5 +75,5 @@ export async function GET(request: Request, ctx: RouteContext<"/api/admin/review
   if (!ID.test(id)) return jsonError(404, "Ulasan gak ketemu.");
   const meta = (await adminDb().collection("reviewMeta").doc(id).get()).data();
   if (typeof meta?.photoKey !== "string") return jsonError(404, "Ulasan ini gak ada fotonya.");
-  return Response.json({ url: await presignGet(privateBucket(), meta.photoKey, 300) });
+  return privateFileResponse(request, meta.photoKey);
 }

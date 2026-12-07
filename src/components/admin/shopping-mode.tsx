@@ -10,7 +10,8 @@ import { EMPTY_REPLACEMENT, ReplacementPicker, replacementDraftError, type Repla
 import { errorMessage } from "@/lib/api";
 import { batchLabel } from "@/lib/availability";
 import { dadakanDateFromKey, flexKeyInfo, shoppingKeyLabel, shoppingKeyOf } from "@/lib/dadakan";
-import { changeBought, finishShopping, receiptUrl, saveActualTotal, setItemDone, startShopping, stockOut, useOnline, useShoppingState, useWakeLock } from "@/lib/data/shopping";
+import { PrivateImage } from "@/components/admin/private-image";
+import { changeBought, finishShopping, receiptPath, saveActualTotal, setItemDone, startShopping, stockOut, useOnline, useShoppingState, useWakeLock } from "@/lib/data/shopping";
 import { cn, formatDateTime, ORDER_STATUS_ID, rupiah } from "@/lib/format";
 import { aggregateShopping, groupProgress, itemProgress, mapsUrl, PACKING_STATUS, planStart, suggestShortage, unfinishedItems, type ShoppingGroup, type ShoppingItem } from "@/lib/shopping";
 import { useStore } from "@/lib/store";
@@ -386,13 +387,7 @@ function ActualTotalForm({ batchId, group, state, online }: { batchId: string; g
     }
   };
 
-  const openReceipt = async () => {
-    try {
-      window.open(await receiptUrl(batchId, group.restaurantId), "_blank", "noopener");
-    } catch (err) {
-      notify(errorMessage(err, "Gagal membuka struk"));
-    }
-  };
+  const [showReceipt, setShowReceipt] = useState(false);
 
   return (
     <div className="border-t-2 border-ink bg-cream px-4 py-4">
@@ -413,12 +408,13 @@ function ActualTotalForm({ batchId, group, state, online }: { batchId: string; g
           <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         </label>
         {saved?.receipt && (
-          <button type="button" className="min-h-11 font-semibold underline underline-offset-4" onClick={openReceipt}>
-            Lihat struk
+          <button type="button" className="min-h-11 font-semibold underline underline-offset-4" onClick={() => setShowReceipt((v) => !v)}>
+            {showReceipt ? "Tutup struk" : "Lihat struk"}
           </button>
         )}
         {saved?.actualTotal != null && draft === undefined && <span className="font-semibold text-ink/60">Tersimpan {rupiah(saved.actualTotal)}</span>}
       </div>
+      {showReceipt && saved?.receipt && <div className="mt-2 max-w-xs"><PrivateImage key={saved.receipt.key} path={receiptPath(batchId, group.restaurantId)} alt={`Struk ${group.name}`} testId="receipt-image" className="aspect-[3/4] w-full" /></div>}
       {progress !== null && file && <p className="mt-1 text-xs font-semibold">Upload struk {progress}%</p>}
       {!online && <p className="mt-1 text-xs font-semibold text-ink/60">Simpan total butuh internet.</p>}
       {error && <p className="mt-1 text-xs font-medium text-red-700">{error}</p>}

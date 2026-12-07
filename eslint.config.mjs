@@ -6,7 +6,7 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   {
-    files: ["src/lib/store.tsx", "src/components/food-image.tsx"],
+    files: ["src/lib/store.tsx", "src/components/food-image.tsx", "src/components/admin/private-image.tsx"],
     rules: {
       "react-hooks/set-state-in-effect": "off",
       "@next/next/no-img-element": "off",

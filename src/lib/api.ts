@@ -16,13 +16,32 @@ async function parse<T>(res: Response): Promise<T> {
   return data as T;
 }
 
+async function authHeader() {
+  const auth = firebaseAuth();
+  await auth.authStateReady();
+  const user = auth.currentUser;
+  if (!user) throw new ApiError(401, "Kamu perlu masuk dulu.");
+  return `Bearer ${await user.getIdToken()}`;
+}
+
+export async function apiFetchBlob(path: string): Promise<Blob> {
+  const headers = { Authorization: await authHeader() };
+  let res: Response;
+  try {
+    res = await fetch(path, { method: "GET", headers, cache: "no-store" });
+  } catch {
+    throw new ApiError(0, "Koneksi internet bermasalah. Coba lagi ya.");
+  }
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new ApiError(res.status, data.error ?? `Gagal memuat file (HTTP ${res.status}).`, data);
+  }
+  return res.blob();
+}
+
 export async function apiFetch<T>(path: string, method: string, body?: unknown, auth = true): Promise<T> {
   const headers: Record<string, string> = {};
-  if (auth) {
-    const user = firebaseAuth().currentUser;
-    if (!user) throw new ApiError(401, "Kamu perlu masuk dulu.");
-    headers.Authorization = `Bearer ${await user.getIdToken()}`;
-  }
+  if (auth) headers.Authorization = await authHeader();
   if (body !== undefined) headers["Content-Type"] = "application/json";
   let res: Response;
   try {

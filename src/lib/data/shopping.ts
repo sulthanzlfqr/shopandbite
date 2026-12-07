@@ -161,9 +161,8 @@ export async function saveActualTotal(batchId: string, restaurantId: string, amo
   return apiFetch<{ ok: true; expenseId: string | null }>(path(batchId), "POST", { action: "set-actual", restaurantId, amount, receiptKey });
 }
 
-export async function receiptUrl(batchId: string, restaurantId: string) {
-  const { url } = await apiFetch<{ url: string }>(`${path(batchId)}?restaurant=${encodeURIComponent(restaurantId)}`, "GET");
-  return url;
+export function receiptPath(batchId: string, restaurantId: string) {
+  return `${path(batchId)}?restaurant=${encodeURIComponent(restaurantId)}`;
 }
 
 export function markPrinted(orderIds: string[]) {

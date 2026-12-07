@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronRight, ExternalLink, ImageIcon, Loader2, MessageCircle, Printer, RefreshCw, Rocket, Search, SlidersHorizontal, Store, Truck, Upload, X, Zap } from "lucide-react";
+import { Check, ChevronRight, ImageIcon, Loader2, MessageCircle, Printer, RefreshCw, Rocket, Search, SlidersHorizontal, Store, Truck, Upload, X, Zap } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
-import { FoodImage } from "@/components/food-image";
+import { PrivateImage } from "@/components/admin/private-image";
 import { errorMessage } from "@/lib/api";
 import { EmptyState, OrderStatusBadge, PaymentMethodBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
@@ -143,38 +143,10 @@ function RefundBreakdown({ total, itemRefunds, amount, extraPaid = 0 }: { total:
 const isAwaiting = (o: Order) => AWAITING_VERIFICATION.includes(o.paymentStatus) && o.status !== "cancelled";
 
 function ProofImage({ orderId, proof }: { orderId: string; proof: OrderProof }) {
-  const { getProofUrl } = useStore();
-  const [state, setState] = useState<{ url?: string; error?: string }>({});
-
-  useEffect(() => {
-    let alive = true;
-    getProofUrl(orderId)
-      .then((url) => alive && setState({ url }))
-      .catch((err) => alive && setState({ error: errorMessage(err, "Gagal memuat bukti bayar") }));
-    return () => {
-      alive = false;
-    };
-  }, [orderId, getProofUrl]);
-
-  if (!state.url) {
-    return (
-      <div className="mt-2 grid aspect-[4/3] place-items-center rounded-md border-2 border-dashed border-ink bg-cream stripe-bg text-center text-sm">
-        {state.error ? <p className="px-4 font-semibold text-red-700">{state.error}</p> : <Loader2 className="size-6 animate-spin" />}
-      </div>
-    );
-  }
-
   return (
     <div className="mt-2">
-      <a href={state.url} target="_blank" rel="noreferrer" className="block">
-        <FoodImage src={state.url} alt={`Bukti bayar ${orderId}`} label="" className="aspect-[4/3] w-full rounded-md border-2 border-ink bg-cream" />
-      </a>
-      <p className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-ink/60">
-        Diupload {formatDateTime(proof.uploadedAt)}
-        <a href={state.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold underline underline-offset-4">
-          <ExternalLink className="size-3" /> Buka ukuran penuh
-        </a>
-      </p>
+      <PrivateImage path={`/api/orders/${encodeURIComponent(orderId)}/proof-url`} alt={`Bukti bayar ${orderId}`} testId="proof-image" className="aspect-[4/3] w-full" />
+      <p className="mt-1 text-xs text-ink/60">Diupload {formatDateTime(proof.uploadedAt)}{proof.uploadedBy === "admin" ? ` · dari ${proof.source ?? "WhatsApp"}` : ""}</p>
     </div>
   );
 }

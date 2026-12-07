@@ -2,7 +2,8 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { chargeClaimId, chargeKeyPattern, chargeProofKey, chargeUploadBlock, chargeUploadUpdate, findCharge } from "@/lib/extra-charges";
 import { MAX_PROOF_SIZE } from "@/lib/proof/rules";
-import { headObject, IMAGE_TYPES, presignGet, presignPut, privateBucket } from "@/lib/r2";
+import { headObject, IMAGE_TYPES, presignPut, privateBucket } from "@/lib/r2";
+import { privateFileResponse } from "@/lib/server/private-file";
 import { isAdmin, jsonError, readJson, verifyRequest } from "@/lib/server/auth";
 import { chargeCheckRef, chargeParams } from "@/lib/server/charges";
 import { HttpError } from "@/lib/server/orders";
@@ -31,7 +32,7 @@ export async function GET(request: Request, ctx: Ctx) {
   const snap = await adminDb().collection("orders").doc(auth.id).get();
   const charge = findCharge(snap.data() as Order | undefined, auth.chargeId);
   if (!charge?.proof?.key) return jsonError(404, "Belum ada bukti bayar buat tagihan ini.");
-  return Response.json({ url: await presignGet(privateBucket(), charge.proof.key, 120) }, { headers: { "Cache-Control": "no-store" } });
+  return privateFileResponse(request, charge.proof.key);
 }
 
 export async function POST(request: Request, ctx: Ctx) {

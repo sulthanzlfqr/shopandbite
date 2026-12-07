@@ -1,5 +1,5 @@
 import { adminDb } from "@/lib/firebase/admin";
-import { presignGet, privateBucket } from "@/lib/r2";
+import { privateFileResponse } from "@/lib/server/private-file";
 import { isAdmin, jsonError, verifyAdminRequest } from "@/lib/server/auth";
 import { normalizeOrderId } from "@/lib/server/orders";
 
@@ -12,6 +12,5 @@ export async function GET(request: Request, ctx: RouteContext<"/api/orders/[id]/
   const snap = await adminDb().collection("orders").doc(id).get();
   const proof = snap.data()?.proof as { key?: string } | null | undefined;
   if (!proof?.key) return jsonError(404, "Belum ada bukti bayar yang diupload.");
-  const url = await presignGet(privateBucket(), proof.key, 120);
-  return Response.json({ url }, { headers: { "Cache-Control": "no-store" } });
+  return privateFileResponse(request, proof.key);
 }
