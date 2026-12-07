@@ -193,3 +193,30 @@ describe("ulasan: moderasi", () => {
     assert.equal(averageRating({ count: 0, sum: 0 }), 0);
   });
 });
+
+describe("status undangan pakai whitelist", () => {
+  it("status di luar active/used/revoked dianggap gak valid", async () => {
+    const { parseInviteDoc } = await import("./reviews");
+    const exp = { toMillis: () => 5000 };
+    assert.deepEqual(parseInviteDoc({ status: "active", expiresAt: exp }), { status: "active", expiresAtMs: 5000 });
+    assert.deepEqual(parseInviteDoc({ status: "revoked", expiresAt: exp }), { status: "revoked", expiresAtMs: 5000 });
+    assert.equal(parseInviteDoc({ status: "disabled", expiresAt: exp }), null);
+    assert.equal(parseInviteDoc({ expiresAt: exp }), null);
+    assert.equal(inviteState(parseInviteDoc({ status: "dicabut", expiresAt: exp }), 1000), "invalid");
+  });
+});
+
+describe("link undangan pakai alamat situs", () => {
+  it("link dibangun dari NEXT_PUBLIC_SITE_URL, bukan origin browser admin", async () => {
+    const { inviteUrl } = await import("./reviews");
+    const { siteUrl } = await import("./site-url");
+    assert.equal(inviteUrl(siteUrl("https://shopandbite.vercel.app/"), "abc_DEF-1"), "https://shopandbite.vercel.app/ulasan/abc_DEF-1");
+  });
+
+  it("link yang dicabut, dipakai, atau kedaluwarsa bilang udah gak berlaku", async () => {
+    const { inviteTitle } = await import("./reviews");
+    for (const s of ["revoked", "used", "expired"] as const) assert.equal(inviteTitle(s), "Link ini udah gak berlaku");
+    assert.equal(inviteTitle("invalid"), "Link gak valid");
+    assert.equal(inviteTitle("active"), null);
+  });
+});

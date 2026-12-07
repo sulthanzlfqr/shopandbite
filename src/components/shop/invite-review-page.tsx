@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { EmptyState } from "@/components/ui";
 import { ReviewForm } from "@/components/shop/review-form";
 import { apiFetch } from "@/lib/api";
+import { inviteTitle } from "@/lib/reviews";
+import { loginHref } from "@/lib/login-next";
 import { useStore } from "@/lib/store";
 
 type State = { state: "active" | "used" | "expired" | "revoked" | "invalid"; error?: string };
@@ -37,7 +39,7 @@ export function InviteReviewPage({ token }: { token: string }) {
   if (check.state !== "active") {
     return (
       <div className="mx-auto max-w-3xl px-4 py-20">
-        <EmptyState title="Link gak bisa dipakai" body={check.error ?? "Link ulasan ini gak valid."} action={<Link href="/ulasan" className="btn-primary mt-2">Lihat ulasan lain</Link>} />
+        <EmptyState title={inviteTitle(check.state) ?? "Link gak valid"} body={check.error ?? "Link ulasan ini gak valid."} action={<Link href="/ulasan" className="btn-primary mt-2">Lihat ulasan lain</Link>} />
       </div>
     );
   }
@@ -48,7 +50,7 @@ export function InviteReviewPage({ token }: { token: string }) {
         <EmptyState
           title="Masuk dulu ya"
           body="Biar ulasannya asli, kirim ulasan perlu masuk pakai akun Google. Satu akun cuma bisa pakai satu link undangan."
-          action={<Link href={`/login?next=${encodeURIComponent(`/ulasan/${token}`)}`} className="btn-primary mt-2">Masuk dengan Google</Link>}
+          action={<Link href={loginHref(`/ulasan/${token}`)} className="btn-primary mt-2">Masuk dengan Google</Link>}
         />
       </div>
     );

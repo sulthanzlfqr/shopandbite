@@ -12,7 +12,7 @@ import { apiFetch, errorMessage } from "@/lib/api";
 import { useAdminInvites, useAdminReviewMeta, useAdminReviews, type ReviewMeta } from "@/lib/data/growth-admin";
 import { useReviewStats } from "@/lib/data/reviews";
 import { cn, formatDateTime } from "@/lib/format";
-import { averageRating, HIDE_REASON_LABEL, INVITE_BULK_MAX, INVITE_DEFAULT_DAYS, INVITE_STATUS_LABEL, inviteMessage, REVIEW_BADGE, REVIEW_STATUS_LABEL } from "@/lib/reviews";
+import { averageRating, HIDE_REASON_LABEL, INVITE_BULK_MAX, INVITE_DEFAULT_DAYS, INVITE_STATUS_LABEL, inviteMessage, inviteUrl, REVIEW_BADGE, REVIEW_STATUS_LABEL } from "@/lib/reviews";
 import { useStore } from "@/lib/store";
 import type { Review, ReviewHideReason, ReviewInviteStatus, ReviewStatus } from "@/lib/types";
 
@@ -160,9 +160,8 @@ function InvitesPanel() {
     if (invalid) return notify(`Cek jumlah dan masa berlaku: ${invalid}`);
     setBusy(true);
     try {
-      const res = await apiFetch<{ links: { id: string; token: string; label: string }[] }>("/api/admin/review-invites", "POST", { action: "create", label, count, days });
-      const origin = window.location.origin;
-      setFresh((f) => [...res.links.map((l) => ({ id: l.id, label: l.label, url: `${origin}/ulasan/${l.token}` })), ...f]);
+      const res = await apiFetch<{ links: { id: string; token: string; label: string; url?: string }[] }>("/api/admin/review-invites", "POST", { action: "create", label, count, days });
+      setFresh((f) => [...res.links.map((l) => ({ id: l.id, label: l.label, url: l.url ?? inviteUrl(window.location.origin, l.token) })), ...f]);
       setLabel("");
       notify(`${res.links.length} link dibuat`);
     } catch (err) {
@@ -172,16 +171,24 @@ function InvitesPanel() {
     }
   };
 
+  const [revoked, setRevoked] = useState<Set<string>>(new Set());
+  const [revoking, setRevoking] = useState<string | null>(null);
+
   const revoke = async (id: string) => {
+    setRevoking(id);
     try {
       await apiFetch("/api/admin/review-invites", "POST", { action: "revoke", id });
+      setRevoked((s) => new Set(s).add(id));
       notify("Link dicabut");
     } catch (err) {
       notify(errorMessage(err, "Gagal mencabut link"));
+    } finally {
+      setRevoking(null);
     }
   };
 
-  const list = [...(invites ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).filter((i) => filter === "all" || i.status === filter);
+  const merged = (invites ?? []).map((i) => (revoked.has(i.id) && i.status === "active" ? { ...i, status: "revoked" as const } : i));
+  const list = [...merged].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).filter((i) => filter === "all" || i.status === filter);
   const freshById = new Map(fresh.map((f) => [f.id, f]));
 
   return (
@@ -232,7 +239,7 @@ function InvitesPanel() {
         <div className="no-scrollbar flex gap-2 overflow-x-auto">
           {(["all", "active", "used", "expired", "revoked"] as const).map((f) => (
             <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={cn("min-h-11 shrink-0 rounded-full border-2 border-ink px-4 text-sm font-bold", filter === f ? "bg-pink" : "bg-paper hover:bg-pink-soft")}>
-              {f === "all" ? "Semua" : INVITE_STATUS_LABEL[f]} <span className="opacity-60">{f === "all" ? invites?.length ?? 0 : (invites ?? []).filter((i) => i.status === f).length}</span>
+              {f === "all" ? "Semua" : INVITE_STATUS_LABEL[f]} <span className="opacity-60">{f === "all" ? merged.length : merged.filter((i) => i.status === f).length}</span>
             </button>
           ))}
         </div>
@@ -241,7 +248,7 @@ function InvitesPanel() {
           {list.map((i) => {
             const f = freshById.get(i.id);
             return (
-              <li key={i.id} className="flex flex-wrap items-center gap-3 p-4">
+              <li key={i.id} data-testid="invite-row" data-status={i.status} className="flex flex-wrap items-center gap-3 p-4">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold">{i.label}</p>
                   <p className="text-xs text-ink/55">Dibuat {formatDateTime(i.createdAt)} · berlaku sampai {formatDateTime(i.expiresAt)}{i.usedAt ? ` · dipakai ${formatDateTime(i.usedAt)}` : ""}</p>
@@ -254,7 +261,7 @@ function InvitesPanel() {
                   </>
                 )}
                 {i.status === "active" && (
-                  <button type="button" className="btn-ghost btn-sm min-h-11 hover:!bg-red-100" onClick={() => revoke(i.id)}><XCircle className="size-4" /> Cabut</button>
+                  <button type="button" disabled={revoking === i.id} className="btn-ghost btn-sm min-h-11 hover:!bg-red-100" onClick={() => revoke(i.id)}><XCircle className="size-4" /> Cabut</button>
                 )}
               </li>
             );

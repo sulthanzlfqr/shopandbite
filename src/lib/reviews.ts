@@ -87,6 +87,16 @@ export function canReviewOrder(order: Pick<Order, "customerId" | "status"> | nul
 
 export type InviteDoc = { status: "active" | "used" | "revoked"; expiresAtMs: number };
 
+const INVITE_STATUSES = ["active", "used", "revoked"] as const;
+
+export function parseInviteDoc(d: Record<string, unknown> | undefined | null): InviteDoc | null {
+  if (!d) return null;
+  const status = INVITE_STATUSES.find((s) => s === d.status);
+  if (!status) return null;
+  const exp = d.expiresAt as { toMillis?: () => number } | undefined;
+  return { status, expiresAtMs: typeof exp?.toMillis === "function" ? exp.toMillis() : 0 };
+}
+
 export function inviteState(invite: InviteDoc | null | undefined, nowMs: number): ReviewInviteStatus | "invalid" {
   if (!invite) return "invalid";
   if (invite.status === "revoked") return "revoked";
@@ -102,6 +112,15 @@ export const INVITE_ERROR: Record<Exclude<ReviewInviteStatus, "active"> | "inval
   revoked: "Link ulasan ini udah dicabut admin.",
   claimed: "Akun kamu udah pernah pakai link undangan ulasan.",
 };
+
+export function inviteUrl(base: string, token: string) {
+  return `${base.replace(/\/+$/, "")}/ulasan/${encodeURIComponent(token)}`;
+}
+
+export function inviteTitle(state: ReviewInviteStatus | "invalid") {
+  if (state === "active") return null;
+  return state === "invalid" ? "Link gak valid" : "Link ini udah gak berlaku";
+}
 
 export function claimInvite(invite: InviteDoc | null | undefined, nowMs: number, accountAlreadyClaimed: boolean) {
   const state = inviteState(invite, nowMs);

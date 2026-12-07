@@ -2,14 +2,11 @@ import "server-only";
 
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { deleteObject, getObjectBuffer, privateBucket, publicBucket, publicUrlFor, putObject } from "@/lib/r2";
-import { applyStats, PHOTO_MAX, PHOTO_TYPES, type InviteDoc } from "@/lib/reviews";
+import { applyStats, parseInviteDoc, PHOTO_MAX, PHOTO_TYPES, type InviteDoc } from "@/lib/reviews";
 import type { ReviewStats } from "@/lib/types";
 
 export function inviteDocFrom(d: Record<string, unknown> | undefined): InviteDoc | null {
-  if (!d) return null;
-  const status = d.status === "used" || d.status === "revoked" ? d.status : "active";
-  const exp = d.expiresAt as { toMillis?: () => number } | undefined;
-  return { status, expiresAtMs: typeof exp?.toMillis === "function" ? exp.toMillis() : 0 };
+  return parseInviteDoc(d);
 }
 
 export async function publishPhoto(reviewId: string, photoKey: string, photoType: string) {

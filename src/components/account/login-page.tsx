@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { AlertCircle, ArrowLeft, Loader2, MapPin, ReceiptText, ShieldCheck } from "lucide-react";
 import { StampBadge, Wordmark } from "@/components/brand";
 import { authErrorMessage, authProvider } from "@/lib/auth";
+import { inAppBrowser, safeNext } from "@/lib/login-next";
 import { useStore } from "@/lib/store";
 
 export function GoogleMark({ className }: { className?: string }) {
@@ -19,20 +20,28 @@ export function GoogleMark({ className }: { className?: string }) {
   );
 }
 
+const noopSubscribe = () => () => {};
+
 export function LoginPage() {
   const router = useRouter();
   const params = useSearchParams();
-  const next = params.get("next") || "/account";
+  const rawNext = params.get("next");
+  const next = safeNext(rawNext);
   const { customer, hydrated } = useStore();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const embedded = useSyncExternalStore(noopSubscribe, () => inAppBrowser(navigator.userAgent), () => false);
+
+  useEffect(() => {
+    if (hydrated && customer && !busy && rawNext && next !== "/account") router.replace(next);
+  }, [hydrated, customer, busy, rawNext, next, router]);
 
   const go = async () => {
     setError(null);
     setBusy(true);
     try {
       await authProvider.signInWithGoogle();
-      router.push(next.startsWith("/") && !next.startsWith("//") ? next : "/account");
+      router.replace(next);
     } catch (err) {
       setError(authErrorMessage(err));
       setBusy(false);
@@ -79,12 +88,15 @@ export function LoginPage() {
           ) : customer ? (
             <div className="mt-8 rounded-lg border-2 border-ink bg-paper p-4 text-sm">
               Kamu udah masuk sebagai <strong>{customer.name}</strong>.
-              <Link href="/account" className="btn-primary mt-3 w-full">Ke akun saya</Link>
+              <Link href={next} className="btn-primary mt-3 w-full">{next === "/account" ? "Ke akun saya" : "Lanjutkan"}</Link>
             </div>
           ) : (
             <button type="button" onClick={go} disabled={busy} className="btn mt-8 w-full bg-white text-ink shadow-hard normal-case hover:bg-paper disabled:opacity-60">
               {busy ? <Loader2 className="size-5 animate-spin" /> : <GoogleMark className="size-5" />} <span className="font-sans text-base font-semibold tracking-normal">Lanjut dengan Google</span>
             </button>
+          )}
+          {embedded && !customer && (
+            <p data-testid="in-app-hint" className="mt-4 rounded-lg border-2 border-ink bg-yellow px-3 py-2 text-sm font-medium">Kalau login gagal, buka link ini di Chrome atau Safari (menu ⋮ → Buka di browser).</p>
           )}
           {error && (
             <p className="mt-4 flex items-start gap-2 text-sm font-medium text-red-700">

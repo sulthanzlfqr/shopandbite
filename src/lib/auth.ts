@@ -41,6 +41,7 @@ export function authErrorMessage(err: unknown): string | null {
   if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request" || code === "auth/user-cancelled") return null;
   if (code === "auth/popup-blocked") return "Popup Google diblokir browser. Izinkan popup buat situs ini, terus coba lagi.";
   if (code === "auth/network-request-failed") return "Koneksi internet bermasalah. Cek koneksimu, terus coba lagi.";
+  if (code === "auth/operation-not-supported-in-this-environment" || code === "auth/web-storage-unsupported") return "Browser ini gak bisa login Google. Buka link ini di Chrome atau Safari, terus coba lagi.";
   if (code === "auth/unauthorized-domain") return "Domain ini belum diizinkan buat login Google. Hubungi admin ya.";
   return "Gagal masuk pakai Google. Coba lagi ya.";
 }

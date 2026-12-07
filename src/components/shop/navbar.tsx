@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Home, Menu, ReceiptText, ShoppingBag, Store, User, X } from "lucide-react";
 import { Wordmark, InstagramIcon } from "@/components/brand";
+import { loginHref } from "@/lib/login-next";
 import { useStore } from "@/lib/store";
 import { cn, formatDay, initials, INSTAGRAM_URL } from "@/lib/format";
 import { batchLabel, openBatches } from "@/lib/availability";
@@ -99,7 +100,7 @@ export function Navbar() {
           </ul>
           <div className="flex items-center gap-2">
             <Link
-              href={customer ? "/account" : "/login"}
+              href={customer ? "/account" : loginHref(pathname)}
               aria-label={customer ? "Akun saya" : "Masuk"}
               className="hidden h-11 items-center gap-2 rounded-md border-2 border-ink bg-paper px-2 shadow-hard-sm transition hover:bg-pink-soft sm:flex"
             >
@@ -146,7 +147,7 @@ export function Navbar() {
           </button>
         </div>
         <div className="grid-pink border-b-2 border-ink px-4 py-5">
-          <Link href={customer ? "/account" : "/login"} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-lg border-2 border-ink bg-paper p-3 shadow-hard-sm">
+          <Link href={customer ? "/account" : loginHref(pathname)} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-lg border-2 border-ink bg-paper p-3 shadow-hard-sm">
             <Avatar name={customer?.name ?? ""} className="size-11 text-sm" />
             <div className="min-w-0 flex-1">
               <p className="font-display font-bold">{customer ? customer.name : "Masuk dengan Google"}</p>
@@ -193,7 +194,7 @@ export function MobileTabBar() {
     { href: "/restaurants", label: "Resto", icon: Store, match: (p: string) => p.startsWith("/restaurants") },
     { href: "/cart", label: "Keranjang", icon: ShoppingBag, match: (p: string) => p.startsWith("/cart") || p.startsWith("/checkout") },
     { href: "/account/orders", label: "Pesanan", icon: ReceiptText, match: (p: string) => p.startsWith("/account/orders") || p.startsWith("/track") || p.startsWith("/payment") },
-    { href: customer ? "/account" : "/login", label: "Akun", icon: User, match: (p: string) => p === "/account" || p === "/login" },
+    { href: customer ? "/account" : loginHref(pathname), label: "Akun", icon: User, match: (p: string) => p === "/account" || p === "/login" },
   ];
   return (
     <nav aria-label="Navigasi cepat" className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-ink bg-paper pb-[env(safe-area-inset-bottom)] md:hidden no-print">
