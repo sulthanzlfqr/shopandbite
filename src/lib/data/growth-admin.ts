@@ -3,21 +3,25 @@
 import { useEffect, useState } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { firestore } from "@/lib/firebase/client";
-import { tsToLocal } from "@/lib/data/convert";
+import { firestoreErrorMessage, tsToLocal } from "@/lib/data/convert";
 import { reviewFromDoc } from "@/lib/review-doc";
 import type { Review, ReviewInvite, ReviewNameStyle, Voucher } from "@/lib/types";
 
-function useCollection<T>(name: string, enabled: boolean, map: (id: string, d: Record<string, unknown>) => T) {
-  const [list, setList] = useState<T[] | null>(null);
+function useCollectionState<T>(name: string, enabled: boolean, map: (id: string, d: Record<string, unknown>) => T) {
+  const [state, setState] = useState<{ list: T[] | null; error: string | null }>({ list: null, error: null });
   useEffect(() => {
     if (!enabled) return;
     return onSnapshot(
       collection(firestore(), name),
-      (snap) => setList(snap.docs.map((d) => map(d.id, d.data()))),
-      () => setList([]),
+      (snap) => setState({ list: snap.docs.map((d) => map(d.id, d.data())), error: null }),
+      (err) => setState({ list: [], error: firestoreErrorMessage(err, "Gagal memuat data. Muat ulang halaman ya.") }),
     );
   }, [name, enabled, map]);
-  return enabled ? list : null;
+  return enabled ? state : { list: null, error: null };
+}
+
+function useCollection<T>(name: string, enabled: boolean, map: (id: string, d: Record<string, unknown>) => T) {
+  return useCollectionState(name, enabled, map).list;
 }
 
 const toVoucher = (id: string, d: Record<string, unknown>): Voucher => ({
@@ -60,4 +64,4 @@ const toInvite = (id: string, d: Record<string, unknown>): ReviewInvite => {
 export const useAdminVouchers = (enabled: boolean) => useCollection("vouchers", enabled, toVoucher);
 export const useAdminReviews = (enabled: boolean) => useCollection<Review>("reviews", enabled, reviewFromDoc);
 export const useAdminReviewMeta = (enabled: boolean) => useCollection("reviewMeta", enabled, toMeta);
-export const useAdminInvites = (enabled: boolean) => useCollection("reviewInvites", enabled, toInvite);
+export const useAdminInvites = (enabled: boolean) => useCollectionState("reviewInvites", enabled, toInvite);

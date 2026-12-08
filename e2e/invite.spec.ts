@@ -39,6 +39,21 @@ test("link undangan: login balik ke token, ulasan + foto masuk moderasi, link ya
 
   await page.goto(useUrl);
   await expect(page.getByText("Link ini udah gak berlaku")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Link ulasan ini udah dipakai")).toBeVisible();
+
+  await page.goto(revokeUrl);
+  await expect(page.getByTestId("invite-state")).toHaveAttribute("data-state", "claimed", { timeout: 20_000 });
+  await expect(page.getByText("Akun ini udah pernah kasih ulasan")).toBeVisible();
+  await expect(page.locator("#review-text")).toHaveCount(0);
+
+  const origin = new URL(useUrl).origin;
+  await page.goto(`${origin}/ulasan/${"A".repeat(43)}`);
+  await expect(page.getByText("Link gak ketemu")).toBeVisible({ timeout: 20_000 });
+  await page.goto(`${origin}/ulasan/abc`);
+  await expect(page.getByText("Link gak valid")).toBeVisible({ timeout: 20_000 });
+  const res = await page.request.post(`${origin}/api/reviews/invite`, { data: { token: "A".repeat(43) } });
+  expect(res.headers()["cache-control"]).toContain("no-store");
+  expect(await res.json()).toMatchObject({ state: "missing" });
 
   await admin.getByRole("button", { name: "Link undangan" }).click();
   const row = admin.getByTestId("invite-row").filter({ hasText: `Cabut ${stamp}` });
@@ -48,6 +63,16 @@ test("link undangan: login balik ke token, ulasan + foto masuk moderasi, link ya
   await page.goto(revokeUrl);
   await expect(page.getByText("Link ini udah gak berlaku")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Link ulasan ini udah dicabut admin.")).toBeVisible();
+
+  const freshUrl = await createInvite(admin, `Baru ${stamp}`);
+  await admin.getByRole("button", { name: `Cabut Baru ${stamp}` }).click();
+  await admin.getByRole("button", { name: "Link undangan" }).click();
+  await expect(admin.getByTestId("invite-row").filter({ hasText: `Baru ${stamp}` })).toHaveAttribute("data-status", "revoked", { timeout: 20_000 });
+  const guest = await browser.newContext({ viewport: viewport ?? undefined, locale: "id-ID", timezoneId: "Asia/Jakarta" });
+  const guestPage = await guest.newPage();
+  await guestPage.goto(freshUrl);
+  await expect(guestPage.getByText("Link ulasan ini udah dicabut admin.")).toBeVisible({ timeout: 20_000 });
+  await guest.close();
 
   await admin.goto("/admin/reviews");
   const card = admin.locator(".panel").filter({ hasText: text }).first();

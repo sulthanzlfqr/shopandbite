@@ -146,7 +146,7 @@ function ReviewRow({ review, meta, onHide, onReply }: { review: Review; meta?: R
 
 function InvitesPanel() {
   const { admin, notify } = useStore();
-  const invites = useAdminInvites(admin);
+  const { list: invites, error: invitesError } = useAdminInvites(admin);
   const [label, setLabel] = useState("");
   const [count, setCount] = useState<number | null>(1);
   const [days, setDays] = useState<number | null>(INVITE_DEFAULT_DAYS);
@@ -229,6 +229,11 @@ function InvitesPanel() {
                 </div>
                 <button type="button" className="btn-ghost btn-sm min-h-11" onClick={() => copy(f.url, notify)}><Copy className="size-4" /> Salin link</button>
                 <a href={shareWa(f.url)} target="_blank" rel="noreferrer" className="btn-primary btn-sm min-h-11 !bg-green"><Send className="size-4" /> Kirim via WhatsApp</a>
+                {revoked.has(f.id) ? (
+                  <span className="rounded-full border-2 border-ink bg-ink/10 px-2 py-0.5 text-xs font-bold">{INVITE_STATUS_LABEL.revoked}</span>
+                ) : (
+                  <button type="button" disabled={revoking === f.id} className="btn-ghost btn-sm min-h-11 hover:!bg-red-100" onClick={() => revoke(f.id)} aria-label={`Cabut ${f.label}`}><XCircle className="size-4" /> Cabut</button>
+                )}
               </li>
             ))}
           </ul>
@@ -244,7 +249,9 @@ function InvitesPanel() {
           ))}
         </div>
         <ul className="panel mt-4 divide-y divide-ink/15">
-          {list.length === 0 && <li className="p-4 text-sm text-ink/55">Belum ada link.</li>}
+          {invitesError && <li role="alert" data-testid="invites-error" className="p-4 text-sm font-semibold text-red-700">Daftar link gagal dimuat: {invitesError}</li>}
+          {!invitesError && invites === null && <li className="p-4 text-sm text-ink/55">Memuat link…</li>}
+          {!invitesError && invites !== null && list.length === 0 && <li className="p-4 text-sm text-ink/55">Belum ada link.</li>}
           {list.map((i) => {
             const f = freshById.get(i.id);
             return (

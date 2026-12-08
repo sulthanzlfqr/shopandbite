@@ -110,6 +110,37 @@ describe("reviews + undangan", () => {
     await assertSucceeds(getDoc(doc(asAdmin(), "inviteClaims/alice")));
   });
 
+  it("panel admin bisa baca undangan semua status buat tombol Cabut, client gak bisa bikin atau hapus", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      for (const status of ["used", "revoked", "expired-lama"]) await setDoc(doc(db, `reviewInvites/inv-${status}`), { status, label: status });
+    });
+    const all = await assertSucceeds(getDocs(collection(asAdmin(), "reviewInvites")));
+    if (all.size !== 4) throw new Error(`admin harus lihat 4 undangan, dapat ${all.size}`);
+    await assertSucceeds(getDocs(query(collection(asAdmin(), "reviewInvites"), where("status", "==", "active"))));
+    await assertFails(getDocs(collection(asUser("alice"), "reviewInvites")));
+    await assertFails(getDocs(collection(asGuest(), "inviteClaims")));
+    await assertFails(setDoc(doc(asAdmin(), "reviewInvites/baru"), { status: "active" }));
+    await assertFails(deleteDoc(doc(asAdmin(), "reviewInvites/inv1")));
+    await assertFails(deleteDoc(doc(asAdmin(), "inviteClaims/alice")));
+    await assertFails(setDoc(doc(asUser("bob"), "inviteClaims/bob"), { inviteId: "inv1" }));
+  });
+
+  it("hapus order dari client ditolak, undangan tetap utuh", async () => {
+    await assertFails(deleteDoc(doc(asAdmin(), "orders/SNB-1-AAAA")));
+    await assertFails(deleteDoc(doc(asUser("alice"), "orders/SNB-1-AAAA")));
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await deleteDoc(doc(db, "orders/SNB-1-AAAA"));
+      await deleteDoc(doc(db, "reviews/r-pub"));
+      await deleteDoc(doc(db, "reviewMeta/r-pub"));
+    });
+    const invite = await assertSucceeds(getDoc(doc(asAdmin(), "reviewInvites/inv1")));
+    if (!invite.exists() || invite.data()?.status !== "active") throw new Error("undangan ikut kehapus");
+    const claim = await assertSucceeds(getDoc(doc(asAdmin(), "inviteClaims/alice")));
+    if (!claim.exists()) throw new Error("klaim undangan ikut kehapus");
+  });
+
   it("stats ulasan publik tapi read-only", async () => {
     await assertSucceeds(getDoc(doc(asGuest(), "stats/reviews")));
     await assertFails(setDoc(doc(asAdmin(), "stats/reviews"), { count: 99 }));

@@ -84,7 +84,7 @@ describe("ulasan: token undangan", () => {
     assert.equal(store.submit(first, "u1").ok, true);
     const res = store.submit(second, "u1");
     assert.equal(res.ok, false);
-    assert.match(!res.ok ? res.error : "", /udah pernah pakai/);
+    assert.match(!res.ok ? res.error : "", /udah pernah kasih ulasan/);
     assert.equal(store.invites.get(hashInviteToken(second))?.status, "active");
   });
 
@@ -202,7 +202,7 @@ describe("status undangan pakai whitelist", () => {
     assert.deepEqual(parseInviteDoc({ status: "revoked", expiresAt: exp }), { status: "revoked", expiresAtMs: 5000 });
     assert.equal(parseInviteDoc({ status: "disabled", expiresAt: exp }), null);
     assert.equal(parseInviteDoc({ expiresAt: exp }), null);
-    assert.equal(inviteState(parseInviteDoc({ status: "dicabut", expiresAt: exp }), 1000), "invalid");
+    assert.equal(inviteState(parseInviteDoc({ status: "dicabut", expiresAt: exp }), 1000), "missing");
   });
 });
 
@@ -217,6 +217,49 @@ describe("link undangan pakai alamat situs", () => {
     const { inviteTitle } = await import("./reviews");
     for (const s of ["revoked", "used", "expired"] as const) assert.equal(inviteTitle(s), "Link ini udah gak berlaku");
     assert.equal(inviteTitle("invalid"), "Link gak valid");
+    assert.equal(inviteTitle("missing"), "Link gak ketemu");
+    assert.equal(inviteTitle("claimed"), "Akun ini udah pernah kasih ulasan");
     assert.equal(inviteTitle("active"), null);
+  });
+});
+
+describe("cek link undangan sebelum form tampil", () => {
+  it("tiap status punya pesan sendiri, bukan pesan generik", async () => {
+    const { inviteCheck, INVITE_ERROR } = await import("./reviews");
+    const exp = NOW + DAY;
+    assert.deepEqual(inviteCheck({ status: "active", expiresAtMs: exp }, NOW, false), { state: "active" });
+    assert.deepEqual(inviteCheck(null, NOW, false), { state: "missing", error: INVITE_ERROR.missing });
+    assert.deepEqual(inviteCheck({ status: "used", expiresAtMs: exp }, NOW, false), { state: "used", error: INVITE_ERROR.used });
+    assert.deepEqual(inviteCheck({ status: "revoked", expiresAtMs: exp }, NOW, false), { state: "revoked", error: INVITE_ERROR.revoked });
+    assert.deepEqual(inviteCheck({ status: "active", expiresAtMs: NOW - 1 }, NOW, false), { state: "expired", error: INVITE_ERROR.expired });
+    const messages = Object.values(INVITE_ERROR);
+    assert.equal(new Set(messages).size, messages.length);
+    assert.match(INVITE_ERROR.missing, /gak ketemu/);
+    assert.match(INVITE_ERROR.expired, /kedaluwarsa/);
+    assert.match(INVITE_ERROR.revoked, /dicabut/);
+    assert.match(INVITE_ERROR.used, /udah dipakai/);
+  });
+
+  it("akun yang udah klaim undangan dikasih tahu sebelum isi form", async () => {
+    const { inviteCheck, INVITE_ERROR } = await import("./reviews");
+    assert.deepEqual(inviteCheck({ status: "active", expiresAtMs: NOW + DAY }, NOW, true), { state: "claimed", error: INVITE_ERROR.claimed });
+    assert.equal(inviteCheck({ status: "revoked", expiresAtMs: NOW + DAY }, NOW, true).state, "revoked");
+  });
+
+  it("alur lengkap: buat, pakai, jadi sudah dipakai; cabut, jadi gak berlaku", async () => {
+    const { inviteCheck, inviteTitle } = await import("./reviews");
+    const store = new InviteStore();
+    const used = store.create();
+    const revoked = store.create();
+    const look = (token: string, uid: string | null) => inviteCheck(store.invites.get(inviteIdFromToken(token)!), NOW, uid ? store.claims.has(uid) : false);
+    assert.equal(look(used, null).state, "active");
+    assert.equal(look(used, "u1").state, "active");
+    assert.equal(store.submit(used, "u1").ok, true);
+    assert.equal(look(used, null).state, "used");
+    assert.equal(inviteTitle(look(used, null).state), "Link ini udah gak berlaku");
+    assert.equal(look(revoked, "u1").state, "claimed");
+    store.revoke(revoked);
+    assert.equal(look(revoked, null).state, "revoked");
+    assert.equal(inviteTitle(look(revoked, null).state), "Link ini udah gak berlaku");
   });
 });

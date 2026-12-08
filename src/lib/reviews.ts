@@ -99,34 +99,47 @@ export function parseInviteDoc(d: Record<string, unknown> | undefined | null): I
   return { status, expiresAtMs: typeof exp?.toMillis === "function" ? exp.toMillis() : 0 };
 }
 
-export function inviteState(invite: InviteDoc | null | undefined, nowMs: number): ReviewInviteStatus | "invalid" {
-  if (!invite) return "invalid";
+export type InviteState = ReviewInviteStatus | "missing";
+export type InviteCheckState = InviteState | "invalid" | "claimed";
+
+export function inviteState(invite: InviteDoc | null | undefined, nowMs: number): InviteState {
+  if (!invite) return "missing";
   if (invite.status === "revoked") return "revoked";
   if (invite.status === "used") return "used";
   if (invite.expiresAtMs <= nowMs) return "expired";
   return "active";
 }
 
-export const INVITE_ERROR: Record<Exclude<ReviewInviteStatus, "active"> | "invalid" | "claimed", string> = {
-  invalid: "Link ulasan ini gak valid.",
-  used: "Link ulasan ini udah dipakai.",
+export const INVITE_ERROR: Record<Exclude<InviteCheckState, "active">, string> = {
+  invalid: "Alamat link-nya gak lengkap atau salah ketik. Buka lagi link dari pesan admin, jangan diketik ulang ya.",
+  missing: "Link ulasan ini gak ketemu. Mungkin salah salin; minta link baru ke admin ya.",
+  used: "Link ulasan ini udah dipakai buat kirim ulasan. Satu link cuma bisa dipakai sekali.",
   expired: "Link ulasan ini udah kedaluwarsa. Minta link baru ke admin ya.",
   revoked: "Link ulasan ini udah dicabut admin.",
-  claimed: "Akun kamu udah pernah pakai link undangan ulasan.",
+  claimed: "Akun Google ini udah pernah kasih ulasan lewat link undangan. Satu akun cuma bisa pakai satu link; coba masuk pakai akun lain.",
 };
 
 export function inviteUrl(base: string, token: string) {
   return `${base.replace(/\/+$/, "")}/ulasan/${encodeURIComponent(token)}`;
 }
 
-export function inviteTitle(state: ReviewInviteStatus | "invalid") {
+export function inviteTitle(state: InviteCheckState) {
   if (state === "active") return null;
-  return state === "invalid" ? "Link gak valid" : "Link ini udah gak berlaku";
+  if (state === "invalid") return "Link gak valid";
+  if (state === "missing") return "Link gak ketemu";
+  if (state === "claimed") return "Akun ini udah pernah kasih ulasan";
+  return "Link ini udah gak berlaku";
+}
+
+export function inviteCheck(invite: InviteDoc | null | undefined, nowMs: number, accountAlreadyClaimed: boolean): { state: InviteCheckState; error?: string } {
+  const state = inviteState(invite, nowMs);
+  if (state === "active" && accountAlreadyClaimed) return { state: "claimed", error: INVITE_ERROR.claimed };
+  return state === "active" ? { state } : { state, error: INVITE_ERROR[state] };
 }
 
 export function claimInvite(invite: InviteDoc | null | undefined, nowMs: number, accountAlreadyClaimed: boolean) {
   const state = inviteState(invite, nowMs);
-  if (state !== "active") return { ok: false as const, error: INVITE_ERROR[state], status: state === "invalid" ? 404 : 410 };
+  if (state !== "active") return { ok: false as const, error: INVITE_ERROR[state], status: state === "missing" ? 404 : 410 };
   if (accountAlreadyClaimed) return { ok: false as const, error: INVITE_ERROR.claimed, status: 409 };
   return { ok: true as const };
 }

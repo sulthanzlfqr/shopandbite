@@ -21,6 +21,25 @@ async function orderDoc(id: string) {
   return (await db().collection("orders").doc(id).get()).data();
 }
 
+async function inviteSnapshot() {
+  const [invites, claims, reviews] = await Promise.all([db().collection("reviewInvites").get(), db().collection("inviteClaims").get(), db().collection("reviews").get()]);
+  return JSON.stringify({
+    invites: invites.docs.map((d) => [d.id, d.data().status, d.data().usedBy ?? null]).sort(),
+    claims: claims.docs.map((d) => [d.id, d.data().inviteId]).sort(),
+    inviteReviews: reviews.docs.filter((d) => d.id.startsWith("invite_")).map((d) => d.id).sort(),
+  });
+}
+
+async function seedUsedInvite(uid: string, tag: string) {
+  const id = tag.padEnd(64, "0").slice(0, 64);
+  const reviewId = `invite_${id.slice(0, 40)}`;
+  const fs = db();
+  await fs.collection("reviewInvites").doc(id).set({ label: `E2E ${tag}`, status: "used", usedBy: uid, reviewId, expiresAt: new Date(Date.now() + 86_400_000), createdAt: new Date() });
+  await fs.collection("inviteClaims").doc(uid).set({ inviteId: id, reviewId, createdAt: new Date() });
+  await fs.collection("reviews").doc(reviewId).set({ source: "invite", status: "pending", rating: 5, text: "ulasan undangan e2e", createdAt: new Date() });
+  await fs.collection("reviewMeta").doc(reviewId).set({ uid, inviteId: id, orderId: null, fullName: "E2E", createdAt: new Date() });
+}
+
 async function pickOrder(admin: Page, id: string) {
   await admin.locator(`[data-order="${id}"]:visible`).first().click();
 }
@@ -64,6 +83,9 @@ test("order tes: tandai, filter, batal tandai, hapus permanen bersih total", asy
   await expect.poll(async () => (await orderDoc(id))?.isTest, { timeout: 20_000 }).toBe(true);
   await expect(admin.getByTestId("selection-bar")).toHaveCount(0, { timeout: 20_000 });
 
+  await seedUsedInvite(uid, Date.now().toString(16));
+  const invitesBefore = await inviteSnapshot();
+
   const again = await openAdminOrder(admin, id);
   await again.getByTestId("test-order-section").getByRole("button", { name: "Hapus permanen" }).click();
   const dialog = admin.getByRole("dialog", { name: `Hapus permanen ${id}`, exact: true });
@@ -84,6 +106,7 @@ test("order tes: tandai, filter, batal tandai, hapus permanen bersih total", asy
   expect(audit.docs.map((d) => d.data().action)).toContain("order-delete");
   expect(audit.docs.find((d) => d.data().action === "order-delete")?.data().by).toBe(E2E.ownerEmail);
   await expect.poll(() => existsSync(path.join(E2E.storageDir, "private", "proofs", id)), { timeout: 20_000 }).toBe(false);
+  expect(await inviteSnapshot(), "hapus order tes gak boleh nyentuh undangan, klaim, atau ulasan undangan").toBe(invitesBefore);
 
   await admin.goto("/admin/orders");
   await admin.getByTestId("hide-test").uncheck();

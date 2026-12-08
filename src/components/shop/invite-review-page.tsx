@@ -1,32 +1,39 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { EmptyState } from "@/components/ui";
 import { ReviewForm } from "@/components/shop/review-form";
-import { apiFetch } from "@/lib/api";
-import { inviteTitle } from "@/lib/reviews";
+import { apiFetch, errorMessage } from "@/lib/api";
+import { inviteTitle, type InviteCheckState } from "@/lib/reviews";
 import { loginHref } from "@/lib/login-next";
 import { useStore } from "@/lib/store";
 
-type State = { state: "active" | "used" | "expired" | "revoked" | "invalid"; error?: string };
+type Check = { state: InviteCheckState; error?: string } | { state: "error"; error: string };
 
 export function InviteReviewPage({ token }: { token: string }) {
-  const { customer, hydrated, restaurants } = useStore();
-  const [check, setCheck] = useState<State | null>(null);
+  const { customer, authReady, hydrated, restaurants } = useStore();
+  const uid = customer?.id ?? null;
+  const [check, setCheck] = useState<{ key: string; result: Check } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [done, setDone] = useState(false);
+  const key = authReady ? `${token}:${uid ?? "guest"}:${attempt}` : null;
 
   useEffect(() => {
+    if (!key) return;
     let alive = true;
-    apiFetch<State>("/api/reviews/invite", "POST", { token }, false)
-      .then((res) => alive && setCheck(res))
-      .catch(() => alive && setCheck({ state: "invalid", error: "Gagal ngecek link. Coba muat ulang ya." }));
+    apiFetch<Check>("/api/reviews/invite", "POST", { token }, !!uid)
+      .then((res) => alive && setCheck({ key, result: res }))
+      .catch((err) => alive && setCheck({ key, result: { state: "error", error: errorMessage(err, "Gagal ngecek link. Coba lagi ya.") } }));
     return () => {
       alive = false;
     };
-  }, [token]);
+  }, [key, token, uid]);
 
-  if (!hydrated || !check) return <div className="h-[70vh]" />;
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  const result = check && check.key === key ? check.result : null;
+
+  if (!hydrated || !result) return <div className="h-[70vh]" data-testid="invite-loading" />;
 
   if (done) {
     return (
@@ -36,17 +43,25 @@ export function InviteReviewPage({ token }: { token: string }) {
     );
   }
 
-  if (check.state !== "active") {
+  if (result.state === "error") {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-20">
-        <EmptyState title={inviteTitle(check.state) ?? "Link gak valid"} body={check.error ?? "Link ulasan ini gak valid."} action={<Link href="/ulasan" className="btn-primary mt-2">Lihat ulasan lain</Link>} />
+      <div className="mx-auto max-w-3xl px-4 py-20" data-testid="invite-state" data-state="error">
+        <EmptyState title="Gagal ngecek link" body={result.error} action={<button type="button" className="btn-primary mt-2" onClick={retry}>Coba lagi</button>} />
+      </div>
+    );
+  }
+
+  if (result.state !== "active") {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-20" data-testid="invite-state" data-state={result.state}>
+        <EmptyState title={inviteTitle(result.state) ?? "Link gak valid"} body={result.error ?? ""} action={<Link href="/ulasan" className="btn-primary mt-2">Lihat ulasan lain</Link>} />
       </div>
     );
   }
 
   if (!customer) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-20">
+      <div className="mx-auto max-w-3xl px-4 py-20" data-testid="invite-state" data-state="login">
         <EmptyState
           title="Masuk dulu ya"
           body="Biar ulasannya asli, kirim ulasan perlu masuk pakai akun Google. Satu akun cuma bisa pakai satu link undangan."
@@ -57,7 +72,7 @@ export function InviteReviewPage({ token }: { token: string }) {
   }
 
   return (
-    <div className="mx-auto max-w-2xl px-4 pt-8 pb-28 sm:px-6 md:pb-20">
+    <div className="mx-auto max-w-2xl px-4 pt-8 pb-28 sm:px-6 md:pb-20" data-testid="invite-state" data-state="active">
       <p className="kicker text-pink-deep">Undangan ulasan</p>
       <h1 className="display mt-1 text-5xl">Gimana jastipnya, kak?</h1>
       <p className="mt-2 text-ink/70">Makasih udah langganan di Shop and Bite. Ceritain pengalamanmu dengan jujur ya.</p>
