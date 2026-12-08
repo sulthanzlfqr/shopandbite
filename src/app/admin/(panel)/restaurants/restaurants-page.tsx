@@ -12,7 +12,7 @@ import { applyRestaurantInfo } from "@/lib/restaurant-info";
 import { numberError } from "@/lib/number-input";
 import { RestaurantCover, RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { EmptyState } from "@/components/ui";
-import { FOOD_CATEGORIES } from "@/lib/mock-data";
+import { FOOD_CATEGORIES } from "@/lib/food-categories";
 import { DEFAULT_FEE_RULE, DRINK_FEE, FEE_UNITS, feeRuleSummary, formatFee } from "@/lib/fees";
 import { cn, slugify } from "@/lib/format";
 import { restaurantImageUrls } from "@/lib/image-crop";
@@ -321,6 +321,9 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
           </label>
           <label className="flex min-h-11 items-center gap-2 rounded-md border-2 border-ink bg-paper px-3 text-sm font-semibold">
             <input type="checkbox" className="size-4 accent-[#F28AB8]" checked={!!form.popular} onChange={(e) => set("popular", e.target.checked)} /> Populer
+          </label>
+          <label className="flex min-h-11 items-center gap-2 rounded-md border-2 border-ink bg-paper px-3 text-sm font-semibold">
+            <input type="checkbox" className="size-4 accent-[#F28AB8]" checked={!!form.viral} onChange={(e) => set("viral", e.target.checked)} /> Viral
           </label>
           <label className="flex min-h-11 items-center gap-2 rounded-md border-2 border-ink bg-paper px-3 text-sm font-semibold">
             <input type="checkbox" className="size-4 accent-[#F28AB8]" checked={form.infoVerified !== false} onChange={(e) => set("infoVerified", e.target.checked)} /> Info toko sudah dicek

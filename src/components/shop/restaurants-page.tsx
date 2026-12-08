@@ -1,11 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search, X } from "lucide-react";
 import { RestaurantCard } from "@/components/shop/restaurant-bits";
 import { EmptyState } from "@/components/ui";
-import { FOOD_CATEGORIES } from "@/lib/mock-data";
+import { categoryCountLabel, categoryStats, FOOD_CATEGORIES, parseCategoryParam, restaurantIdsInCategory } from "@/lib/food-categories";
 import { cn } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import type { FoodCategory, Restaurant } from "@/lib/types";
@@ -29,33 +29,50 @@ function Row({ title, note, items }: { title: string; note?: string; items: Rest
 
 export function RestaurantsPage() {
   const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const { restaurants, products } = useStore();
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<FoodCategory | "all">("all");
+  const [category, setCategoryState] = useState<FoodCategory | "all">("all");
 
   const pq = params.get("q") ?? "";
-  const pc = params.get("category") ?? "";
-  const key = `${pq}|${pc}`;
+  const pc = parseCategoryParam(params);
+  const key = `${pq}|${pc ?? ""}`;
   const [lastKey, setLastKey] = useState<string | null>(null);
   if (lastKey !== key) {
     setLastKey(key);
     setQuery(pq);
-    setCategory(FOOD_CATEGORIES.some((c) => c.name === pc) ? (pc as FoodCategory) : "all");
+    setCategoryState(pc ?? "all");
   }
+
+  const setCategory = (next: FoodCategory | "all") => {
+    setCategoryState(next);
+    const qs = new URLSearchParams(params.toString());
+    qs.delete("category");
+    const slug = FOOD_CATEGORIES.find((c) => c.name === next)?.slug;
+    if (slug) qs.set("kategori", slug);
+    else qs.delete("kategori");
+    const s = qs.toString();
+    router.replace(s ? `${pathname}?${s}` : pathname, { scroll: false });
+  };
+
+  const stats = useMemo(() => categoryStats(restaurants, products), [restaurants, products]);
+  const inCategory = useMemo(() => (category === "all" ? null : restaurantIdsInCategory(restaurants, products, category)), [restaurants, products, category]);
+  const chips = FOOD_CATEGORIES.filter((c) => stats[c.name].restaurants > 0 || c.name === category);
 
   const filtering = query.trim() !== "" || category !== "all";
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     return restaurants
-      .filter((r) => category === "all" || r.category === category)
+      .filter((r) => !inCategory || inCategory.has(r.id))
       .filter((r) => {
         if (!q) return true;
         const menu = products.filter((p) => p.restaurantId === r.id).map((p) => p.name).join(" ");
         return `${r.name} ${r.description} ${r.category} ${r.location} ${menu}`.toLowerCase().includes(q);
       })
       .sort((a, b) => Number(b.isAvailable) - Number(a.isAvailable));
-  }, [restaurants, products, query, category]);
+  }, [restaurants, products, query, inCategory]);
 
   const matchedMenus = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -90,11 +107,12 @@ export function RestaurantsPage() {
         </div>
         <div className="mx-auto max-w-7xl">
           <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-6 sm:px-6 lg:px-8">
-            {(["all", ...FOOD_CATEGORIES.map((c) => c.name)] as const).map((c) => (
+            {(["all", ...chips.map((c) => c.name)] as const).map((c) => (
               <button
                 key={c}
                 type="button"
                 onClick={() => setCategory(c)}
+                data-testid="category-chip"
                 aria-pressed={category === c}
                 className={cn(
                   "min-h-11 shrink-0 rounded-full border-2 border-ink px-4 text-sm font-bold whitespace-nowrap transition",
@@ -115,8 +133,9 @@ export function RestaurantsPage() {
               <p className="text-sm text-ink/70">
                 <strong className="font-display text-base text-ink">{results.length}</strong> resto ditemukan
                 {query.trim() && <> buat “{query.trim()}”</>}
+                {category !== "all" && <> di <strong>{category}</strong> <span data-testid="category-summary" className="text-ink/55">({categoryCountLabel(stats[category])})</span></>}
               </p>
-              <button type="button" onClick={() => { setQuery(""); setCategory("all"); }} className="inline-flex min-h-11 items-center gap-1 rounded-full border-2 border-ink bg-paper px-3 text-xs font-bold uppercase">
+              <button type="button" onClick={() => { setQuery(""); setCategoryState("all"); router.replace(pathname, { scroll: false }); }} className="inline-flex min-h-11 items-center gap-1 rounded-full border-2 border-ink bg-paper px-3 text-xs font-bold uppercase">
                 <X className="size-3.5" /> Reset
               </button>
             </div>

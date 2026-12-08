@@ -3,7 +3,7 @@
 import { flexibleOrdering } from "@/lib/payment-settings";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -23,7 +23,7 @@ import { HomeJasaAntri } from "@/components/shop/home-jasa-antri";
 import { InstagramIcon, StampBadge } from "@/components/brand";
 import { MenuItemCard, RestaurantCard, RestaurantCover, RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { BatchStatusBadge, SectionHeading, Sticker } from "@/components/ui";
-import { FOOD_CATEGORIES } from "@/lib/mock-data";
+import { categoryCountLabel, categoryHref, categoryStats, FOOD_CATEGORIES } from "@/lib/food-categories";
 import { batchLabel, getAvailability, isPurchasable, openBatches } from "@/lib/availability";
 import { CONTACT, instagramUrl } from "@/lib/config";
 import { cn, formatDay, shortDate } from "@/lib/format";
@@ -69,6 +69,8 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
   const featuredList = featured.length ? featured : restaurants;
   const filled = active ? Math.max(0, active.orderCount ?? 0) : 0;
   const pct = active ? Math.min(100, Math.round((filled / active.capacity) * 100)) : 0;
+  const catStats = useMemo(() => categoryStats(restaurants, products), [restaurants, products]);
+  const heroCategories = FOOD_CATEGORIES.filter((c) => catStats[c.name].restaurants > 0).slice(0, 5);
 
   const groups = restaurants.map((r) =>
     products
@@ -124,8 +126,8 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
               </button>
             </form>
             <div className="no-scrollbar mt-4 -mr-4 flex gap-2 overflow-x-auto pr-4 sm:mr-0 sm:flex-wrap sm:pr-0">
-              {FOOD_CATEGORIES.slice(0, 5).map((c) => (
-                <Link key={c.name} href={`/restaurants?category=${encodeURIComponent(c.name)}`} className="shrink-0 rounded-full border-2 border-ink bg-paper px-3 py-1.5 text-sm font-semibold transition hover:bg-yellow">
+              {heroCategories.map((c) => (
+                <Link key={c.name} href={categoryHref(c)} data-testid="hero-category" className="shrink-0 rounded-full border-2 border-ink bg-paper px-3 py-1.5 text-sm font-semibold transition hover:bg-yellow">
                   {c.name}
                 </Link>
               ))}
@@ -237,23 +239,31 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
           <SectionHeading kicker="Kategori" title="Mau ngemil apa hari ini?" />
           <div className="mt-10 grid grid-cols-2 border-t-2 border-l-2 border-ink md:grid-cols-3">
             {FOOD_CATEGORIES.map((c) => {
-              const count = restaurants.filter((r) => r.category === c.name).length;
-              const dark = c.tone === "bg-yellow-soft" || c.tone === "bg-pink-deep";
+              const stat = catStats[c.name];
+              const card = "group relative flex min-h-36 min-w-0 flex-col justify-between border-r-2 border-b-2 border-ink p-4 sm:min-h-44 sm:p-6";
+              const body = (
+                <div className="min-w-0">
+                  <p className="display text-2xl break-words sm:text-4xl">{c.name}</p>
+                  <p className="mt-1 text-xs text-ink/70 sm:text-sm">{c.blurb}</p>
+                  <p data-testid="category-count" className="mt-1 text-xs font-bold sm:text-sm">{stat.restaurants > 0 ? categoryCountLabel(stat) : "Segera hadir"}</p>
+                </div>
+              );
+              if (stat.restaurants === 0) {
+                return (
+                  <div key={c.name} data-testid="category-card" data-category={c.slug} aria-disabled="true" className={cn(card, c.tone, "cursor-default")}>
+                    <div className="flex items-start justify-end">
+                      <span className="rounded-full border-2 border-ink bg-paper px-2 py-0.5 text-[10px] font-bold uppercase sm:text-xs">Segera</span>
+                    </div>
+                    <div className="opacity-70">{body}</div>
+                  </div>
+                );
+              }
               return (
-                <Link
-                  key={c.name}
-                  href={`/restaurants?category=${encodeURIComponent(c.name)}`}
-                  className={cn("group relative flex min-h-36 flex-col justify-between border-r-2 border-b-2 border-ink p-4 transition sm:min-h-44 sm:p-6", c.tone, dark ? "text-ink" : "text-ink")}
-                >
+                <Link key={c.name} href={categoryHref(c)} data-testid="category-card" data-category={c.slug} className={cn(card, c.tone, "transition")}>
                   <div className="flex items-start justify-end">
                     <ArrowUpRight className="size-5 transition group-hover:rotate-45" />
                   </div>
-                  <div>
-                    <p className="display text-2xl sm:text-4xl">{c.name}</p>
-                    <p className={cn("mt-1 text-xs sm:text-sm", dark ? "text-ink/75" : "text-ink/70")}>
-                      {c.blurb} · {count} resto
-                    </p>
-                  </div>
+                  {body}
                 </Link>
               );
             })}

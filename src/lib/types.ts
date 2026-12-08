@@ -50,6 +50,7 @@ export type Restaurant = {
   menuCategories: string[];
   featured?: boolean;
   popular?: boolean;
+  viral?: boolean;
   createdAt: string;
   infoVerified?: boolean;
   position?: number;
@@ -72,6 +73,8 @@ export type Product = {
   isBundle?: boolean;
   isDrink?: boolean;
   category: string;
+  foodCategory?: FoodCategory | null;
+  viral?: boolean;
   stock: StockLevel;
   isAvailable: boolean;
   batchIds?: string[];

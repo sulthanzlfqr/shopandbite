@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where, writeBatch } from "firebase/firestore";
+import { isFoodCategory } from "./food-categories";
 import { apiFetch, errorMessage, uploadToSignedUrl } from "./api";
 import { useAdminData } from "./data/admin-data";
 import { useLiveCatalog } from "./data/catalog";
@@ -258,7 +259,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     (restaurant: Restaurant, discard: string[] = []) => {
       const list = stateRef.current.restaurants;
       const exists = list.some((r) => r.id === restaurant.id);
-      const data = { ...restaurant, position: exists ? restaurant.position : nextPosition(list) };
+      const data = { ...restaurant, viral: !!restaurant.viral, position: exists ? restaurant.position : nextPosition(list) };
       const db = firestore();
       const stale = stateRef.current.rawProducts
         .filter((p) => p.restaurantId === restaurant.id)
@@ -312,6 +313,8 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         feeOverride: product.feeOverride ?? null,
         isBundle: !!product.isBundle,
         isDrink: !!product.isDrink,
+        foodCategory: isFoodCategory(product.foodCategory) ? product.foodCategory : null,
+        viral: !!product.viral,
         jastipFee: fee.amount,
         feeUnit: fee.unit,
         position: exists ? product.position : nextPosition(list),

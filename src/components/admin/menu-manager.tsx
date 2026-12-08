@@ -19,6 +19,7 @@ import { FEE_UNITS, formatFee, resolveFee, restaurantFee } from "@/lib/fees";
 import { cn, rupiah, slugify } from "@/lib/format";
 import { productImageUrls } from "@/lib/image-crop";
 import { newId, useStore } from "@/lib/store";
+import { FOOD_CATEGORIES, isFoodCategory, productBaseCategory } from "@/lib/food-categories";
 import type { Batch, FeeUnit, Product, Restaurant, StockLevel } from "@/lib/types";
 
 const STOCK_LABEL: Record<StockLevel, string> = {
@@ -290,6 +291,7 @@ function MenuForm({
     onSave(next, images.staleAfter(productImageUrls(next)));
   };
   const err = (k: string) => errors[k] && <p className="mt-1 text-xs font-medium text-red-700">{errors[k]}</p>;
+  const autoCategory = productBaseCategory({ ...form, foodCategory: null }, restaurant);
   const inherited = restaurantFee(form, restaurant);
   const fee = resolveFee(form, restaurant);
 
@@ -341,6 +343,17 @@ function MenuForm({
           <label className="flex min-h-12 items-center gap-3 self-end rounded-md border-2 border-ink bg-paper px-4 text-sm font-semibold">
             <input type="checkbox" className="size-5 accent-[#F28AB8]" checked={!!form.popular} onChange={(e) => set("popular", e.target.checked)} />
             Menu favorit
+          </label>
+          <div>
+            <label className="label" htmlFor="mf-food-cat">Kategori di beranda</label>
+            <select id="mf-food-cat" className="input" value={isFoodCategory(form.foodCategory) ? form.foodCategory : ""} onChange={(e) => set("foodCategory", isFoodCategory(e.target.value) ? e.target.value : null)}>
+              <option value="">Otomatis ({autoCategory ?? "ikut resto"})</option>
+              {FOOD_CATEGORIES.filter((c) => c.name !== "Viral Food").map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+            </select>
+          </div>
+          <label className="flex min-h-12 items-center gap-3 self-end rounded-md border-2 border-ink bg-paper px-4 text-sm font-semibold">
+            <input type="checkbox" className="size-5 accent-[#F28AB8]" checked={!!form.viral} onChange={(e) => set("viral", e.target.checked)} />
+            Viral
           </label>
         </div>
         <fieldset className="rounded-lg border-2 border-ink p-4 sm:col-span-2">
