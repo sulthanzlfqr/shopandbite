@@ -28,11 +28,28 @@ export function useLeaveGuard(active: boolean, message: string) {
       e.preventDefault();
       e.stopPropagation();
     };
+    const key = `${Date.now()}-${Math.random()}`;
+    const onGuard = () => (window.history.state as { __leaveGuard?: string } | null)?.__leaveGuard === key;
+    const arm = () => window.history.pushState({ __leaveGuard: key }, "", window.location.href);
+    let leaving = false;
+    const onPopState = () => {
+      if (leaving || onGuard()) return;
+      if (window.confirm(message)) {
+        leaving = true;
+        window.history.back();
+        return;
+      }
+      arm();
+    };
+    arm();
     window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("popstate", onPopState);
     document.addEventListener("click", onClick, true);
     return () => {
       window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("popstate", onPopState);
       document.removeEventListener("click", onClick, true);
+      if (!leaving && onGuard()) window.history.back();
     };
   }, [active, message]);
 }

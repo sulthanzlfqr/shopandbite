@@ -14,6 +14,17 @@ test("bukti bayar: pengingat, konfirmasi keluar, pilih foto → kirim → terkir
   await card.locator("input[type=file]").setInputFiles(proofFile());
   await expect(card.getByTestId("proof-picker")).toHaveAttribute("data-flow", "ready");
 
+  const backMessages: string[] = [];
+  page.once("dialog", (d) => {
+    backMessages.push(d.message());
+    void d.dismiss();
+  });
+  await page.goBack().catch(() => null);
+  await expect.poll(() => backMessages.length).toBe(1);
+  expect(backMessages[0]).toBe("Bukti bayar belum terkirim. Yakin mau keluar?");
+  await expect(page).toHaveURL(/\/payment\?order=/);
+  await expect(card.getByTestId("proof-picker")).toHaveAttribute("data-flow", "ready");
+
   const messages: string[] = [];
   page.once("dialog", (d) => {
     messages.push(d.message());
