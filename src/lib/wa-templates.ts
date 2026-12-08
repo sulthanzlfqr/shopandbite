@@ -39,6 +39,11 @@ export const WA_PLACEHOLDERS = [
   { key: "kekurangan", label: "Daftar item yang kurang", sample: "• Roti Merak Keju: dapat 1 dari 3 (refund 2× Rp76.000)" },
   { key: "infoRefund", label: "Info refund (kalau sudah bayar)", sample: "Refund sebesar Rp113.000 akan kami proses, mohon kirim nomor rekening dan nama pemilik rekening." },
   { key: "menitMasukLagi", label: "Batas menit minta masuk antrian lagi", sample: "5" },
+  { key: "opsiPengganti", label: "Pilihan varian pengganti (stok habis)", sample: "\n   • Roti Merak Coklat Rp38.000 (harga sama)\n   • Roti Merak Pandan Rp42.000 (+Rp4.000)" },
+  { key: "nominalRefund", label: "Nominal refund item yang habis", sample: "Rp76.000" },
+  { key: "batasJawab", label: "Batas jawab customer", sample: "14:45 WIB" },
+  { key: "namaBatch", label: "Nama batch baru", sample: "Batch #15 · Weekend Hunt" },
+  { key: "linkToko", label: "Link toko", sample: "https://shopandbite.id" },
 ] as const;
 
 export type WaPlaceholder = (typeof WA_PLACEHOLDERS)[number]["key"];
@@ -69,10 +74,12 @@ export const WA_TEMPLATES = [
   def("a-payment-verified", "Pembayaran terverifikasi", "admin", "{sapaan} Kak {nama} ✅\nPembayaran pesanan *{orderId}* sebesar *{total}* sudah kami terima dan verifikasi.\n*Jadwal:* {tanggalBelanja}\n*Diantar sebelum:* {jamAntar}\nKami akan kabari lagi saat pesanan diproses. Status bisa dipantau di: {linkPesanan}" + SIGN),
   def("a-proof-rejected", "Bukti bayar ditolak", "admin", "{sapaan} Kak {nama}, bukti bayar untuk pesanan *{orderId}* belum bisa kami verifikasi.\nAlasan: {alasan}\nMohon upload ulang bukti yang sesuai (nominal *{total}*) di: {linkPesanan}" + SIGN),
   def("a-shopping-started", "Mulai belanja", "admin", "{sapaan} Kak {nama} 🛍️\nPesanan *{orderId}* sedang kami belanjakan hari ini. Kalau ada menu yang habis, kami akan langsung kabari Kakak." + SIGN),
+  def("a-stock-ask", "Stok habis, minta pilihan", "admin", "{sapaan} Kak {nama}, mohon maaf untuk pesanan *{orderId}*, menu berikut stoknya habis/kurang hari ini:\n{kekurangan}\nKakak mau pilih yang mana?\n1. Ganti varian lain{opsiPengganti}\n2. Refund untuk item tersebut ({nominalRefund})\nMohon balas chat ini ya, kami tunggu sampai {batasJawab}. Kalau belum ada balasan, kami proses refund.\nTerima kasih 🙏\nAdmin Shop and Bite"),
   def("a-shortage", "Stok kurang / ganti varian", "admin", "{sapaan} Kak {nama}, kami mau info soal pesanan *{orderId}*:\n{kekurangan}\nPenanganannya sudah kami catat di halaman pesanan: {linkPesanan}\nKalau Kakak mau pilihan lain, balas chat ini ya." + SIGN),
   def("a-extra-charge", "Tagihan tambahan", "admin", "{sapaan} Kak {nama}, untuk pesanan *{orderId}* ada penggantian varian yang harganya lebih tinggi, jadi ada kekurangan pembayaran *{nominal}*.\nSilakan transfer ke:\n{rekening}\nlalu upload buktinya di: {linkPesanan}" + SIGN),
   def("a-refund-processing", "Refund diproses", "admin", "{sapaan} Kak {nama}, refund untuk pesanan *{orderId}* sebesar *{nominal}* sedang kami proses.\nMohon balas chat ini dengan nomor rekening dan nama pemilik rekening kalau belum pernah dikirim." + SIGN),
   def("a-refund-done", "Refund selesai", "admin", "{sapaan} Kak {nama}, refund untuk pesanan *{orderId}* sebesar *{nominal}* sudah kami transfer.\nMohon dicek ya, kalau belum masuk balas chat ini." + SIGN),
+  def("a-ready-to-ship", "Siap dikirim", "admin", "{sapaan} Kak {nama} 📦\nPesanan *{orderId}* sudah selesai kami belanjakan dan sedang dikemas untuk dikirim. Nomor resi dan link lacak kami kirim begitu kurir jalan.\nStatus bisa dipantau di: {linkPesanan}" + SIGN),
   def("a-shipped", "Pesanan dikirim", "admin", "{sapaan} Kak {nama} 🚚\nPesanan *{orderId}* sudah dikirim.\n*Kurir:* {kurir}\n*No. resi:* {resi}\n{linkLacak}\nOngkir dibayar langsung ke kurir ya. Kalau pesanan sudah sampai, mohon klik *Pesanan selesai* di: {linkPesanan}" + SIGN),
   def("a-ready-pickup", "Siap diambil", "admin", "{sapaan} Kak {nama}, pesanan *{orderId}* sudah siap diambil.\nLokasi & jam pengambilan: {alamat}\nSetelah diambil, mohon klik *Pesanan selesai* di: {linkPesanan}" + SIGN),
   def("a-completed-review", "Pesanan selesai + minta ulasan", "admin", "{sapaan} Kak {nama}, terima kasih sudah jajan lewat Shop and Bite 💕\nKalau berkenan, boleh bantu kasih ulasan jujurnya di sini ya: {linkPesanan}\nSampai ketemu di batch berikutnya!\n\nAdmin Shop and Bite"),
@@ -83,6 +90,7 @@ export const WA_TEMPLATES = [
   def("a-antri-called", "Jasa antri: giliran dipanggil", "admin", "Kak {nama}, antrian atas nama *{namaAntrian}* di *{tempat}* *sudah dipanggil sekarang*! Langsung ke meja/kasir ya.\nKalau belum sampai, kabari kami secepatnya." + SIGN),
   def("a-antri-forfeited", "Jasa antri hangus", "admin", "Kak {nama}, mohon maaf antrian atas nama *{namaAntrian}* di *{tempat}* hangus karena sudah dipanggil tapi Kakak belum ada di lokasi. Kalau Kakak sudah hampir sampai, Kakak bisa minta masuk antrian lagi di halaman pesanan maksimal {menitMasukLagi} menit dari sekarang: {linkPesanan}\n\nAdmin Shop and Bite"),
   def("a-antri-rejoin-approved", "Masuk antrian lagi disetujui", "admin", "Kak {nama}, nama *{namaAntrian}* sudah kami masukkan lagi ke antrian di *{tempat}*. Mohon segera ke lokasi ya.\n\nAdmin Shop and Bite"),
+  def("a-batch-new", "Info batch baru", "admin", "{sapaan} Kak {nama} 👋\nBatch baru *{namaBatch}* sudah dibuka!\n*Belanja:* {tanggalBelanja}\n*Pesan sebelum:* {batasBayar}\nCek menunya di: {linkToko}" + SIGN),
 ] as const satisfies readonly Def[];
 
 export type WaTemplateId = (typeof WA_TEMPLATES)[number]["id"];
@@ -372,10 +380,12 @@ export const ADMIN_RULES: Partial<Record<WaTemplateId, Rule>> = {
   "a-payment-verified": { relevant: (o) => o.paymentStatus === "paid", suggested: (o) => o.status === "processing" },
   "a-proof-rejected": { relevant: (o) => !!o.proof || !!o.proofRejection, suggested: (o) => o.proofState === "rejected" || o.proofState === "needs_reupload" },
   "a-shopping-started": { relevant: (o) => jastip(o) && open(o) && o.paymentStatus === "paid", suggested: (o) => o.status === "shopping" && !hasShortage(o) },
+  "a-stock-ask": { relevant: (o) => jastip(o) && (o.status === "shopping" || o.status === "processing" || hasShortage(o)), suggested: () => false },
   "a-shortage": { relevant: hasShortage, suggested: (o) => o.status === "shopping" || o.status === "ready-to-ship" },
   "a-extra-charge": { relevant: (o) => outstandingCharges(o).length > 0, suggested: () => true },
   "a-refund-processing": { relevant: pendingRefund, suggested: (o) => o.refund?.status === "pending" },
   "a-refund-done": { relevant: (o) => o.refund?.status === "refunded" || refundAmount(o) > 0, suggested: (o) => o.refund?.status === "refunded" },
+  "a-ready-to-ship": { relevant: (o) => jastip(o) && o.delivery === "courier" && ["ready-to-ship", "shipping"].includes(o.status), suggested: (o) => o.status === "ready-to-ship" },
   "a-shipped": { relevant: (o) => jastip(o) && o.delivery === "courier" && ["ready-to-ship", "shipping", "completed"].includes(o.status), suggested: (o) => o.status === "shipping" },
   "a-ready-pickup": { relevant: (o) => jastip(o) && o.delivery === "pickup" && ["ready-to-ship", "shipping", "completed"].includes(o.status), suggested: (o) => o.status === "ready-to-ship" },
   "a-completed-review": { relevant: (o) => o.status === "completed", suggested: () => true },
@@ -406,10 +416,11 @@ export function customerTemplateFor(order: Order): WaTemplateId {
 export type WaFollowUp = { templateId: WaTemplateId; orderIds: string[] };
 
 export function followUpForUpdate(order: Pick<Order, "delivery" | "orderType">, patch: { status?: string; paymentStatus?: string }): WaTemplateId | null {
-  if (patch.paymentStatus === "paid") return "a-payment-verified";
-  if (orderTypeOf(order) === "antri") return null;
-  if (patch.status === "shipping" && order.delivery === "courier") return "a-shipped";
-  if (patch.status === "ready-to-ship" && order.delivery === "pickup") return "a-ready-pickup";
+  const antriOrder = orderTypeOf(order) === "antri";
+  if (patch.paymentStatus === "paid") return antriOrder ? "a-antri-scheduled" : "a-payment-verified";
+  if (antriOrder) return patch.status === "cancelled" ? "a-cancel-approved" : null;
+  if (patch.status === "shipping") return order.delivery === "courier" ? "a-shipped" : "a-ready-pickup";
+  if (patch.status === "ready-to-ship") return order.delivery === "pickup" ? "a-ready-pickup" : "a-ready-to-ship";
   if (patch.status === "shopping") return "a-shopping-started";
   if (patch.status === "completed") return "a-completed-review";
   if (patch.status === "cancelled") return "a-cancel-approved";
@@ -456,6 +467,15 @@ export type WaLog = { templateId: WaTemplateId; label: string; at: string; by: s
 export function appendWaLog(logs: unknown, entry: WaLog): WaLog[] {
   const list = Array.isArray(logs) ? (logs as WaLog[]).filter((l) => l && typeof l.at === "string") : [];
   return [...list, entry].slice(-WA_LOG_LIMIT);
+}
+
+export function batchVars(batch: Pick<Batch, "number" | "name" | "shoppingDate" | "deadline">, origin?: string): WaVars {
+  return {
+    namaBatch: `Batch #${batch.number} · ${batch.name}`,
+    tanggalBelanja: waDate(batch.shoppingDate),
+    batasBayar: waDateTime(batch.deadline),
+    linkToko: (origin ?? waOrigin()).replace(/\/+$/, ""),
+  };
 }
 
 export function lastWaLog(logs: WaLog[] | null | undefined) {

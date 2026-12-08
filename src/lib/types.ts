@@ -482,7 +482,13 @@ export type Order = {
   handoverAt?: string;
   completedBy?: CompletedBy;
   completedAt?: string;
+  waNotified?: WaNotified | null;
+  stockAsks?: StockAsk[];
 };
+
+export type WaNotified = { stage: string; at: string; templateId?: string; manual?: boolean };
+
+export type StockAsk = { productId: string; deadline: string; at: string };
 
 export type Expense = {
   id: string;

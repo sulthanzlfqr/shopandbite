@@ -95,5 +95,7 @@ export function orderFromDoc(id: string, d: OrderDoc): Order {
     ...(typeof d.handoverAt === "string" ? { handoverAt: d.handoverAt } : {}),
     ...(d.completedBy === "customer" || d.completedBy === "system" || d.completedBy === "admin" ? { completedBy: d.completedBy } : {}),
     ...(typeof d.completedAt === "string" ? { completedAt: d.completedAt } : {}),
+    ...(d.waNotified && typeof d.waNotified.stage === "string" && typeof d.waNotified.at === "string" ? { waNotified: d.waNotified } : {}),
+    ...(Array.isArray(d.stockAsks) && d.stockAsks.length ? { stockAsks: d.stockAsks.filter((a) => a && typeof a.productId === "string" && typeof a.deadline === "string") } : {}),
   };
 }

@@ -2,7 +2,8 @@ import { itemRefundTotal } from "./order-rules";
 import { chargesOf, chargeTotals, cheaperOf, priceDiffTotal, shortageOf, shortageRefundAmount } from "./price-adjust";
 import { deliveredLines } from "./shortage";
 import { modifierLabel } from "./modifiers";
-import { PACKING_STATUS } from "./shopping";
+import { matchesKey, PACKING_STATUS } from "./shopping";
+import { combinedDateOf, shoppingKeyMatch } from "./shopping-hub";
 import { dadakanDateFromKey, orderTypeOf, shoppingKeyOf } from "./dadakan";
 import type { Order, OrderItem, Product } from "./types";
 
@@ -33,12 +34,13 @@ export function isPrintFilter(value: unknown): value is PrintFilter {
 
 type PrintOrder = Pick<Order, "id" | "batchId" | "status" | "createdAt"> & Partial<Pick<Order, "printedAt" | "orderType" | "confirmation" | "paymentStatus">>;
 
-export function printableOrders<T extends PrintOrder>(orders: T[], query: { batchId?: string | null; orderId?: string | null; filter: PrintFilter }) {
+export function printableOrders<T extends PrintOrder>(orders: T[], query: { batchId?: string | null; orderId?: string | null; filter: PrintFilter; batches?: { id: string; shoppingDate: string }[] }) {
   if (query.orderId) return orders.filter((o) => o.id === query.orderId && orderTypeOf(o) !== "antri");
   if (!query.batchId) return [];
-  const dadakan = dadakanDateFromKey(query.batchId) !== null;
+  const paidOnly = dadakanDateFromKey(query.batchId) !== null || combinedDateOf(query.batchId) !== null;
+  const match = shoppingKeyMatch(query.batchId, query.batches ?? []);
   return orders
-    .filter((o) => orderTypeOf(o) !== "antri" && shoppingKeyOf(o) === query.batchId && o.status !== "cancelled" && (!dadakan || o.paymentStatus === "paid"))
+    .filter((o) => orderTypeOf(o) !== "antri" && matchesKey(match, shoppingKeyOf(o)) && o.status !== "cancelled" && (!paidOnly || o.paymentStatus === "paid"))
     .filter((o) => (query.filter === "packing" ? o.status === PACKING_STATUS : query.filter === "unprinted" ? !o.printedAt : true))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 }

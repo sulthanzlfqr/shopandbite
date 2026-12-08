@@ -84,7 +84,7 @@ export async function customerPage(browser: Browser, viewport: { width: number; 
 
 export async function openAdminOrder(page: Page, id: string) {
   await page.goto(`/admin/orders?open=${encodeURIComponent(id)}`);
-  const drawer = page.getByRole("dialog");
+  const drawer = page.getByRole("dialog", { name: id, exact: true });
   await expect(drawer).toBeVisible({ timeout: 30_000 });
   await expect(drawer).toContainText(id);
   return drawer;
@@ -95,11 +95,32 @@ export async function expectImageLoaded(img: Locator) {
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), { timeout: 30_000 }).toBe(true);
 }
 
-export async function approveProof(page: Page, id: string) {
+export async function skipWa(page: Page, opts: { optional?: boolean } = {}) {
+  const single = page.getByTestId("wa-sheet");
+  const queue = page.getByTestId("wa-queue");
+  const any = single.or(queue);
+  try {
+    await expect(any).toBeVisible({ timeout: opts.optional ? 4_000 : 20_000 });
+  } catch (err) {
+    if (opts.optional) return false;
+    throw err;
+  }
+  if (await single.isVisible()) await page.getByTestId("wa-skip").click();
+  else {
+    await page.getByTestId("wa-queue-pause").click();
+    const banner = page.getByTestId("wa-queue-resume");
+    if (await banner.isVisible()) await banner.getByRole("button", { name: "Hapus" }).click();
+  }
+  await expect(any).toHaveCount(0);
+  return true;
+}
+
+export async function approveProof(page: Page, id: string, opts: { keepWa?: boolean } = {}) {
   const drawer = await openAdminOrder(page, id);
   await expectImageLoaded(drawer.getByTestId("proof-image"));
   await drawer.getByRole("button", { name: /Setujui, tandai lunas/ }).click();
   await expect(drawer.getByRole("button", { name: /Setujui, tandai lunas/ })).toHaveCount(0, { timeout: 20_000 });
+  if (!opts.keepWa) await skipWa(page);
   return drawer;
 }
 
@@ -108,6 +129,7 @@ export async function setJastipStatus(page: Page, id: string, status: string) {
   page.once("dialog", (d) => d.accept());
   await drawer.locator("#os").selectOption(status);
   await expect(drawer.locator("#os")).toHaveValue(status, { timeout: 20_000 });
+  await skipWa(page, { optional: true });
   return drawer;
 }
 

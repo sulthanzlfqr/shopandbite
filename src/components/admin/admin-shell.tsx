@@ -30,7 +30,7 @@ import { AdminProvider } from "@/lib/admin-provider";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/format";
-import { WaSheetHost } from "@/components/admin/wa-sheet";
+import { WaQueueResume, WaSheetHost } from "@/components/admin/wa-sheet";
 
 const nav = [
   { href: "/admin/dashboard", label: "Overview", icon: LayoutDashboard },
@@ -213,7 +213,7 @@ function AdminChrome({ children }: { children: React.ReactNode }) {
         </div>
       </div>
 
-      <main className="min-w-0 px-4 py-6 pb-24 sm:px-6 lg:px-10 lg:py-10 print:p-0">{children}</main>
+      <main className="min-w-0 px-4 py-6 pb-24 sm:px-6 lg:px-10 lg:py-10 print:p-0"><WaQueueResume />{children}</main>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-ink bg-paper pb-[env(safe-area-inset-bottom)] lg:hidden no-print">
         <ul className="grid h-16 grid-cols-5">

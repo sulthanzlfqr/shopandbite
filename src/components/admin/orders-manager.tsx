@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronRight, ImageIcon, Loader2, MessageCircle, Printer, RefreshCw, Rocket, Search, SlidersHorizontal, Store, Truck, Upload, X, Zap } from "lucide-react";
+import { BellOff, Check, ChevronRight, Copy, ImageIcon, Loader2, MessageCircle, Phone, Printer, RefreshCw, Rocket, Search, ShoppingBasket, SlidersHorizontal, Store, Truck, Upload, X, Zap } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { PrivateImage } from "@/components/admin/private-image";
 import { OrderTimeline } from "@/components/account/order-timeline";
@@ -34,6 +34,11 @@ import { QUEUE_STATUS_LABEL } from "@/lib/antri";
 import { COMPLETED_BY_LABEL, completionReminders } from "@/lib/order-complete";
 import { allUnfulfilled, shortageHandling, shortageWarnings } from "@/lib/shortage";
 import { modifierLabel } from "@/lib/modifiers";
+import { unnotified } from "@/lib/admin-alerts";
+import { nextStep, stockAskLabel, stockAskOf, stockAskStatus, type NextStep } from "@/lib/owner-actions";
+import { hubHref } from "@/lib/shopping-hub";
+import { shoppingKeyOf } from "@/lib/dadakan";
+import { useNowMs } from "@/lib/use-mounted";
 import type { Order, OrderItem, OrderProof, OrderStatus, PaymentStatus, PaymentType, ProofCheck, ProofCheckStatus, QueueStatus } from "@/lib/types";
 
 const CHECK_BADGE: Record<ProofCheckStatus, { label: string; className: string }> = {
@@ -76,6 +81,11 @@ function ConfirmBadge({ order, nowIso }: { order: Order; nowIso: string | null }
   if (stage === "pending") return <span className="inline-flex rounded-full border-2 border-ink bg-red-100 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap">Perlu konfirmasi</span>;
   if (stage === "expired") return <span className="inline-flex rounded-full border-2 border-ink bg-ink/10 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap">Kedaluwarsa</span>;
   return null;
+}
+
+function UnnotifiedBadge({ order, nowIso }: { order: Order; nowIso: string | null }) {
+  if (!unnotified(order, nowIso)) return null;
+  return <span data-testid="unnotified-badge" className="inline-flex items-center gap-1 rounded-full border-2 border-ink bg-yellow px-2 py-0.5 text-[11px] font-bold whitespace-nowrap"><BellOff className="size-3" /> Belum dikabari</span>;
 }
 
 function CancelBadge({ order }: { order: Order }) {
@@ -154,7 +164,7 @@ export function OrdersManager() {
   const { orders, batches, updateOrder, notify, paymentSettings, lookupOrder, orderWindowDays, focusProofCheck } = useStore();
   const banks = paymentSettings.bankAccounts;
   const [q, setQ] = useState("");
-  const [status, setStatus] = useState<StatusKey | "all" | "cancel-request">("all");
+  const [status, setStatus] = useState<StatusKey | "all" | "cancel-request" | "unnotified">(() => (params.get("filter") === "belum-dikabari" ? "unnotified" : "all"));
   const [payment, setPayment] = useState<PaymentStatus | "all" | "awaiting">("all");
   const [batchId, setBatchId] = useState("all");
   const [method, setMethod] = useState<PaymentType | "all">("all");
@@ -186,7 +196,7 @@ export function OrdersManager() {
     const deliverRank = (o: Order) => (o.status === "cancelled" || o.status === "completed" ? "9" : "0") + (o.deliverBy ?? "9999");
     return [...base]
       .sort((a, b) => (orderType === "prioritas" ? deliverRank(a).localeCompare(deliverRank(b)) : 0) || (payment === "awaiting" ? rank(a) - rank(b) : 0) || b.createdAt.localeCompare(a.createdAt))
-      .filter((o) => status === "all" || (status === "cancel-request" ? hasPendingCancel(o) : statusKey(o, nowIso) === status))
+      .filter((o) => status === "all" || (status === "cancel-request" ? hasPendingCancel(o) : status === "unnotified" ? unnotified(o, nowIso) : statusKey(o, nowIso) === status))
       .filter((o) => payment === "all" || (payment === "awaiting" ? isAwaiting(o) : o.paymentStatus === payment))
       .filter((o) => batchId === "all" || o.batchId === batchId)
       .filter((o) => method === "all" || o.paymentMethod?.type === method)
@@ -227,14 +237,16 @@ export function OrdersManager() {
   const needsAction = base.filter(isAwaiting).length;
   const cancelRequests = base.filter(hasPendingCancel).length;
   const confirmRequests = base.filter((o) => needsDadakanConfirmation(o, nowIso)).length;
+  const unnotifiedCount = base.filter((o) => unnotified(o, nowIso)).length;
   const testCount = orders.length - realOrders(orders).length;
   const visibleIds = filtered.map((o) => o.id);
   const pickedVisible = picked.filter((id) => orders.some((o) => o.id === id));
 
   const filterControls = (
     <>
-      <select className="input min-h-11" value={status} onChange={(e) => setStatus(e.target.value as StatusKey | "all" | "cancel-request")} aria-label="Filter status order">
+      <select className="input min-h-11" value={status} onChange={(e) => setStatus(e.target.value as StatusKey | "all" | "cancel-request" | "unnotified")} aria-label="Filter status order">
         <option value="all">Semua status order</option>
+        <option value="unnotified">Belum dikabari</option>
         <option value="cancel-request">Minta batal</option>
         {["Jastip", "Jasa antri"].map((group) => (
           <optgroup key={group} label={group}>
@@ -292,6 +304,20 @@ export function OrdersManager() {
           <span className="flex items-center gap-2"><Zap className="size-4" /> {confirmRequests} order (dadakan/prioritas/antri) perlu konfirmasi</span>
           <ChevronRight className="size-4" />
         </button>
+      )}
+
+      {unnotifiedCount > 0 && (
+        <div className="mb-5 flex flex-wrap items-stretch gap-2">
+          <button
+            type="button"
+            data-testid="unnotified-banner"
+            onClick={() => { setStatus("unnotified"); setPayment("all"); setOrderType("all"); }}
+            className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg border-2 border-ink bg-yellow px-4 py-3 text-left text-sm font-semibold"
+          >
+            <span className="flex items-center gap-2"><BellOff className="size-4" /> {unnotifiedCount} order belum dikabari</span>
+            <ChevronRight className="size-4" />
+          </button>
+        </div>
       )}
 
       {cancelRequests > 0 && (
@@ -382,7 +408,7 @@ export function OrdersManager() {
                       </p>
                     </td>
                     <td className="hidden px-4 py-3 text-xs lg:table-cell"><div className="flex flex-col items-start gap-1"><TypeBadge order={o} /><CustomPlaceBadge queue={o.queue} /><span>{orderWhen(o, batches)}</span></div></td>
-                    <td className="px-4 py-3"><div className="flex flex-col items-start gap-1"><ConfirmBadge order={o} nowIso={nowIso} /><OrderStatusBadge order={o} nowIso={nowIso} /><CancelBadge order={o} /><RefundBadge order={o} /><ChargeBadge order={o} /><PrintedBadge order={o} /></div></td>
+                    <td className="px-4 py-3"><div className="flex flex-col items-start gap-1"><ConfirmBadge order={o} nowIso={nowIso} /><OrderStatusBadge order={o} nowIso={nowIso} /><UnnotifiedBadge order={o} nowIso={nowIso} /><CancelBadge order={o} /><RefundBadge order={o} /><ChargeBadge order={o} /><PrintedBadge order={o} /></div></td>
                     <td className="px-4 py-3">
                       <div className="flex flex-col items-start gap-1">
                         <PaymentStatusBadge value={o.paymentStatus} />
@@ -408,6 +434,7 @@ export function OrdersManager() {
                     badges={<>
                       <CustomPlaceBadge queue={o.queue} />
                       <ConfirmBadge order={o} nowIso={nowIso} />
+                      <UnnotifiedBadge order={o} nowIso={nowIso} />
                       <CancelBadge order={o} />
                       <RefundBadge order={o} />
                       <ChargeBadge order={o} />
@@ -468,12 +495,15 @@ function OrderDrawer({
           <TestBadge order={order} />
           <TypeBadge order={order} />
           <OrderStatusBadge order={order} nowIso={drawerNow} />
+          <UnnotifiedBadge order={order} nowIso={drawerNow} />
           <CancelBadge order={order} />
           <ChargeBadge order={order} />
           <PrintedBadge order={order} />
           <PaymentStatusBadge value={order.paymentStatus} />
           <PaymentMethodBadge value={order.paymentMethod} label={paymentMethodLabel(order.paymentMethod, banks)} />
         </div>
+
+        <NextStepCard order={order} onUpdate={onUpdate} />
 
         {!isQueue && (
           <Link href={`/admin/print?order=${encodeURIComponent(order.id)}`} className="btn-ghost btn-sm min-h-11 w-full sm:w-auto">
@@ -486,9 +516,9 @@ function OrderDrawer({
           <div className="mt-4"><OrderTimeline order={order} batch={batches.find((b) => b.id === order.batchId)} nowIso={drawerNow} compact /></div>
         </details>
 
-        <DadakanSection order={order} />
-        <CancelSection order={order} />
-        <RefundSection order={order} />
+        <div id="step-dadakan" className="scroll-mt-4 empty:hidden"><DadakanSection order={order} /></div>
+        <div id="step-cancel" className="scroll-mt-4 empty:hidden"><CancelSection order={order} /></div>
+        <div id="step-refund" className="scroll-mt-4 empty:hidden"><RefundSection order={order} /></div>
         <ExtraChargesSection order={order} />
         <CompletionInfo order={order} />
         <ShortageSection order={order} onCancel={() => onUpdate({ status: "cancelled" })} />
@@ -520,12 +550,12 @@ function OrderDrawer({
           </div>
         </div>
 
-        <ProofReview order={order} />
+        <div id="step-proof" className="scroll-mt-4 empty:hidden"><ProofReview order={order} /></div>
 
         <section className="rounded-lg border-2 border-ink bg-paper p-4">
           <p className="kicker text-[10px] text-pink-deep">Customer</p>
           <p className="mt-1 font-display text-lg font-bold">{order.customerName}</p>
-          <p className="text-sm">+{order.whatsapp}</p>
+          <PhoneTools phone={order.queue?.whatsapp || order.whatsapp} />
           <p className="mt-2 text-sm text-ink/70">
             {order.delivery === "courier" ? `Courier · ${order.addressLabel ? `${order.addressLabel} · ` : ""}${order.address ?? ""}, ${order.city ?? ""}` : "Pickup di Bandung"}
           </p>
@@ -614,6 +644,110 @@ function OrderDrawer({
         <DrawerTestSection order={order} onDeleted={onClose} />
       </div>
     </Modal>
+  );
+}
+
+function PhoneTools({ phone }: { phone: string }) {
+  const { notify } = useStore();
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(`+${phone}`);
+      notify("Nomor disalin");
+    } catch {
+      notify("Gagal menyalin nomor");
+    }
+  };
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-2">
+      <p className="text-sm font-semibold tabular-nums">+{phone}</p>
+      <a href={`tel:+${phone}`} data-testid="phone-call" className="btn-ghost btn-sm min-h-11"><Phone className="size-4" /> Telepon</a>
+      <button type="button" data-testid="phone-copy" className="btn-ghost btn-sm min-h-11" onClick={copy}><Copy className="size-4" /> Salin nomor</button>
+    </div>
+  );
+}
+
+function ShipForm({ order, onSubmit }: { order: Order; onSubmit: (patch: Partial<Order>) => void }) {
+  const [courierName, setCourierName] = useState(order.courierName ?? "");
+  const [tracking, setTracking] = useState(order.courierTracking ?? "");
+  const [url, setUrl] = useState(order.trackingUrl ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const submit = () => {
+    const link = url.trim();
+    if (link && !/^https:\/\/\S+$/i.test(link)) return setError("Link lacak harus diawali https://");
+    setError(null);
+    onSubmit({ status: "shipping", courierName: courierName.trim() || undefined, courierTracking: tracking.trim() || undefined, trackingUrl: link || undefined });
+  };
+  return (
+    <div className="mt-3 grid gap-2" data-testid="next-step-ship">
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="label" htmlFor="ns-kurir">Kurir</label>
+          <input id="ns-kurir" className="input min-h-12" value={courierName} maxLength={60} onChange={(e) => setCourierName(e.target.value)} placeholder="GoSend / JNE" />
+        </div>
+        <div>
+          <label className="label" htmlFor="ns-resi">Nomor resi</label>
+          <input id="ns-resi" className="input min-h-12" value={tracking} maxLength={100} onChange={(e) => setTracking(e.target.value)} placeholder="Opsional" />
+        </div>
+      </div>
+      <div>
+        <label className="label" htmlFor="ns-lacak">Link lacak</label>
+        <input id="ns-lacak" className="input min-h-12" type="url" inputMode="url" value={url} maxLength={300} onChange={(e) => setUrl(e.target.value)} placeholder="https://" />
+      </div>
+      {error && <p className="text-xs font-bold text-red-700">{error}</p>}
+      <button type="button" data-testid="next-step-action" className="btn-primary min-h-14 w-full text-base" onClick={submit}>
+        <Truck className="size-5" /> Tandai dikirim
+      </button>
+    </div>
+  );
+}
+
+function NextStepCard({ order, onUpdate }: { order: Order; onUpdate: (patch: Partial<Order>, options?: { confirmOutstanding?: boolean }) => void }) {
+  const nowIso = useNowIso();
+  const { busy, run } = useAdminAction(order.id);
+  const step = nextStep(order, nowIso);
+  if (!step) return null;
+  const key = shoppingKeyOf(order);
+  const act = (s: NextStep) => {
+    if (s.kind === "scroll") document.getElementById(`step-${s.target}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    else if (s.kind === "wa") openWaSheet({ orderIds: [order.id], templateId: s.templateId });
+    else if (s.kind === "queue") run("queue", { action: "queue-status", queueStatus: s.queueStatus }, `${order.id} diperbarui`);
+    else if (s.kind === "status") {
+      const needsConfirm = completionNeedsConfirm(order, s.status);
+      if (needsConfirm && !window.confirm(`${OUTSTANDING_COMPLETE_MESSAGE}\n\nBelum lunas: ${rupiah(chargeTotals(order).outstanding)}`)) return;
+      onUpdate({ status: s.status }, needsConfirm ? { confirmOutstanding: true } : undefined);
+    }
+  };
+  return (
+    <section data-testid="next-step" data-kind={step.kind} className="rounded-xl border-2 border-ink bg-green/25 p-4">
+      <p className="kicker text-[10px] text-pink-deep">Langkah berikutnya</p>
+      <p data-testid="next-step-title" className="mt-1 font-display text-xl leading-tight font-bold">{step.title}</p>
+      <p className="mt-1 text-sm text-ink/70">{step.hint}</p>
+      {step.kind === "ship" ? (
+        <ShipForm order={order} onSubmit={(patch) => onUpdate(patch)} />
+      ) : (
+        <button type="button" data-testid="next-step-action" disabled={!!busy} className={cn("mt-3 min-h-14 w-full text-base", step.kind === "wa" ? "btn-primary !bg-green" : "btn-primary")} onClick={() => act(step)}>
+          {busy ? <Loader2 className="size-5 animate-spin" /> : step.kind === "wa" ? <MessageCircle className="size-5" /> : <ChevronRight className="size-5" />} {step.label}
+        </button>
+      )}
+      {key && (order.status === "processing" || order.status === "shopping") && order.paymentStatus === "paid" && (
+        <Link href={hubHref({ group: key })} className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold underline underline-offset-4">
+          <ShoppingBasket className="size-4" /> Buka di Shopping List
+        </Link>
+      )}
+    </section>
+  );
+}
+
+function StockAskControl({ order, item }: { order: Order; item: OrderItem }) {
+  const nowMs = useNowMs();
+  const status = stockAskStatus(order, item, nowMs);
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <button type="button" data-testid="stock-ask" className="btn-primary btn-sm min-h-11 !bg-green" onClick={() => openWaSheet({ orderIds: [order.id], templateId: "a-stock-ask", stockAsk: { productId: item.productId, shortQty: item.qty } })}>
+        <MessageCircle className="size-4" /> Chat customer soal stok
+      </button>
+      <span data-testid="stock-ask-status" data-state={status.state} className={cn("rounded-full border-2 border-ink px-2 py-0.5 text-[11px] font-bold", status.state === "waiting" ? "bg-yellow" : status.state === "overdue" ? "bg-red-100" : "bg-paper")}>{stockAskLabel(status)}</span>
+    </div>
   );
 }
 
@@ -897,6 +1031,7 @@ function ItemStockOutControls({ order, item }: { order: Order; item: OrderItem }
       <button type="button" className="text-xs font-semibold underline underline-offset-4" onClick={() => setOpen((v) => !v)}>
         {open ? "Batal" : "Tandai habis"}
       </button>
+      {(open || stockAskOf(order, item.productId)) && order.status !== "pending-confirmation" && <StockAskControl order={order} item={item} />}
       {open && (
         <div className="mt-2 space-y-2 rounded-md border-2 border-dashed border-ink p-3">
           <p className="text-xs font-semibold">Ganti varian (harga awal {rupiah(item.price)} × {item.qty})</p>

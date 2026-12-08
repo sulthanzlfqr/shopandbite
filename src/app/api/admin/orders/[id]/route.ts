@@ -7,6 +7,7 @@ import { toLocalIso } from "@/lib/data/convert";
 import { ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/format";
 import { INTERNAL_COLLECTION, stateForPayment } from "@/lib/proof/state";
 import { appendWaLog, isWaTemplateId, QUEUE_NOTIFY_TEMPLATE, templateDef, WA_LOG_DOC, type WaTemplateId } from "@/lib/wa-templates";
+import { notifiedPatch } from "@/lib/owner-actions";
 import { resetUploadsPatch } from "@/lib/proof/admin-upload";
 import { fieldOps } from "@/lib/server/proof";
 import { cancelRefundPlan, decideCancel, markItemRefunded, markRefunded, refundItem, replaceItem, type RuleResult } from "@/lib/order-rules";
@@ -24,7 +25,7 @@ import { hardDeleteOrder, markTestOrder } from "@/lib/server/test-orders";
 import { deleteConfirmOk } from "@/lib/test-orders";
 import type { Order, OrderStatus, PaymentStatus, Product } from "@/lib/types";
 
-const ACTIONS = ["approve-cancel", "reject-cancel", "mark-refunded", "replace-item", "refund-item", "mark-item-refunded", "reset-proof-uploads", "accept-dadakan", "reject-dadakan", "waive-extra-charge", "queue-status", "queue-notify", "rejoin-decision", "wa-log", "mark-test", "update"] as const;
+const ACTIONS = ["approve-cancel", "reject-cancel", "mark-refunded", "replace-item", "refund-item", "mark-item-refunded", "reset-proof-uploads", "accept-dadakan", "reject-dadakan", "waive-extra-charge", "queue-status", "queue-notify", "rejoin-decision", "wa-log", "wa-manual", "mark-test", "update"] as const;
 type Action = (typeof ACTIONS)[number];
 
 type Body = {
@@ -50,7 +51,19 @@ type Body = {
   approve?: unknown;
   isTest?: unknown;
   confirm?: unknown;
+  stockAsk?: unknown;
 };
+
+const LOCAL_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+const PRODUCT_ID = /^[A-Za-z0-9_-]{1,100}$/;
+
+function parseStockAsk(raw: unknown): { productId: string; deadline: string } | null | { error: string } {
+  if (raw === undefined || raw === null) return null;
+  const v = raw as { productId?: unknown; deadline?: unknown };
+  if (typeof v !== "object" || typeof v.productId !== "string" || !PRODUCT_ID.test(v.productId)) return { error: "Item stok gak valid." };
+  if (typeof v.deadline !== "string" || !LOCAL_TIME.test(v.deadline)) return { error: "Batas jawab gak valid." };
+  return { productId: v.productId, deadline: v.deadline };
+}
 
 function validTrackingUrl(v: string) {
   if (v.length > 300 || !v.toLowerCase().startsWith("https://")) return false;
@@ -132,6 +145,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
   const rejoinMinutes = action === "rejoin-decision" ? (await loadPaymentSettings(db)).antri.rejoinMinutes : 0;
   const update = action === "update" ? parseUpdate(body) : null;
   if (action === "wa-log" && !isWaTemplateId(body.templateId)) return jsonError(400, "Template WA gak valid.");
+  const stockAsk = action === "wa-log" ? parseStockAsk(body.stockAsk) : null;
+  if (stockAsk && "error" in stockAsk) return jsonError(400, stockAsk.error);
   if (update && "error" in update) return jsonError(400, update.error);
 
   try {
@@ -160,7 +175,16 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
         const queued = kind ? queueNotifyUpdate(order, kind, now) : null;
         if (queued && "error" in queued) throw new HttpError(queued.status, queued.error);
         tx.set(logRef, { logs: appendWaLog(logs, { templateId, label: templateDef(templateId).label, at: now, by }), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-        if (queued) tx.update(ref, { ...queued.patch, updatedAt: FieldValue.serverTimestamp() });
+        const notified = notifiedPatch(queued ? { ...order, ...queued.patch } as Order : order, now, templateId);
+        const asks = stockAsk && !("error" in stockAsk) ? { stockAsks: [...(Array.isArray(order.stockAsks) ? order.stockAsks : []).filter((a) => a.productId !== stockAsk.productId), { ...stockAsk, at: now }].slice(-30) } : {};
+        const patch = { ...(queued?.patch ?? {}), ...(notified ?? {}), ...asks };
+        if (Object.keys(patch).length) tx.update(ref, { ...patch, updatedAt: FieldValue.serverTimestamp() });
+        return;
+      }
+      if (action === "wa-manual") {
+        const notified = notifiedPatch(order, now, undefined, true);
+        if (!notified) throw new HttpError(409, "Status pesanan ini gak perlu dikabari.");
+        tx.update(ref, { ...notified, updatedAt: FieldValue.serverTimestamp() });
         return;
       }
       if (action === "queue-status") {

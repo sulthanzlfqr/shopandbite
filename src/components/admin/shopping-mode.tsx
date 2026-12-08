@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ArrowLeft, Check, ChevronDown, Clock, ExternalLink, Loader2, MapPin, Minus, PackageX, Play, Plus, Printer, ReceiptText, Sun, WifiOff } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, Clock, ExternalLink, Loader2, MapPin, MessageCircle, Minus, PackageX, Play, Plus, Printer, ReceiptText, Sun, WifiOff } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { EmptyState } from "@/components/ui";
 import { NumberInput } from "@/components/number-input";
@@ -10,11 +10,12 @@ import { AllocateDialog } from "@/components/admin/allocate-dialog";
 import { openWaSheet } from "@/lib/wa-sheet";
 import { errorMessage } from "@/lib/api";
 import { batchLabel } from "@/lib/availability";
-import { dadakanDateFromKey, flexKeyInfo, shoppingKeyLabel, shoppingKeyOf } from "@/lib/dadakan";
+import { dadakanDateFromKey, flexKeyInfo, ORDER_TYPE_LABEL, orderTypeOf, shoppingKeyLabel, shoppingKeyOf } from "@/lib/dadakan";
+import { combinedDateOf, combinedLabel, hubHref, shoppingKeyMatch } from "@/lib/shopping-hub";
 import { PrivateImage } from "@/components/admin/private-image";
 import { changeBought, finishShopping, receiptPath, saveActualTotal, setItemDone, startShopping, useOnline, useShoppingState, useWakeLock } from "@/lib/data/shopping";
 import { cn, formatDateTime, ORDER_STATUS_ID, rupiah } from "@/lib/format";
-import { aggregateShopping, groupProgress, itemProgress, mapsUrl, PACKING_STATUS, planStart, unfinishedItems, type ShoppingGroup, type ShoppingItem } from "@/lib/shopping";
+import { aggregateShopping, groupProgress, itemProgress, mapsUrl, matchesKey, PACKING_STATUS, planStart, unfinishedItems, type ShoppingGroup, type ShoppingItem } from "@/lib/shopping";
 import { useStore } from "@/lib/store";
 import type { ShoppingState } from "@/lib/types";
 
@@ -31,12 +32,15 @@ export function ShoppingMode({ batchId }: { batchId: string }) {
   const [allocating, setAllocating] = useState<{ item: ShoppingItem; bought: number } | null>(null);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
-  const plan = useMemo(() => planStart(orders, batchId), [orders, batchId]);
+  const combinedDate = combinedDateOf(batchId);
+  const match = useMemo(() => shoppingKeyMatch(batchId, batches), [batchId, batches]);
+  const plan = useMemo(() => planStart(orders, match), [orders, match]);
   const deliverList = useMemo(
-    () => (flexKeyInfo(batchId)?.type === "prioritas" ? orders.filter((o) => shoppingKeyOf(o) === batchId && o.status !== "cancelled" && o.deliverBy).sort((a, b) => (a.deliverBy ?? "").localeCompare(b.deliverBy ?? "")) : []),
-    [orders, batchId],
+    () => (flexKeyInfo(batchId)?.type === "prioritas" || combinedDate ? orders.filter((o) => orderTypeOf(o) === "prioritas" && matchesKey(match, shoppingKeyOf(o)) && o.status !== "cancelled" && o.paymentStatus === "paid" && o.deliverBy).sort((a, b) => (a.deliverBy ?? "").localeCompare(b.deliverBy ?? "")) : []),
+    [orders, batchId, match, combinedDate],
   );
-  const groups = useMemo(() => aggregateShopping(orders, batchId, { restaurants, products }), [orders, batchId, restaurants, products]);
+  const groups = useMemo(() => aggregateShopping(orders, match, { restaurants, products }), [orders, match, restaurants, products]);
+  const notifyIds = useMemo(() => orders.filter((o) => orderTypeOf(o) !== "antri" && matchesKey(match, shoppingKeyOf(o)) && o.paymentStatus === "paid" && o.status !== "cancelled").map((o) => o.id), [orders, match]);
   const state = shopping.state;
   const active = groups.length > 0;
   const wake = useWakeLock(active);
@@ -48,8 +52,9 @@ export function ShoppingMode({ batchId }: { batchId: string }) {
     try {
       const ids = plan.start.map((o) => o.id);
       const res = await startShopping(batchId);
-      notify(`${res.started} order mulai dibelanjakan`, ids.length ? { label: "Kabari customer", run: () => openWaSheet({ orderIds: ids, templateId: "a-shopping-started" }) } : undefined);
+      notify(`${res.started} order mulai dibelanjakan`);
       setConfirmStart(false);
+      if (ids.length) openWaSheet({ orderIds: ids, templateId: "a-shopping-started", followUp: true });
     } catch (err) {
       notify(errorMessage(err, "Gagal mulai belanja"));
     } finally {
@@ -71,16 +76,25 @@ export function ShoppingMode({ batchId }: { batchId: string }) {
   };
 
   const dadakanDate = dadakanDateFromKey(batchId);
-  const title = batch ? batchLabel(batch) : dadakanDate ? shoppingKeyLabel(batchId, batches) : null;
+  const title = combinedDate ? combinedLabel(combinedDate) : batch ? batchLabel(batch) : dadakanDate ? shoppingKeyLabel(batchId, batches) : null;
   if (!title) return <EmptyState title="Batch gak ketemu" body="Pilih batch dari halaman Batches." />;
 
   return (
     <div className="mx-auto max-w-2xl pb-28">
-      <Link href="/admin/batches" className="mb-3 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-ink/70">
-        <ArrowLeft className="size-4" /> Batches
+      <Link href={combinedDate ? hubHref({}) : hubHref({ group: batchId })} data-testid="shopping-back" className="mb-3 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-ink/70">
+        <ArrowLeft className="size-4" /> Shopping List
       </Link>
       <p className="kicker text-pink-deep">Mode belanja</p>
-      <h1 className="display text-3xl sm:text-4xl">{title}</h1>
+      <h1 className="display text-3xl break-words sm:text-4xl">{title}</h1>
+
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <button type="button" data-testid="shopping-notify-all" className="btn-primary btn-sm min-h-12 !bg-green" disabled={!notifyIds.length} onClick={() => openWaSheet({ orderIds: notifyIds })}>
+          <MessageCircle className="size-4" /> Kabari semua
+        </button>
+        <Link href={`/admin/print?batch=${encodeURIComponent(batchId)}`} className="btn-ghost btn-sm min-h-12">
+          <Printer className="size-4" /> Cetak label
+        </Link>
+      </div>
 
       <div className="mt-3 flex flex-wrap gap-2 text-xs font-bold">
         {!online ? (
@@ -167,6 +181,7 @@ export function ShoppingMode({ batchId }: { batchId: string }) {
               <RestaurantCard
                 key={g.restaurantId}
                 batchId={batchId}
+                mixed={!!combinedDate}
                 group={g}
                 state={state}
                 by={by}
@@ -252,6 +267,7 @@ export function ShoppingMode({ batchId }: { batchId: string }) {
 
 function RestaurantCard({
   batchId,
+  mixed,
   group,
   state,
   by,
@@ -261,6 +277,7 @@ function RestaurantCard({
   onAllocate,
 }: {
   batchId: string;
+  mixed: boolean;
   group: ShoppingGroup;
   state: ShoppingState | null;
   by: string;
@@ -316,6 +333,11 @@ function RestaurantCard({
                       <p className="text-xs text-ink/60">
                         {item.qty} {item.unit} · dari {item.orders.length} order
                       </p>
+                      {mixed && (
+                        <p className="mt-0.5 flex flex-wrap gap-1" data-testid="item-types">
+                          {Array.from(new Set(item.orders.map((o) => o.orderType ?? "batch"))).map((t) => <span key={t} className={cn("rounded-full border border-ink px-1.5 text-[10px] font-bold", t === "prioritas" ? "bg-pink" : t === "dadakan" ? "bg-yellow" : "bg-paper")}>{ORDER_TYPE_LABEL[t]}</span>)}
+                        </p>
+                      )}
                       {item.orders.some((o) => o.modifiers) && <p className="text-xs font-semibold">{item.orders.filter((o) => o.modifiers).map((o) => `${o.qty}× ${o.modifiers}`).join(" · ")}</p>}
                       {item.allocated && <p data-testid="allocated-note" className="text-xs font-bold text-pink-deep">Stok udah dibagi: {item.orders.map((o) => `${o.orderId} dapat ${o.fulfilled ?? o.qty}/${o.qty}`).join(", ")}</p>}
                     </div>

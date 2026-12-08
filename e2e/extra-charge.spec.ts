@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { customer, pngImage } from "./helpers";
-import { addToCart, approveProof, checkout, customerPage, expectImageLoaded, MENU, openAdminOrder, ownerPage, uploadProof } from "./flows";
+import { addToCart, approveProof, checkout, customerPage, expectImageLoaded, MENU, openAdminOrder, ownerPage, uploadProof, skipWa } from "./flows";
 import { E2E } from "./env";
 
 const ITEM = "Double Choco";
@@ -17,6 +17,7 @@ test("varian lebih mahal → tagihan kekurangan bayar, struk dan bukti kekuranga
   await admin.goto(`/admin/shopping/${E2E.batchId}`);
   await admin.getByRole("button", { name: /Mulai belanja/ }).click();
   await admin.getByRole("dialog").getByRole("button", { name: /Ya, mulai/ }).click();
+  await skipWa(admin);
   const tick = admin.getByLabel(`Selesai ${ITEM}`);
   await expect(tick).toBeAttached({ timeout: 20_000 });
   const row = admin.locator("div").filter({ has: tick }).filter({ has: admin.getByRole("button", { name: /Habis/ }) }).last();
@@ -32,6 +33,7 @@ test("varian lebih mahal → tagihan kekurangan bayar, struk dan bukti kekuranga
   await expect(mine).toContainText("Lebih mahal");
   await admin.getByTestId("allocate-submit").click();
   await expect(dialog).toHaveCount(0, { timeout: 20_000 });
+  await skipWa(admin, { optional: true });
 
   const restaurantId = "r-roti-macan";
   await admin.locator(`#actual-${restaurantId}`).fill("250000");
