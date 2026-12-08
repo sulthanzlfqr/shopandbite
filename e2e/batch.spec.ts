@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { customer } from "./helpers";
-import { addToCart, approveProof, checkout, customerPage, MENU, openAdminOrder, ownerPage, setJastipStatus, stubPrint, uploadProof, waitPrinted } from "./flows";
+import { addToCart, approveProof, checkout, customerPage, MENU, openAdminOrder, ownerPage, setJastipStatus, stubPrint, uploadProof, waitPrinted, skipWa } from "./flows";
 import { E2E } from "./env";
 
 test("batch: menu → ketentuan → checkout → upload → approve → mode belanja → print → selesai → ulasan", async ({ browser, viewport }) => {
@@ -24,6 +24,7 @@ test("batch: menu → ketentuan → checkout → upload → approve → mode bel
   await admin.goto(`/admin/shopping/${E2E.batchId}`);
   await admin.getByRole("button", { name: /Mulai belanja/ }).click();
   await admin.getByRole("dialog").getByRole("button", { name: /Ya, mulai/ }).click();
+  await skipWa(admin);
   const tick = admin.getByLabel(`Selesai ${MENU.product}`);
   await expect(tick).toBeAttached({ timeout: 20_000 });
   await tick.locator("xpath=..").click();

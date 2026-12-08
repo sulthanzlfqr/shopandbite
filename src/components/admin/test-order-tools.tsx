@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { FlaskConical, Loader2, Trash2 } from "lucide-react";
+import { FlaskConical, Loader2, MessageCircle, Trash2 } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { errorMessage } from "@/lib/api";
 import { cn } from "@/lib/format";
 import { useStore } from "@/lib/store";
+import { openWaSheet } from "@/lib/wa-sheet";
 import type { BulkOrderAction, BulkOrderResult } from "@/lib/store-context";
 import { DELETE_MANY_WORD, deleteConfirmOk, deleteConfirmWord, isTestOrder, TEST_BADGE } from "@/lib/test-orders";
 import type { Order } from "@/lib/types";
@@ -129,6 +130,9 @@ export function SelectionBar({ ids, onClear, onDone }: { ids: string[]; onClear:
     <>
       <div data-testid="selection-bar" className="sticky bottom-20 z-30 mt-4 flex flex-wrap items-center gap-2 rounded-xl border-2 border-ink bg-paper p-3 shadow-hard md:bottom-4">
         <p className="mr-auto text-sm font-bold">{ids.length} dipilih</p>
+        <button type="button" data-testid="selection-wa" className="btn-primary btn-sm min-h-11 !bg-green" disabled={!!busy} onClick={() => openWaSheet({ orderIds: ids })}>
+          <MessageCircle className="size-4" /> Kirim WA
+        </button>
         <button type="button" className="btn-ghost btn-sm min-h-11" disabled={!!busy} onClick={() => mark("mark-test")}>
           {busy === "mark-test" ? <Loader2 className="size-4 animate-spin" /> : <FlaskConical className="size-4" />} Tandai order tes
         </button>

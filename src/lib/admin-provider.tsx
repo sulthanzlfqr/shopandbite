@@ -35,7 +35,7 @@ export function revalidatePublic(tags: RevalidateTag[]) {
 }
 
 export function AdminProvider({ children }: { children: React.ReactNode }) {
-  const { notify, offerToastAction, removeFromCartWhere } = useBaseStore();
+  const { notify, removeFromCartWhere } = useBaseStore();
   const live = useLiveCatalog(true, notify);
   const { paymentSettings, paymentSettingsReady } = usePaymentSettings();
   const recent = useAdminOrders(true, notify);
@@ -73,9 +73,9 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const offerWa = useCallback(
     (id: string, templateId: WaTemplateId | null) => {
       if (!templateId) return;
-      offerToastAction({ label: "Kabari customer", run: () => openWaSheet({ orderIds: [id], templateId }) });
+      openWaSheet({ orderIds: [id], templateId, followUp: true });
     },
-    [offerToastAction],
+    [],
   );
 
   const fail = useCallback((fallback: string) => (err: unknown) => notify(firestoreErrorMessage(err, fallback)), [notify]);
@@ -129,8 +129,10 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
 
   const adminOrderAction = useCallback(
     async (id: string, action: AdminOrderAction) => {
+      const before = stateRef.current.orders.find((o) => o.id === id);
       await apiFetch(`/api/admin/orders/${encodeURIComponent(id)}`, "POST", action);
-      offerWa(id, followUpForAction(action as { action: string; queueStatus?: string; approve?: boolean }));
+      const pricier = action.action === "replace-item" && (stateRef.current.products.find((p) => p.id === action.replacementId)?.price ?? 0) > (before?.items.find((i) => i.productId === action.productId)?.price ?? Infinity);
+      offerWa(id, pricier ? "a-extra-charge" : followUpForAction(action as { action: string; queueStatus?: string; approve?: boolean }));
       await refreshExtra(id).catch(() => null);
     },
     [refreshExtra, offerWa],
@@ -225,7 +227,8 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const reviewProof = useCallback(
     async (id: string, action: "approve" | "reject", reason?: string) => {
       await apiFetch(`/api/orders/${encodeURIComponent(id)}/proof/review`, "POST", { action, reason });
-      offerWa(id, followUpForProof(action));
+      const order = stateRef.current.orders.find((o) => o.id === id);
+      offerWa(id, action === "approve" && order?.orderType === "antri" ? "a-antri-scheduled" : followUpForProof(action));
     },
     [offerWa],
   );

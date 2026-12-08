@@ -66,7 +66,7 @@ export function useAdminAlerts(pathname: string) {
   const soundRef = useRef(soundOn);
   const titled = useRef(false);
   const nowIso = useNowIso();
-  const count = needsActionCount(orders, nowIso);
+  const count = needsActionCount(orders, nowIso, { notify: true });
   const expiredKey = nowIso ? orders.filter((o) => dadakanExpired(o, nowIso)).map((o) => o.id).sort().join(",") : "";
   const sweptKey = useRef("");
 

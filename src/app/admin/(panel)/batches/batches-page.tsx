@@ -9,7 +9,8 @@ import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { BatchStatusBadge, EmptyState } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
 import { cn, formatDateTime, formatDay, rupiah } from "@/lib/format";
-import { dadakanDays, shoppingPath } from "@/lib/dadakan";
+import { dadakanDays } from "@/lib/dadakan";
+import { hubHref } from "@/lib/shopping-hub";
 import { useStore } from "@/lib/store";
 import { batchHasRestaurant, countProductsInBatch } from "@/lib/batch-availability";
 import { includeAllMessage, planIncludeAll } from "@/lib/batch-include";
@@ -95,7 +96,7 @@ export default function BatchesPage() {
                   <ListPlus className="size-4" /> Masukkan semua resto & menu aktif
                 </button>
                 <div className="mt-4 grid grid-cols-2 gap-2">
-                  <Link href={`/admin/shopping/${encodeURIComponent(b.id)}`} className="btn-primary btn-sm min-h-11">
+                  <Link href={hubHref({ group: b.id })} className="btn-primary btn-sm min-h-11">
                     <ShoppingBasket className="size-4" /> Mode belanja
                   </Link>
                   <Link href={`/admin/print?batch=${encodeURIComponent(b.id)}`} className="btn-ghost btn-sm min-h-11">
@@ -137,7 +138,7 @@ export default function BatchesPage() {
                 <p className="mt-2 text-sm">{d.orders} order · {d.paid} lunas{d.unpaid ? ` · ${d.unpaid} belum bayar` : ""}</p>
                 <p className="text-xs text-ink/60">Total lunas {rupiah(d.total)}</p>
                 <div className="mt-4 grid grid-cols-2 gap-2">
-                  <Link href={shoppingPath(d.key)} className="btn-primary btn-sm min-h-11">
+                  <Link href={hubHref({ group: d.key })} className="btn-primary btn-sm min-h-11">
                     <ShoppingBasket className="size-4" /> Mode belanja
                   </Link>
                   <Link href={`/admin/print?batch=${encodeURIComponent(d.key)}`} className="btn-ghost btn-sm min-h-11">

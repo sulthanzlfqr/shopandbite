@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { hubHref } from "@/lib/shopping-hub";
 import { ArrowRight, CheckCircle2, Clock, Hourglass, PackageCheck, ReceiptText, Wallet } from "lucide-react";
 import { PageHeader, StatCard } from "@/components/admin/admin-shell";
 import { BatchStatusBadge } from "@/components/ui";
@@ -184,7 +185,7 @@ export default function DashboardPage() {
                   <li key={t.name} className="flex justify-between gap-2"><span className="truncate">{t.name}</span><span className="font-bold">×{t.qty}</span></li>
                 ))}
               </ul>
-              <Link href="/admin/shopping-list" className="btn-primary btn-sm mt-6 min-h-11 w-full">Lihat shopping list</Link>
+              <Link href={hubHref({ group: active.id })} className="btn-primary btn-sm mt-6 min-h-11 w-full">Mode belanja</Link>
             </>
           ) : (
             <p className="mt-3 text-sm text-cream/70">Tidak ada batch open. <Link href="/admin/batches" className="underline">Buat batch</Link></p>

@@ -6,7 +6,8 @@ import { deleteObject, headObject, IMAGE_TYPES, presignPut, privateBucket } from
 import { privateFileResponse } from "@/lib/server/private-file";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { HttpError, normalizeOrderId } from "@/lib/server/orders";
-import { PACKING_STATUS, parseActualTotal, planFinish, planStart, planStockOut, shoppingExpense } from "@/lib/shopping";
+import { matchesKey, PACKING_STATUS, parseActualTotal, planFinish, planStart, planStockOut, shoppingExpense, type KeyMatch } from "@/lib/shopping";
+import { combinedDateOf, combinedLabel, combinedMembers } from "@/lib/shopping-hub";
 import { flexKeyInfo, isFlexKey, shoppingKeyOf } from "@/lib/dadakan";
 import { newChargeId } from "@/lib/extra-charges";
 import { handoverPatch } from "@/lib/order-complete";
@@ -76,30 +77,53 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/shopp
 
   const db = adminDb();
   const flex = flexKeyInfo(batchId);
+  const combinedDate = combinedDateOf(batchId);
   const dadakanDate = flex?.date ?? null;
   if (isFlexKey(batchId) && !flex) return jsonError(404, "Tanggal gak valid.");
   let batch: { id: string; number?: number } = { id: batchId };
-  if (!dadakanDate) {
+  let members: string[] = [];
+  if (combinedDate) {
+    const sameDay = await db.collection("batches").where("shoppingDate", "==", combinedDate).get();
+    members = combinedMembers(combinedDate, sameDay.docs.map((d) => ({ id: d.id, shoppingDate: combinedDate })));
+  } else if (!dadakanDate) {
     const batchSnap = await db.collection("batches").doc(batchId).get();
     if (!batchSnap.exists) return jsonError(404, "Batch gak ketemu.");
     batch = { id: batchId, number: batchSnap.data()?.number as number | undefined };
   }
   const shoppingRef = db.collection("shopping").doc(batchId);
-  const ordersQuery = dadakanDate
-    ? db.collection("orders").where("orderType", "==", flex!.type).where("confirmation.scheduledDate", "==", dadakanDate)
-    : db.collection("orders").where("batchId", "==", batchId);
+  const match: KeyMatch = combinedDate ? (k: string) => members.includes(k) : batchId;
+  const queries = combinedDate
+    ? [
+        ...members.filter((k) => !flexKeyInfo(k)).map((k) => db.collection("orders").where("batchId", "==", k)),
+        db.collection("orders").where("orderType", "==", "dadakan").where("confirmation.scheduledDate", "==", combinedDate),
+        db.collection("orders").where("orderType", "==", "prioritas").where("confirmation.scheduledDate", "==", combinedDate),
+      ]
+    : [dadakanDate ? db.collection("orders").where("orderType", "==", flex!.type).where("confirmation.scheduledDate", "==", dadakanDate) : db.collection("orders").where("batchId", "==", batchId)];
+  const loadOrders = async (tx: FirebaseFirestore.Transaction) => {
+    const snaps = [];
+    for (const q of queries) snaps.push(await tx.get(q));
+    const seen = new Set<string>();
+    return toOrders(snaps.flatMap((s) => s.docs)).filter((o) => (seen.has(o.id) ? false : (seen.add(o.id), true)));
+  };
+  const memberRefs = members.map((k) => db.collection("shopping").doc(k));
   const now = toLocalIso(new Date());
 
   try {
     if (action === "start") {
       const result = await db.runTransaction(async (tx) => {
-        const orders = toOrders((await tx.get(ordersQuery)).docs);
+        const orders = await loadOrders(tx);
         const state = await tx.get(shoppingRef);
-        const plan = planStart(orders, batchId);
+        const memberStates = memberRefs.length ? await tx.getAll(...memberRefs) : [];
+        const plan = planStart(orders, match);
         if (plan.start.length > 450) throw new HttpError(400, "Order kebanyakan buat diproses sekaligus.");
         for (const o of plan.start) tx.update(db.collection("orders").doc(o.id), { status: "shopping", updatedAt: FieldValue.serverTimestamp() });
         const started = state.data()?.startedAt ? {} : { startedAt: FieldValue.serverTimestamp(), startedBy: by };
         tx.set(shoppingRef, { batchId, ...started, finishedAt: null, finishedBy: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        const startedKeys = new Set(plan.start.map((o) => shoppingKeyOf(o)));
+        memberStates.forEach((s, i) => {
+          if (!startedKeys.has(members[i])) return;
+          tx.set(memberRefs[i], { batchId: members[i], ...(s.data()?.startedAt ? {} : { startedAt: FieldValue.serverTimestamp(), startedBy: by }), finishedAt: null, finishedBy: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        });
         return { started: plan.start.length, unpaid: plan.unpaid.length, pendingCancel: plan.pendingCancel.length };
       });
       return Response.json(result);
@@ -108,16 +132,20 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/shopp
     let shortOrders: ReturnType<typeof shortageNotifyOrders> = [];
     if (action === "finish") {
       const result = await db.runTransaction(async (tx) => {
-        const orders = toOrders((await tx.get(ordersQuery)).docs);
-        const plan = planFinish(orders, batchId);
+        const orders = await loadOrders(tx);
+        const plan = planFinish(orders, match);
         shortOrders = shortageNotifyOrders(plan.finish);
         if (plan.finish.length > 450) throw new HttpError(400, "Order kebanyakan buat diproses sekaligus.");
         for (const o of plan.finish) tx.update(db.collection("orders").doc(o.id), { status: PACKING_STATUS, ...handoverPatch(o, PACKING_STATUS, now), updatedAt: FieldValue.serverTimestamp() });
         tx.set(shoppingRef, { batchId, finishedAt: FieldValue.serverTimestamp(), finishedBy: by, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        const finishedKeys = new Set(plan.finish.map((o) => shoppingKeyOf(o)));
+        memberRefs.forEach((r, i) => {
+          if (finishedKeys.has(members[i])) tx.set(r, { batchId: members[i], finishedAt: FieldValue.serverTimestamp(), finishedBy: by, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        });
         return { finished: plan.finish.length, status: PACKING_STATUS };
       });
       if (shortOrders.length) {
-        const label = dadakanDate ? shoppingKeyLabel(batchId, []) : batch.number ? `Batch #${batch.number}` : batchId;
+        const label = combinedDate ? combinedLabel(combinedDate) : dadakanDate ? shoppingKeyLabel(batchId, []) : batch.number ? `Batch #${batch.number}` : batchId;
         const orders = shortOrders;
         after(() => notifyAdmin({ type: "shortage", batchId, batchLabel: label, finishedAt: now, orders }));
       }
@@ -137,7 +165,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/shopp
       const result = await db.runTransaction(async (tx) => {
         const refs = (ids as string[]).map((id) => db.collection("orders").doc(id));
         const snaps = await tx.getAll(...refs);
-        const orders = snaps.filter((s) => s.exists && shoppingKeyOf(s.data() as Order) === batchId).map((s) => ({ ...(s.data() as Order), id: s.id }));
+        const orders = snaps.filter((s) => s.exists && matchesKey(match, shoppingKeyOf(s.data() as Order))).map((s) => ({ ...(s.data() as Order), id: s.id }));
         const plan = planStockOut(orders, { productId: body.productId, orderIds: ids, action: body.stockAction, replacement, resolution: body.resolution, note: body.note, newChargeId: () => newChargeId(() => randomInt(0, 1_000_000_000) / 1_000_000_000) }, by, now);
         if ("error" in plan) throw new HttpError(plan.status, plan.error);
         for (const u of plan.updates) tx.update(db.collection("orders").doc(u.orderId), { ...u.patch, updatedAt: FieldValue.serverTimestamp() });
@@ -158,7 +186,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/shopp
       const subSnaps = subIds.length ? await db.getAll(...subIds.map((id) => db.collection("products").doc(id))) : [];
       const replacements = new Map(subSnaps.filter((s) => s.exists).map((s) => [s.id, { ...(s.data() as Product), id: s.id }]));
       const result = await db.runTransaction(async (tx) => {
-        const all = toOrders((await tx.get(ordersQuery)).docs).filter((o) => o.status === "shopping" && shoppingKeyOf(o) === batchId);
+        const all = (await loadOrders(tx)).filter((o) => o.status === "shopping" && matchesKey(match, shoppingKeyOf(o)));
         await tx.get(shoppingRef);
         const plan = planShortage(all, { productId, bought: body.bought, allocations, replacements, newChargeId: () => newChargeId(() => randomInt(0, 1_000_000_000) / 1_000_000_000) }, by, now);
         if ("error" in plan) throw new HttpError(plan.status, plan.error);

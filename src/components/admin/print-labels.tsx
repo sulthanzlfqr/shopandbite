@@ -14,6 +14,7 @@ import { toLocalIso } from "@/lib/data/convert";
 import { markPrinted } from "@/lib/data/shopping";
 import { cn, formatDate, formatDateTime, ORDER_STATUS_ID, rupiah, shortDate } from "@/lib/format";
 import { CHARGE_STATUS_LABEL, chargeTotals, outstandingCharges } from "@/lib/price-adjust";
+import { combinedDateOf, combinedLabel } from "@/lib/shopping-hub";
 import { adminOrderPath, chunk, FORMAT_STORAGE_KEY, isPrintFormat, labelGroups, notaLines, PRINT_FILTERS, PRINT_FORMATS, printableOrders, type PrintFilter, type PrintFormat } from "@/lib/print";
 import { SHIPPING_NOTE } from "@/lib/config";
 import { useStore } from "@/lib/store";
@@ -111,11 +112,12 @@ export function PrintLabels() {
   const [busy, setBusy] = useState(false);
   const [qr, setQr] = useState<Record<string, string>>({});
 
-  const list = useMemo(() => printableOrders(orders, { batchId, orderId, filter }), [orders, batchId, orderId, filter]);
+  const list = useMemo(() => printableOrders(orders, { batchId, orderId, filter, batches }), [orders, batchId, orderId, filter, batches]);
   const ids = list.map((o) => o.id).join(",");
   const sheets = sheetsFor(list, format, withNota);
   const batch = batches.find((b) => b.id === (batchId ?? list[0]?.batchId));
-  const dadakanTitle = batchId && dadakanDateFromKey(batchId) ? shoppingKeyLabel(batchId, batches) : null;
+  const combined = batchId ? combinedDateOf(batchId) : null;
+  const dadakanTitle = combined ? combinedLabel(combined) : batchId && dadakanDateFromKey(batchId) ? shoppingKeyLabel(batchId, batches) : null;
   const qrReady = list.every((o) => qr[o.id]);
 
   useEffect(() => {

@@ -1,9 +1,10 @@
 import { needsDadakanConfirmation } from "./dadakan";
 import { hasPendingCancel } from "./order-rules";
+import { needsNotify } from "./owner-actions";
 import { AWAITING_VERIFICATION } from "./proof/rules";
 import type { Order } from "./types";
 
-type AlertOrder = Pick<Order, "id" | "status" | "paymentStatus"> & Partial<Pick<Order, "cancelRequest" | "proof" | "orderType" | "confirmation">>;
+type AlertOrder = Pick<Order, "id" | "status" | "paymentStatus"> & Partial<Pick<Order, "cancelRequest" | "proof" | "orderType" | "confirmation" | "createdAt" | "delivery" | "isTest">>;
 
 export const ADMIN_TITLE = "Admin · Shop and Bite";
 export const SOUND_KEY = "shopandbite-admin-sound-v1";
@@ -16,8 +17,13 @@ export function needsAction(order: AlertOrder, nowIso?: string | null) {
   return awaitingProof(order) || hasPendingCancel(order) || needsDadakanConfirmation(order, nowIso);
 }
 
-export function needsActionCount(orders: AlertOrder[], nowIso?: string | null) {
-  return orders.filter((o) => needsAction(o, nowIso)).length;
+export function unnotified(order: AlertOrder, nowIso?: string | null) {
+  if (!order.createdAt || !order.delivery || order.isTest) return false;
+  return !!needsNotify(order as Order, nowIso);
+}
+
+export function needsActionCount(orders: AlertOrder[], nowIso?: string | null, options?: { notify?: boolean }) {
+  return orders.filter((o) => needsAction(o, nowIso) || (options?.notify === true && unnotified(o, nowIso))).length;
 }
 
 export function adminTitle(count: number) {

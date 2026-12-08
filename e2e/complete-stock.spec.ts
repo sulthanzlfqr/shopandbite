@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { customer } from "./helpers";
-import { addToCart, approveProof, checkout, customerPage, MENU, openAdminOrder, ownerPage, setJastipStatus, uploadProof } from "./flows";
+import { addToCart, approveProof, checkout, customerPage, MENU, openAdminOrder, ownerPage, setJastipStatus, uploadProof, skipWa } from "./flows";
 import { E2E } from "./env";
 
 const SHORT_ITEM = "Salt Bread Black Sesame";
@@ -20,6 +20,7 @@ test("stok kurang → bagi stok → customer lihat Dapat 1 dari 3", async ({ bro
   await admin.goto(`/admin/shopping/${E2E.batchId}`);
   await admin.getByRole("button", { name: /Mulai belanja/ }).click();
   await admin.getByRole("dialog").getByRole("button", { name: /Ya, mulai/ }).click();
+  await skipWa(admin);
   const tick = admin.getByLabel(`Selesai ${SHORT_ITEM}`);
   await expect(tick).toBeAttached({ timeout: 20_000 });
   const row = admin.locator("div").filter({ has: tick }).filter({ has: admin.getByRole("button", { name: /Habis/ }) }).last();
@@ -34,6 +35,7 @@ test("stok kurang → bagi stok → customer lihat Dapat 1 dari 3", async ({ bro
   await expect(mine.getByRole("radio", { name: "Refund" })).toHaveAttribute("aria-checked", "true");
   await admin.getByTestId("allocate-submit").click();
   await expect(dialog).toHaveCount(0, { timeout: 20_000 });
+  await skipWa(admin, { optional: true });
 
   const drawer = await openAdminOrder(admin, id);
   await expect(drawer.getByTestId("shortage-section")).toBeVisible();

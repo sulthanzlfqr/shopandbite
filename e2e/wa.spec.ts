@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { customer } from "./helpers";
 import { addToCart, approveProof, checkout, customerPage, MENU, openAdminOrder, ownerPage, uploadProof } from "./flows";
 
-test("template WA: konfirmasi customer, Kabari customer setelah verifikasi, preview bisa diedit, log terakhir dikirim", async ({ browser, viewport }) => {
+test("template WA: konfirmasi customer, sheet Kabari customer langsung terbuka setelah verifikasi, preview bisa diedit, log Dikabari", async ({ browser, viewport }) => {
   const page = await customerPage(browser, viewport, customer("wa-tpl"));
   await addToCart(page, MENU.slug, "Pain au Beef & Cheese");
   const id = await checkout(page);
@@ -17,9 +17,11 @@ test("template WA: konfirmasi customer, Kabari customer setelah verifikasi, prev
 
   const admin = await ownerPage(browser, viewport);
   await admin.context().route("https://wa.me/**", (route) => route.fulfill({ status: 200, contentType: "text/plain", body: "ok" }));
-  await approveProof(admin, id);
-  await admin.getByTestId("toast-action").click();
+  await approveProof(admin, id, { keepWa: true });
   const sheet = admin.getByTestId("wa-sheet");
+  await expect(admin.getByRole("dialog", { name: "Kabari customer" })).toBeVisible({ timeout: 20_000 });
+  await expect(admin.getByTestId("wa-skip")).toBeVisible();
+  await expect(admin.getByTestId("wa-copy")).toBeVisible();
   await expect(sheet.locator("[data-template=a-payment-verified]")).toHaveAttribute("aria-checked", "true");
   const text = sheet.getByTestId("wa-text");
   await expect(text).toHaveValue(/sudah kami terima dan verifikasi/);
@@ -30,7 +32,9 @@ test("template WA: konfirmasi customer, Kabari customer setelah verifikasi, prev
   await popup.close();
 
   const drawer = await openAdminOrder(admin, id);
-  await expect(drawer.getByTestId("wa-last")).toContainText("Terakhir dikirim: Pembayaran terverifikasi", { timeout: 20_000 });
+  await expect(drawer.getByTestId("wa-last")).toContainText("Dikabari: Pembayaran terverifikasi", { timeout: 20_000 });
+  await expect(drawer.getByTestId("unnotified-badge")).toHaveCount(0);
+  await expect(drawer.getByTestId("next-step-title")).toHaveText("Mulai belanja");
   await drawer.getByTestId("wa-send").click();
   const options = admin.getByTestId("wa-sheet").getByTestId("wa-template");
   await expect(options.first()).toHaveAttribute("data-template", "a-payment-verified");

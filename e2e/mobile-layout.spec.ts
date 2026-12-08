@@ -4,7 +4,7 @@ import { customer } from "./helpers";
 import { addToCart, checkout, customerPage, ownerPage } from "./flows";
 
 const WIDTHS = [360, 390, 430];
-const ADMIN_PAGES = ["dashboard", "orders", "menu", "products", "restaurants", "batches", "antri", "finance", "payments", "print", "requests", "reviews", "settings", "shopping/b-e2e", "shopping-list", "vouchers", "whatsapp"];
+const ADMIN_PAGES = ["dashboard", "orders", "menu", "products", "restaurants", "batches", "antri", "finance", "payments", "print", "requests", "reviews", "settings", "shopping/b-e2e", "shopping/hari-ini", "shopping-list", "shopping-list?hari=semua", "shopping-list?group=b-e2e", "vouchers", "whatsapp"];
 const SHOTS = process.env.E2E_SHOTS_DIR;
 
 async function overflow(page: Page) {
@@ -69,6 +69,9 @@ test("tata letak mobile 360/390/430: admin, pembayaran, detail order", async ({ 
     await admin.goto(`/admin/orders?open=${encodeURIComponent(id)}`);
     await expect(admin.getByRole("dialog")).toBeVisible({ timeout: 30_000 });
     await check(admin, "admin-order-drawer", width);
+    await admin.getByTestId("wa-send").click();
+    await expect(admin.getByTestId("wa-sheet")).toBeVisible({ timeout: 30_000 });
+    await check(admin, "admin-wa-sheet", width);
   }
   await admin.context().close();
   await page.context().close();

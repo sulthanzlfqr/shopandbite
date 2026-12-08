@@ -14,22 +14,28 @@ export function nextStatus(status: OrderStatus): OrderStatus | null {
 
 export const PACKING_STATUS = nextStatus("shopping") as OrderStatus;
 
+export type KeyMatch = string | ((key: string) => boolean);
+
+export function matchesKey(match: KeyMatch, key: string) {
+  return typeof match === "string" ? key === match : !!key && match(key);
+}
+
 type PlanOrder = Pick<Order, "id" | "batchId" | "status" | "paymentStatus"> & Partial<Pick<Order, "cancelRequest" | "orderType" | "confirmation">>;
 
-export function planStart<T extends PlanOrder>(orders: T[], batchId: string) {
-  const inBatch = orders.filter((o) => orderTypeOf(o) !== "antri" && shoppingKeyOf(o) === batchId && PRE_SHOPPING_STATUSES.includes(o.status));
+export function planStart<T extends PlanOrder>(orders: T[], batchId: KeyMatch) {
+  const inBatch = orders.filter((o) => orderTypeOf(o) !== "antri" && matchesKey(batchId, shoppingKeyOf(o)) && PRE_SHOPPING_STATUSES.includes(o.status));
   const pendingCancel = inBatch.filter((o) => o.cancelRequest?.status === "pending");
   const ready = inBatch.filter((o) => o.cancelRequest?.status !== "pending");
   return {
     start: ready.filter((o) => o.paymentStatus === "paid"),
     unpaid: ready.filter((o) => o.paymentStatus !== "paid" && o.paymentStatus !== "refunded"),
     pendingCancel,
-    shopping: orders.filter((o) => shoppingKeyOf(o) === batchId && o.status === "shopping").length,
+    shopping: orders.filter((o) => matchesKey(batchId, shoppingKeyOf(o)) && o.status === "shopping").length,
   };
 }
 
-export function planFinish<T extends PlanOrder>(orders: T[], batchId: string) {
-  return { finish: orders.filter((o) => orderTypeOf(o) !== "antri" && shoppingKeyOf(o) === batchId && o.status === "shopping"), next: PACKING_STATUS };
+export function planFinish<T extends PlanOrder>(orders: T[], batchId: KeyMatch) {
+  return { finish: orders.filter((o) => orderTypeOf(o) !== "antri" && matchesKey(batchId, shoppingKeyOf(o)) && o.status === "shopping"), next: PACKING_STATUS };
 }
 
 export type ShoppingOrderRef = { orderId: string; customerName: string; createdAt: string; qty: number; orderType?: OrderType; paidAt?: string; fulfilled?: number; modifiers?: string };
@@ -56,14 +62,14 @@ export type ShoppingGroup = {
 
 export function aggregateShopping(
   orders: Order[],
-  batchId: string,
+  batchId: KeyMatch,
   catalog: { restaurants?: Pick<Restaurant, "id" | "name" | "address" | "hours" | "location">[]; products?: Pick<Product, "id" | "unit">[] } = {},
 ): ShoppingGroup[] {
   const restaurants = new Map((catalog.restaurants ?? []).map((r) => [r.id, r]));
   const units = new Map((catalog.products ?? []).map((p) => [p.id, p.unit]));
   const groups = new Map<string, ShoppingGroup>();
   for (const order of orders) {
-    if (shoppingKeyOf(order) !== batchId || order.status !== "shopping") continue;
+    if (orderTypeOf(order) === "antri" || !matchesKey(batchId, shoppingKeyOf(order)) || order.status !== "shopping") continue;
     for (const item of activeItems(order)) {
       const r = restaurants.get(item.restaurantId);
       const group = groups.get(item.restaurantId) ?? {

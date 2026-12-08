@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { customer, pngImage } from "./helpers";
-import { addToCart, approveProof, checkout, customerPage, expectImageLoaded, MENU, openAdminOrder, ownerPage, uploadProof } from "./flows";
+import { addToCart, approveProof, checkout, customerPage, expectImageLoaded, MENU, openAdminOrder, ownerPage, uploadProof, skipWa } from "./flows";
 import { E2E } from "./env";
 
 test("voucher dipakai di checkout dan kecatat di order", async ({ browser, viewport }) => {
@@ -34,9 +34,11 @@ test("batal + refund: customer ajukan, admin setujui, refund ditandai", async ({
 
   const drawer = await openAdminOrder(admin, id);
   await drawer.getByRole("button", { name: /Setujui pembatalan/ }).click();
+  await skipWa(admin);
   await expect(drawer.getByText(/Refund pesanan · pending/)).toBeVisible({ timeout: 20_000 });
   await drawer.getByLabel("Catatan refund").fill("Transfer balik BCA");
   await drawer.getByRole("button", { name: /Sudah direfund/ }).click();
+  await skipWa(admin);
   await expect(drawer.getByText(/Refund pesanan · sudah direfund/)).toBeVisible({ timeout: 20_000 });
 
   await page.goto(`/account/orders/${encodeURIComponent(id)}`);

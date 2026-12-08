@@ -35,7 +35,8 @@ export type AdminOrderAction =
   | { action: "queue-status"; queueStatus: QueueStatus }
   | { action: "queue-notify"; kind: "reminder" | "called" }
   | { action: "rejoin-decision"; approve: boolean }
-  | { action: "wa-log"; templateId: WaTemplateId }
+  | { action: "wa-log"; templateId: WaTemplateId; stockAsk?: { productId: string; deadline: string } }
+  | { action: "wa-manual" }
   | { action: "mark-test"; isTest: boolean };
 
 export type BulkOrderAction = "mark-test" | "unmark-test" | "delete" | "delete-all-test";

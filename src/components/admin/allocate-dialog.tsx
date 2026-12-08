@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, MessageCircle } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { NumberInput } from "@/components/number-input";
 import { EMPTY_REPLACEMENT, ReplacementPicker, replacementDraftError, type ReplacementDraft } from "@/components/admin/replacement-picker";
@@ -14,6 +14,8 @@ import { allocationError, allocationRank, defaultAllocation, shortageRefundFor, 
 import type { ShoppingItem } from "@/lib/shopping";
 import { useStore } from "@/lib/store";
 import type { Order } from "@/lib/types";
+import { stockAskLabel, stockAskStatus } from "@/lib/owner-actions";
+import { useNowMs } from "@/lib/use-mounted";
 
 type RowDraft = { mode: "refund" | "substitute"; subQty: number | null; replacement: ReplacementDraft };
 
@@ -21,6 +23,7 @@ const EMPTY_ROW: RowDraft = { mode: "refund", subQty: null, replacement: EMPTY_R
 
 export function AllocateDialog({ batchId, item, initialBought, onClose }: { batchId: string; item: ShoppingItem; initialBought: number; onClose: () => void }) {
   const { products, orders, restaurants, notify } = useStore();
+  const nowMs = useNowMs();
   const refs: AllocationOrder[] = useMemo(
     () => item.orders.map((o) => ({ orderId: o.orderId, customerName: o.customerName, qty: o.qty, orderType: o.orderType ?? "batch", paidAt: o.paidAt ?? o.createdAt, createdAt: o.createdAt })).sort(allocationRank),
     [item.orders],
@@ -79,8 +82,9 @@ export function AllocateDialog({ batchId, item, initialBought, onClose }: { batc
     try {
       const res = await allocateStock(batchId, { productId: item.productId, bought, allocations: payload });
       const shortIds = payload.filter((p) => p.qty < (refs.find((o) => o.orderId === p.orderId)?.qty ?? 0)).map((p) => p.orderId);
-      notify(`Stok ${item.name} dibagi ke ${res.updated} pesanan`, shortIds.length ? { label: "Kabari customer", run: () => openWaSheet({ orderIds: shortIds, templateId: "a-shortage" }) } : undefined);
+      notify(`Stok ${item.name} dibagi ke ${res.updated} pesanan`);
       onClose();
+      if (shortIds.length) openWaSheet({ orderIds: shortIds, templateId: "a-shortage", followUp: true });
     } catch (err) {
       setError(errorMessage(err, "Gagal menyimpan pembagian stok."));
     } finally {
@@ -126,6 +130,20 @@ export function AllocateDialog({ batchId, item, initialBought, onClose }: { batc
                     <NumberInput id={`alloc-${o.orderId}`} value={alloc[o.orderId] ?? null} min={0} max={o.qty} required onValueChange={(v) => setAlloc((a) => ({ ...a, [o.orderId]: v }))} />
                   </div>
                 </div>
+                {p.short > 0 && (() => {
+                  const order = orders.find((x) => x.id === o.orderId);
+                  const orderItem = order?.items.find((i) => i.productId === item.productId);
+                  if (!order || !orderItem) return null;
+                  const ask = stockAskStatus(order, orderItem, nowMs);
+                  return (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <button type="button" data-testid="stock-ask" className="btn-primary btn-sm min-h-11 !bg-green" onClick={() => openWaSheet({ orderIds: [o.orderId], templateId: "a-stock-ask", stockAsk: { productId: item.productId, shortQty: p.short } })}>
+                        <MessageCircle className="size-4" /> Chat customer soal stok
+                      </button>
+                      <span data-testid="stock-ask-status" data-state={ask.state} className={cn("rounded-full border-2 border-ink px-2 py-0.5 text-[11px] font-bold", ask.state === "waiting" ? "bg-yellow" : ask.state === "overdue" ? "bg-red-100" : "bg-paper")}>{stockAskLabel(ask)}</span>
+                    </div>
+                  );
+                })()}
                 {p.short > 0 && (
                   <div className="mt-2 space-y-2 text-sm">
                     <p className="font-semibold">Kurang {p.short}. Penanganan:</p>
