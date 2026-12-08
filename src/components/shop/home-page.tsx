@@ -21,10 +21,10 @@ import { UrgentOrderNote } from "@/components/shop/urgent-order-note";
 import { HomeReviews } from "@/components/shop/home-reviews";
 import { HomeJasaAntri } from "@/components/shop/home-jasa-antri";
 import { InstagramIcon, StampBadge } from "@/components/brand";
-import { MenuItemCard, RestaurantCard, RestaurantCover, RestaurantLogo } from "@/components/shop/restaurant-bits";
+import { RestaurantCard, RestaurantCover, RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { BatchStatusBadge, SectionHeading, Sticker } from "@/components/ui";
 import { categoryCountLabel, categoryHref, categoryStats, FOOD_CATEGORIES } from "@/lib/food-categories";
-import { batchLabel, getAvailability, isPurchasable, openBatches } from "@/lib/availability";
+import { batchLabel, openBatches } from "@/lib/availability";
 import { CONTACT, instagramUrl } from "@/lib/config";
 import { cn, formatDay, shortDate } from "@/lib/format";
 import { useStore } from "@/lib/store";
@@ -71,19 +71,6 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
   const pct = active ? Math.min(100, Math.round((filled / active.capacity) * 100)) : 0;
   const catStats = useMemo(() => categoryStats(restaurants, products), [restaurants, products]);
   const heroCategories = FOOD_CATEGORIES.filter((c) => catStats[c.name].restaurants > 0).slice(0, 5);
-
-  const groups = restaurants.map((r) =>
-    products
-      .filter((p) => p.restaurantId === r.id && p.isAvailable)
-      .sort((a, b) => Number(!!b.popular) - Number(!!a.popular))
-      .slice(0, 2)
-      .sort((a, b) => Number(isPurchasable(getAvailability(b, batches, undefined, r, acceptDadakan))) - Number(isPurchasable(getAvailability(a, batches, undefined, r, acceptDadakan))))
-      .map((p) => ({ p, r })),
-  );
-  const popular: { p: (typeof products)[number]; r: (typeof restaurants)[number] }[] = [];
-  for (let i = 0; popular.length < 12 && groups.some((g) => g[i]); i++) {
-    for (const g of groups) if (g[i] && popular.length < 12) popular.push(g[i]);
-  }
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -190,7 +177,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
         </div>
       </section>
 
-      <section className="border-b-2 border-ink bg-paper py-16 lg:py-24">
+      <section data-testid="home-restaurants" className="border-b-2 border-ink bg-cream py-16 lg:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <SectionHeading
             kicker="Tempat favorit"
@@ -208,7 +195,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
               </div>
             ))}
           </div>
-          <div className="mt-8 flex flex-col items-start gap-3 rounded-xl border-2 border-dashed border-ink bg-cream p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mt-8 flex flex-col items-start gap-3 rounded-xl border-2 border-dashed border-ink bg-paper p-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="font-display text-lg font-bold">Resto favoritmu belum ada?</p>
               <p className="text-sm text-ink/70">Request aja, terus ajak temen vote biar cepet masuk batch.</p>
@@ -220,21 +207,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
         </div>
       </section>
 
-      {popular.length > 0 && (
-        <section className="border-b-2 border-ink py-16 lg:py-24">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <SectionHeading kicker="Menu andalan" title={<>Satu gigitan dari <span className="text-pink-deep">tiap resto</span></>} />
-            <div className="mt-10 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 lg:gap-6 [&>*]:min-w-0">
-              {popular.slice(0, popular.length - (popular.length % 2)).map(({ p, r }) => (
-                <MenuItemCard key={p.id} product={p} restaurant={r} layout="tile" />
-              ))}
-            </div>
-            <p className="mt-6 text-xs text-ink/55">Harga ikut menu toko dan bisa berubah sewaktu-waktu. Biaya jasa ditulis terpisah.</p>
-          </div>
-        </section>
-      )}
-
-      <section className="border-b-2 border-ink bg-paper py-16 lg:py-24">
+      <section data-testid="home-categories" className="border-b-2 border-ink bg-paper py-16 lg:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <SectionHeading kicker="Kategori" title="Mau ngemil apa hari ini?" />
           <div className="mt-10 grid grid-cols-2 border-t-2 border-l-2 border-ink md:grid-cols-3">

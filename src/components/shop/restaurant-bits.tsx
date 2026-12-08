@@ -114,7 +114,7 @@ export function RestaurantCard({ restaurant, compact }: { restaurant: Restaurant
   );
 }
 
-export function MenuItemCard({ product, restaurant, layout = "row" }: { product: Product; restaurant?: Restaurant; layout?: "row" | "tile" }) {
+export function MenuItemCard({ product, restaurant }: { product: Product; restaurant?: Restaurant }) {
   const { batches, addToCart, cart, setQty, removeFromCart, paymentSettings, setCartModifiers } = useStore();
   const [picking, setPicking] = useState<"add" | "edit" | null>(null);
   const hasModifiers = (product.modifiers?.length ?? 0) > 0;
@@ -167,29 +167,6 @@ export function MenuItemCard({ product, restaurant, layout = "row" }: { product:
         {availability === "sold-out" ? "Lagi habis" : optionLabel}
       </span>
     );
-
-  if (layout === "tile") {
-    return (
-      <article className="flex h-full flex-col overflow-hidden rounded-xl border-2 border-ink bg-paper">
-        <div className="relative">
-          <FoodImage src={product.image} alt={product.name} label={product.name} tone={restaurant?.tone} className={cn("aspect-[4/3] w-full border-b-2 border-ink", availability === "sold-out" && "grayscale")} />
-          <span className="absolute top-2.5 left-2.5">{badge}</span>
-        </div>
-        <div className="flex flex-1 flex-col p-3.5">
-          {restaurant && <p className="text-[11px] font-bold tracking-wider text-pink-deep uppercase">{restaurant.name}</p>}
-          <h3 className="mt-0.5 font-display text-base leading-tight font-bold">{product.name}</h3>
-          <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2">
-            <span className="font-display text-lg font-bold tabular-nums">{rupiah(product.price)}</span>
-            <span className="text-xs text-ink/60">{feeLabel(product)}</span>
-          </p>
-          {hint}
-          {modifierNote}
-          <div className="mt-auto pt-3 [&>*]:w-full [&>div]:justify-between">{control}</div>
-        </div>
-        {picker}
-      </article>
-    );
-  }
 
   return (
     <article className="flex gap-3.5 py-4 sm:gap-5">

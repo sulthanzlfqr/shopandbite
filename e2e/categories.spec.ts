@@ -76,6 +76,35 @@ test("kategori beranda dihitung dari menu aktif, kartu buka halaman resto terfil
   await expect(page.getByRole("button", { name: "Minuman", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
+test("beranda tanpa Menu andalan: urutan seksi rapi, data produk ramping, tidak melebar", async ({ page, isMobile }) => {
+  const ps = await db().collection("products").get();
+  const described = ps.docs.map((d) => d.data() as Product).find((p) => (p.description ?? "").length > 20);
+  expect(described, "seed punya menu berdeskripsi").toBeTruthy();
+  const res = await page.goto("/");
+  const html = (await res?.text()) ?? "";
+  expect(html).not.toContain(described!.description);
+  await expect(page.getByText("Menu andalan")).toHaveCount(0);
+  await expect(page.getByText("Satu gigitan dari tiap resto")).toHaveCount(0);
+
+  const restaurants = page.getByTestId("home-restaurants");
+  const categories = page.getByTestId("home-categories");
+  await expect(restaurants.getByRole("link", { name: /menu bisa dipesan|Batch berikutnya|Lagi tutup/ }).first()).toBeVisible();
+  const order = await page.locator("main section").evaluateAll((els) => els.map((e) => [e.getAttribute("data-testid"), getComputedStyle(e).backgroundColor]));
+  const ri = order.findIndex(([id]) => id === "home-restaurants");
+  expect(order[ri + 1][0]).toBe("home-categories");
+  for (let i = 1; i < order.length; i++) expect(order[i][1], `seksi ${i} beda warna dengan sebelumnya`).not.toBe(order[i - 1][1]);
+  await expect(categories).toBeVisible();
+
+  const widths = isMobile ? [360, 390, 430] : [1280, 1440];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: isMobile ? 844 : 900 });
+    await page.goto("/");
+    await restaurants.scrollIntoViewIfNeeded();
+    expect(await noOverflow(page), `beranda melebar di ${width}px`).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: test.info().outputPath(`home-${width}.png`), fullPage: true });
+  }
+});
+
 test("tandai menu Viral di admin langsung bikin kartu Viral Food aktif di beranda", async ({ browser, viewport, page }) => {
   test.skip(test.info().project.name !== "desktop", "cukup sekali, nulis data bersama");
   const admin = await ownerPage(browser, viewport);
