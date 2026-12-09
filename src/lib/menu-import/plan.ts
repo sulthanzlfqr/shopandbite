@@ -1,11 +1,12 @@
-import { DEFAULT_FEE_RULE, DRINK_FEE, resolveFee } from "../fees";
+import { DEFAULT_FEE_RULE, DRINK_FEE, feeGroupId, resolveFee, validateFeeGroups } from "../fees";
+import { DEFAULT_TAX_RATE, restaurantTax } from "../tax";
 import { productBaseCategory } from "../food-categories";
 import { slugify } from "../format";
 import { modifierSlug, validateModifierGroups } from "../modifiers";
 import { DAY_KEYS, type OpeningHours } from "../opening-hours";
 import { nextPosition } from "../positions";
 import { normalizeInstagram } from "../restaurant-info";
-import type { Batch, FeeRule, FoodCategory, ModifierGroup, Product, Restaurant } from "../types";
+import type { Batch, FeeGroup, FeeRule, FoodCategory, ModifierGroup, Product, Restaurant, RestaurantTax } from "../types";
 import { normalizeName, type MenuImport, type MenuImportModifier, type MenuImportProduct } from "./schema";
 
 export type FieldChange = { field: string; label: string; before: unknown; after: unknown };
@@ -70,6 +71,9 @@ const LABEL: Record<string, string> = {
   openingHours: "Jam buka",
   feeRule: "Biaya jasa resto",
   bundleFee: "Biaya jasa bundling",
+  tax: "PPN",
+  feeGroups: "Grup biaya jasa",
+  feeGroupId: "Grup biaya jasa",
   menuCategories: "Seksi menu",
 };
 
@@ -91,6 +95,27 @@ export function toFeeRule(fee: NonNullable<MenuImport["restaurant"]["fee"]>): Fe
   if (fee.minQty && fee.minQty > 1) rule.minQty = fee.minQty;
   if (fee.boxMultiple && fee.boxMultiple > 1) rule.boxMultiple = fee.boxMultiple;
   return rule;
+}
+
+export function toTax(tax: NonNullable<MenuImport["restaurant"]["tax"]>): RestaurantTax {
+  return { pricesIncludeTax: tax.pricesIncludeTax, rate: typeof tax.rate === "number" ? Math.round(tax.rate * 10000) / 10000 : DEFAULT_TAX_RATE };
+}
+
+export function toFeeGroups(groups: NonNullable<MenuImport["restaurant"]["feeGroups"]>, existing: FeeGroup[] = []): FeeGroup[] {
+  const ids: string[] = [];
+  const draft = groups.map((g) => {
+    const match = existing.find((x) => normalizeName(x.name) === normalizeName(g.name));
+    const id = match && !ids.includes(match.id) ? match.id : feeGroupId(g.name, [...ids, ...existing.map((x) => x.id)]);
+    ids.push(id);
+    return { id, name: g.name.trim(), unit: g.unit, tiers: g.tiers.map((t) => ({ minQty: t.minQty, amount: t.amount })) };
+  });
+  const valid = validateFeeGroups(draft);
+  return "error" in valid ? [] : valid;
+}
+
+function groupIdByName(groups: FeeGroup[] | undefined, name: string | null | undefined) {
+  if (!name) return undefined;
+  return (groups ?? []).find((g) => normalizeName(g.name) === normalizeName(name))?.id;
 }
 
 function cleanFeeRule(rule: FeeRule | undefined) {
@@ -268,6 +293,8 @@ function compute(data: MenuImport, ctx: ImportContext, newId: (prefix: string) =
     target.feeRule = toFeeRule(src.fee);
     if (src.fee.bundleAmount !== undefined && src.fee.bundleAmount !== null) target.bundleFee = src.fee.bundleAmount > 0 ? src.fee.bundleAmount : null;
   }
+  if (src.tax) target.tax = toTax(src.tax);
+  if (src.feeGroups) target.feeGroups = toFeeGroups(src.feeGroups, existing?.feeGroups ?? []);
 
   const rChanges: FieldChange[] = [];
   const restaurantPatch: Doc = {};
@@ -280,8 +307,11 @@ function compute(data: MenuImport, ctx: ImportContext, newId: (prefix: string) =
   if (existing) {
     if (match.by !== "name" && normalizeName(existing.name) !== normalizeName(src.name)) rWarnings.push(`Nama di JSON "${src.name}", nama resto tetap "${existing.name}".`);
     if (src.slug && src.slug !== existing.slug) rWarnings.push(`Slug di JSON "${src.slug}" beda, slug resto tetap "${existing.slug}".`);
-    const current: Doc = { ...existing, feeRule: cleanFeeRule(existing.feeRule) ?? undefined };
-    diff(target, current, ["instagram", "category", "address", "description", "openingHours", "feeRule", "bundleFee"], restaurantPatch, restaurantBefore, restaurantUnset, rChanges);
+    const current: Doc = { ...existing, feeRule: cleanFeeRule(existing.feeRule) ?? undefined, tax: existing.tax ? restaurantTax(existing) : undefined, feeGroups: existing.feeGroups?.length ? existing.feeGroups : undefined };
+    if (target.feeGroups && (target.feeGroups as FeeGroup[]).length === 0 && current.feeGroups === undefined) delete target.feeGroups;
+    diff(target, current, ["instagram", "category", "address", "description", "openingHours", "feeRule", "bundleFee", "tax", "feeGroups"], restaurantPatch, restaurantBefore, restaurantUnset, rChanges);
+    if (restaurantPatch.tax && existing.tax) restaurantBefore.tax = existing.tax;
+    if (restaurantPatch.feeGroups && existing.feeGroups) restaurantBefore.feeGroups = existing.feeGroups;
     if (restaurantPatch.feeRule && existing.feeRule) restaurantBefore.feeRule = existing.feeRule;
     nextRestaurant = { ...existing, ...(restaurantPatch as Partial<Restaurant>) };
   } else {
@@ -315,11 +345,13 @@ function compute(data: MenuImport, ctx: ImportContext, newId: (prefix: string) =
       position: nextPosition(ctx.restaurants),
       feeRule: (target.feeRule as FeeRule | undefined) ?? { ...DEFAULT_FEE_RULE },
       bundleFee: (target.bundleFee as number | null | undefined) ?? null,
+      ...(target.tax ? { tax: target.tax as RestaurantTax } : {}),
+      feeGroups: (target.feeGroups as FeeGroup[] | undefined) ?? [],
     };
     nextRestaurant = restaurantDoc;
-    for (const f of ["name", "slug", "category", "instagram", "address", "description", "openingHours", "feeRule", "bundleFee"]) {
+    for (const f of ["name", "slug", "category", "instagram", "address", "description", "openingHours", "feeRule", "bundleFee", "tax", "feeGroups"]) {
       const v = (restaurantDoc as unknown as Doc)[f];
-      if (v !== null && v !== "" && v !== undefined) rChanges.push({ field: f, label: LABEL[f] ?? f, before: null, after: v });
+      if (v !== null && v !== "" && v !== undefined && !(Array.isArray(v) && v.length === 0)) rChanges.push({ field: f, label: LABEL[f] ?? f, before: null, after: v });
     }
   }
 
@@ -350,6 +382,8 @@ function compute(data: MenuImport, ctx: ImportContext, newId: (prefix: string) =
     } else if (p.modifiers && p.modifiers.length === 0 && ex?.modifiers?.length) warnings.push("Varian kosong di JSON, varian lama dipertahankan.");
 
     const chosenCategory = p.category ?? null;
+    const groupId = groupIdByName(nextRestaurant.feeGroups, p.feeGroup);
+    if (p.feeGroup && !groupId) warnings.push(`Grup biaya jasa "${p.feeGroup}" gak ada di resto ini, diabaikan.`);
 
     if (!ex) {
       const section = sectionFor(p, isDrink, chosenCategory, sections, nextRestaurant);
@@ -366,6 +400,7 @@ function compute(data: MenuImport, ctx: ImportContext, newId: (prefix: string) =
         jastipFee: 0,
         feeUnit: "pcs",
         feeOverride: feeOverride ?? null,
+        ...(groupId ? { feeGroupId: groupId } : {}),
         isBundle: p.isBundle ?? false,
         isDrink,
         category: section,
@@ -402,6 +437,7 @@ function compute(data: MenuImport, ctx: ImportContext, newId: (prefix: string) =
     else if (isDrink && !ex.isDrink) t.isDrink = true;
     if (p.isBundle !== undefined && p.isBundle !== null) t.isBundle = p.isBundle;
     if (feeOverride) t.feeOverride = feeOverride;
+    if (groupId) t.feeGroupId = groupId;
     if (modifiers) t.modifiers = modifiers;
     const draft = { ...ex, ...(t as Partial<Product>) };
     const currentCat = productBaseCategory(ex, existing ?? nextRestaurant);
@@ -413,7 +449,8 @@ function compute(data: MenuImport, ctx: ImportContext, newId: (prefix: string) =
     const before: Doc = {};
     const unset: string[] = [];
     const changes: FieldChange[] = [];
-    diff(t, ex as unknown as Doc, ["name", "price", "category", "description", "isDrink", "isBundle", "feeOverride", "modifiers"], patch, before, unset, changes);
+    diff(t, ex as unknown as Doc, ["name", "price", "category", "description", "isDrink", "isBundle", "feeOverride", "feeGroupId", "modifiers"], patch, before, unset, changes);
+
     if ("foodCategory" in t && !same(t.foodCategory, ex.foodCategory)) {
       patch.foodCategory = t.foodCategory;
       if (ex.foodCategory === undefined) unset.push("foodCategory");

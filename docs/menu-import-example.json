@@ -12,7 +12,11 @@
       "mon": "08:00-20:00", "tue": "08:00-20:00", "wed": "08:00-20:00",
       "thu": "08:00-20:00", "fri": "08:00-20:00", "sat": "08:00-20:00", "sun": "tutup"
     },
-    "fee": { "amount": 20000, "unit": "box", "minQty": null, "boxMultiple": null, "bundleAmount": null }
+    "fee": { "amount": 20000, "unit": "box", "minQty": null, "boxMultiple": null, "bundleAmount": null },
+    "tax": { "pricesIncludeTax": true, "rate": 0.11 },
+    "feeGroups": [
+      { "name": "Cup", "unit": "cup", "tiers": [ { "minQty": 1, "amount": 15000 }, { "minQty": 4, "amount": 10000 } ] }
+    ]
   },
   "products": [
     {
@@ -41,6 +45,7 @@
       "price": 25000,
       "category": "Minuman",
       "isDrink": true,
+      "feeGroup": "Cup",
       "modifiers": [
         { "name": "Suhu", "required": true, "multiple": false,
           "options": [ { "name": "Panas", "price": 0 }, { "name": "Dingin", "price": 0 } ] },

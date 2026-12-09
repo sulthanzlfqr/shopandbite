@@ -20,6 +20,8 @@ Aturan:
    - "address", "description": null kalau gak ada di foto.
    - "openingHours": objek mon, tue, wed, thu, fri, sat, sun. Isinya "HH:MM-HH:MM" (24 jam) atau "tutup". Kalau jam buka gak ada di foto, isi null untuk seluruh openingHours.
    - "fee": isi null, kecuali aku sebutkan biaya jasanya. Kalau diisi: "amount" angka rupiah, "unit" salah satu dari ${FEE_UNITS.map((u) => `"${u}"`).join(", ")}, "minQty", "boxMultiple", "bundleAmount" angka atau null.
+   - "tax": isi null kalau gak tahu. Kalau di foto ada tulisan harga belum termasuk PPN/pajak (contoh "+PPN 11%" atau "harga belum termasuk pajak"), isi { "pricesIncludeTax": false, "rate": 0.11 } dengan rate sesuai tulisan (0.11 = 11%). Kalau tertulis harga sudah termasuk pajak, isi { "pricesIncludeTax": true, "rate": 0.11 }.
+   - "feeGroups": isi [] kalau gak tahu. Isi cuma kalau foto menu atau info dari aku menyebut biaya jasa beda per ukuran atau jumlah (contoh cup Rp15.000, mulai 4 cup Rp10.000). Tiap grup: "name" (contoh "Cup", "Botol liter", "Box"), "unit" salah satu satuan di atas, "tiers": [{ "minQty", "amount" }] urut minQty naik dan tier pertama minQty 1.
 4. "products": satu item untuk tiap menu yang bisa dibeli.
    - "name": nama menu persis seperti di foto, rapikan huruf besar-kecilnya.
    - "price": angka bulat rupiah tanpa titik atau huruf. Tulis 25000, bukan "25k" atau "Rp 25.000".
@@ -28,6 +30,8 @@ Aturan:
    - "description": null kalau gak ada di foto. Jangan mengarang deskripsi.
    - "isBundle": true untuk paket isi beberapa menu.
    - "feeOverride": null.
+   - "feeGroup": nama grup dari "feeGroups" yang dipakai menu ini (contoh "Cup"). null kalau gak ada grup atau gak tahu.
+
    - Kalau satu menu punya beberapa rasa atau ukuran dengan harga SAMA, jadikan satu produk dengan "modifiers". Kalau harganya BEDA, jadikan produk terpisah.
    - "modifiers": daftar grup pilihan. Tiap grup: "name", "required" (true kalau wajib pilih), "multiple" (true kalau boleh pilih lebih dari satu), "showIf" (opsional, contoh { "Suhu": "Dingin" } supaya grup Es cuma muncul kalau pilih Dingin), "options": [{ "name", "price" }] dengan price = harga tambahan (0 kalau gratis). Kalau gak ada pilihan, isi [].
    - "needsReview": true kalau tulisannya buram, harganya gak jelas, atau kamu gak yakin. Tetap masukkan menunya, jangan menebak harga.
