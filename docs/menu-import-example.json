@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "mode": "merge",
+  "restaurant": {
+    "name": "Tji Laki 9",
+    "slug": "tji-laki-9",
+    "instagram": "tjilaki9",
+    "category": "Dessert",
+    "address": "Jl. Cilaki No.9, Bandung",
+    "description": "Toko bolu & kue",
+    "openingHours": {
+      "mon": "08:00-20:00", "tue": "08:00-20:00", "wed": "08:00-20:00",
+      "thu": "08:00-20:00", "fri": "08:00-20:00", "sat": "08:00-20:00", "sun": "tutup"
+    },
+    "fee": { "amount": 20000, "unit": "box", "minQty": null, "boxMultiple": null, "bundleAmount": null }
+  },
+  "products": [
+    {
+      "name": "Bolu Pisang Kacang",
+      "price": 140000,
+      "category": "Dessert",
+      "description": null,
+      "isDrink": false,
+      "isBundle": false,
+      "feeOverride": null,
+      "modifiers": [],
+      "needsReview": false
+    },
+    {
+      "name": "Bolu Potong",
+      "price": 25000,
+      "category": "Dessert",
+      "isDrink": false,
+      "modifiers": [
+        { "name": "Varian butter", "required": true, "multiple": false,
+          "options": [ { "name": "Cinnamon", "price": 0 }, { "name": "Vanilla", "price": 0 }, { "name": "Strawberry", "price": 0 } ] }
+      ]
+    },
+    {
+      "name": "Matcha Susu",
+      "price": 25000,
+      "category": "Minuman",
+      "isDrink": true,
+      "modifiers": [
+        { "name": "Suhu", "required": true, "multiple": false,
+          "options": [ { "name": "Panas", "price": 0 }, { "name": "Dingin", "price": 0 } ] },
+        { "name": "Es", "required": false, "multiple": false, "showIf": { "Suhu": "Dingin" },
+          "options": [ { "name": "Normal", "price": 0 }, { "name": "Less ice", "price": 0 } ] }
+      ]
+    }
+  ]
+}

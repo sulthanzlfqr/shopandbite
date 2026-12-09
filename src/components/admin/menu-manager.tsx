@@ -3,8 +3,9 @@
 import { useMemo, useState } from "react";
 import { ModifierEditor } from "@/components/admin/modifier-editor";
 import { validateModifierGroups } from "@/lib/modifiers";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { FileJson, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { ImageCropUpload, useImageSession } from "@/components/admin/image-crop-upload";
 import { FoodImage } from "@/components/food-image";
@@ -74,9 +75,14 @@ export function MenuManager() {
         kicker="Menu management"
         title="Menu"
         actions={
-          <button type="button" className="btn-primary btn-sm min-h-11" disabled={!restaurant} onClick={() => setEditing(blank())}>
-            <Plus className="size-4" /> Add menu item
-          </button>
+          <>
+            <Link href="/admin/menu/import" className="btn-ghost btn-sm min-h-11">
+              <FileJson className="size-4" /> Import menu (JSON)
+            </Link>
+            <button type="button" className="btn-primary btn-sm min-h-11" disabled={!restaurant} onClick={() => setEditing(blank())}>
+              <Plus className="size-4" /> Add menu item
+            </button>
+          </>
         }
       />
 
