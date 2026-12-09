@@ -11,6 +11,8 @@ import { FoodImage } from "@/components/food-image";
 import { AvailabilityBadge } from "@/components/ui";
 import { getAvailability, isPurchasable, productAvailabilityView } from "@/lib/availability";
 import { feeLabel } from "@/lib/fees";
+import { restaurantBatchLabel } from "@/lib/batch-status";
+import { useBatchState } from "@/components/shop/batch-deadline";
 import { cn, initials, rupiah } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import type { Product, Restaurant } from "@/lib/types";
@@ -62,6 +64,7 @@ export function RestaurantCard({ restaurant, compact }: { restaurant: Restaurant
   const menu = products.filter((p) => p.restaurantId === restaurant.id);
   const buyable = menu.filter((p) => isPurchasable(getAvailability(p, batches, undefined, restaurant, flexibleOrdering(paymentSettings)))).length;
   const preview = (menu.filter((p) => p.popular).length ? menu.filter((p) => p.popular) : menu).slice(0, 2);
+  const idleLabel = restaurantBatchLabel(useBatchState());
 
   return (
     <Link
@@ -88,7 +91,7 @@ export function RestaurantCard({ restaurant, compact }: { restaurant: Restaurant
             restaurant.isAvailable && buyable > 0 ? "bg-green text-ink" : "bg-paper text-ink/70",
           )}
         >
-          {restaurant.isAvailable ? (buyable > 0 ? `${buyable} menu bisa dipesan` : "Batch berikutnya") : "Lagi tutup"}
+          {restaurant.isAvailable ? (buyable > 0 ? `${buyable} menu bisa dipesan` : idleLabel) : "Lagi tutup"}
         </span>
         {!compact && <p className="mt-3 line-clamp-2 text-sm text-ink/70">{restaurant.description}</p>}
         {restaurant.instagram && (

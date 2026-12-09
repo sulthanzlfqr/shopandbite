@@ -102,7 +102,7 @@ describe("label ketersediaan di kartu menu", () => {
 
   it("acceptDadakan false dan gak ada batch: belum ada jadwal, tombol mati", () => {
     const option = productOrderOption(product({ restaurantId: "r-merak" }), merak, [batch], false);
-    assert.equal(orderOptionLabel(option), "Belum ada jadwal");
+    assert.equal(orderOptionLabel(option), "Belum ada batch buka buat menu ini");
     assert.equal(canAddToCart(option), false);
   });
 

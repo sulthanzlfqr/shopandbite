@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search, X } from "lucide-react";
 import { RestaurantCard } from "@/components/shop/restaurant-bits";
@@ -9,6 +9,16 @@ import { categoryCountLabel, categoryStats, FOOD_CATEGORIES, parseCategoryParam,
 import { cn } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import type { FoodCategory, Restaurant } from "@/lib/types";
+
+function ParamsSync({ onSync }: { onSync: (q: string, category: FoodCategory | "all") => void }) {
+  const params = useSearchParams();
+  const pq = params.get("q") ?? "";
+  const pc = parseCategoryParam(params) ?? "all";
+  useEffect(() => {
+    onSync(pq, pc);
+  }, [pq, pc, onSync]);
+  return null;
+}
 
 function Row({ title, note, items }: { title: string; note?: string; items: Restaurant[] }) {
   if (!items.length) return null;
@@ -28,26 +38,20 @@ function Row({ title, note, items }: { title: string; note?: string; items: Rest
 }
 
 export function RestaurantsPage() {
-  const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
   const { restaurants, products } = useStore();
   const [query, setQuery] = useState("");
   const [category, setCategoryState] = useState<FoodCategory | "all">("all");
 
-  const pq = params.get("q") ?? "";
-  const pc = parseCategoryParam(params);
-  const key = `${pq}|${pc ?? ""}`;
-  const [lastKey, setLastKey] = useState<string | null>(null);
-  if (lastKey !== key) {
-    setLastKey(key);
-    setQuery(pq);
-    setCategoryState(pc ?? "all");
-  }
+  const [onSync] = useState(() => (q: string, c: FoodCategory | "all") => {
+    setQuery(q);
+    setCategoryState(c);
+  });
 
   const setCategory = (next: FoodCategory | "all") => {
     setCategoryState(next);
-    const qs = new URLSearchParams(params.toString());
+    const qs = new URLSearchParams(window.location.search);
     qs.delete("category");
     const slug = FOOD_CATEGORIES.find((c) => c.name === next)?.slug;
     if (slug) qs.set("kategori", slug);
@@ -86,6 +90,9 @@ export function RestaurantsPage() {
 
   return (
     <div className="pb-24 md:pb-0">
+      <Suspense fallback={null}>
+        <ParamsSync onSync={onSync} />
+      </Suspense>
       <section className="grid-pink border-b-2 border-ink">
         <div className="mx-auto max-w-7xl px-4 pt-10 pb-8 sm:px-6 lg:px-8 lg:pt-14">
           <div className="max-w-2xl rounded-xl border-2 border-ink bg-cream p-5 shadow-hard sm:p-7">

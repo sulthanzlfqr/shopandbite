@@ -41,6 +41,10 @@ test("kategori beranda dihitung dari menu aktif, kartu buka halaman resto terfil
   for (const c of FOOD_CATEGORIES) {
     const card = section.locator(`[data-testid="category-card"][data-category="${c.slug}"]`);
     const s = stats[c.name];
+    if (c.name === "Viral Food" && s.restaurants === 0) {
+      await expect(card, "kartu Viral Food disembunyikan kalau belum ada yang viral").toHaveCount(0);
+      continue;
+    }
     await expect(card.getByTestId("category-count")).toHaveText(s.restaurants > 0 ? categoryCountLabel(s) : "Segera hadir");
     if (s.restaurants === 0) {
       await expect(card).toHaveAttribute("aria-disabled", "true");
@@ -116,7 +120,7 @@ test("tandai menu Viral di admin langsung bikin kartu Viral Food aktif di berand
     const card = page.locator('[data-testid="category-card"][data-category="viral-food"]');
     await expect.poll(async () => {
       await page.goto("/");
-      return card.getByTestId("category-count").innerText();
+      return (await card.count()) ? card.getByTestId("category-count").innerText() : "";
     }, { timeout: 30_000 }).toBe(categoryCountLabel(stats["Viral Food"]));
     await card.click();
     await page.waitForURL(/kategori=viral-food/);

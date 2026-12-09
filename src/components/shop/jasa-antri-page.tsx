@@ -9,9 +9,9 @@ import { NumberInput } from "@/components/number-input";
 import { PaymentPicker } from "@/components/payment-picker";
 import { ModifierPicker } from "@/components/shop/modifier-picker";
 import { EmptyState, SummaryRow } from "@/components/ui";
+import { AntriPriceTable, AntriRules, AntriSteps } from "@/components/shop/home-jasa-antri";
 import { errorMessage } from "@/lib/api";
 import { antriDateRange, antriTerms, ANTRI_TERMS_VERSION, CUSTOM_PLACE_ID, customQueuePlace, parseCustomPlace, placeMenu, pricePreOrder, queuePrice } from "@/lib/antri";
-import { useQueuePlaces } from "@/lib/data/queue-places";
 import { cn, formatDay, normalizePhone, rupiah } from "@/lib/format";
 import { instagramUrl } from "@/lib/config";
 import { chooseModifiers, modifierLabel, type ModifierSelection } from "@/lib/modifiers";
@@ -70,6 +70,18 @@ function PlaceCard({ place, selected, onSelect }: { place: QueuePlace; selected:
   );
 }
 
+function PlaceSummary({ place }: { place: QueuePlace }) {
+  const hours = place.openingHours ? summarizeHours(place.openingHours) : null;
+  return (
+    <li data-testid="antri-place" className="flex flex-col gap-1 rounded-xl border-2 border-ink bg-paper p-4">
+      <span className="font-display text-lg font-bold">{place.name}</span>
+      {place.address && <span className="flex items-start gap-1.5 text-xs text-ink/70"><MapPin className="mt-0.5 size-3.5 shrink-0" /> {place.address}</span>}
+      {hours && <span className="flex items-start gap-1.5 text-xs text-ink/70"><Clock className="mt-0.5 size-3.5 shrink-0" /> {hours}</span>}
+      <span className="flex items-center gap-1.5 text-xs text-ink/70"><Users className="size-3.5" /> Maks {place.maxPeople} orang{place.preOrder.enabled ? ` · pre-order ${place.preOrder.required ? "wajib" : "opsional"}` : ""}</span>
+    </li>
+  );
+}
+
 function MenuItemRow({ item, onAdd }: { item: QueueMenuItem; onAdd: (modifiers: ModifierSelection, qty: number) => string | null }) {
   const [open, setOpen] = useState(false);
   const [selection, setSelection] = useState<ModifierSelection>({});
@@ -112,10 +124,9 @@ function MenuItemRow({ item, onAdd }: { item: QueueMenuItem; onAdd: (modifiers: 
   );
 }
 
-export function JasaAntriPage() {
+export function JasaAntriPage({ places }: { places: QueuePlace[] }) {
   const router = useRouter();
   const { customer, hydrated, paymentSettings, paymentSettingsReady, restaurants, products, createQueueOrder, updateProfile } = useStore();
-  const places = useQueuePlaces("public");
   const nowIso = useNowIso();
   const [placeId, setPlaceId] = useState<string | null>(null);
   const [customName, setCustomName] = useState("");
@@ -132,10 +143,8 @@ export function JasaAntriPage() {
   const [termsOpen, setTermsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  if (!hydrated) return <div className="h-[70vh]" />;
-
   const settings = paymentSettings.antri;
-  const list = (places ?? []).map((p) => {
+  const list = places.map((p) => {
     const r = p.restaurantId ? restaurants.find((x) => x.id === p.restaurantId) : undefined;
     return r ? { ...p, name: r.name, address: r.address || p.address, instagram: r.instagram ?? p.instagram, openingHours: r.openingHours ?? p.openingHours } : p;
   });
@@ -236,24 +245,31 @@ export function JasaAntriPage() {
 
       {paymentSettingsReady && !settings.acceptAntri ? (
         <div className="mt-8"><EmptyState title="Jasa antri lagi tutup" body="Cek lagi nanti ya, atau chat admin buat info." /></div>
-      ) : !customer ? (
-        <div className="mt-8"><EmptyState title="Masuk dulu yuk" body="Pesan jasa antri butuh akun biar statusnya bisa kamu pantau." action={<Link href="/login?next=/jasa-antri" className="btn-primary mt-2">Masuk dengan Google</Link>} /></div>
+      ) : !hydrated || !customer ? (
+        <div className="mt-8 space-y-6">
+          {hydrated && <EmptyState title="Masuk dulu yuk" body="Pesan jasa antri butuh akun biar statusnya bisa kamu pantau." action={<Link href="/login?next=/jasa-antri" className="btn-primary mt-2">Masuk dengan Google</Link>} />}
+          <section aria-labelledby="antri-places">
+            <h2 id="antri-places" className="font-display text-2xl font-bold">Tempat yang bisa kami antriin</h2>
+            {list.length === 0 ? (
+              <p className="mt-3 text-sm text-ink/70">Daftar tempat lagi disiapin. Kamu tetap bisa minta resto lain lewat form setelah masuk.</p>
+            ) : (
+              <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{list.map((p) => <PlaceSummary key={p.id} place={p} />)}</ul>
+            )}
+            <p className="mt-3 text-sm text-ink/70">Resto lain di luar daftar juga bisa, admin cek dulu sebelum kamu bayar.</p>
+          </section>
+        </div>
       ) : (
         <form onSubmit={submit} noValidate className="mt-8 grid gap-8 lg:grid-cols-[1fr_380px]">
           <div className="space-y-8">
             <fieldset className="rounded-xl border-2 border-ink bg-paper p-5 sm:p-6">
               <legend className="kicker -ml-1 bg-paper px-1 text-pink-deep">01 · Pilih tempat</legend>
-              {places === null ? (
-                <div className="grid h-24 place-items-center"><Loader2 className="size-6 animate-spin" /></div>
-              ) : (
-                <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Tempat antri">
-                  {list.map((p) => <PlaceCard key={p.id} place={p} selected={placeId === p.id} onSelect={() => { setPlaceId(p.id); setLines([]); setErrors({}); }} />)}
-                  <button type="button" role="radio" aria-checked={isCustom} data-testid="custom-place-option" onClick={() => { setPlaceId(CUSTOM_PLACE_ID); setLines([]); setErrors({}); }} className={cn("flex min-h-24 w-full flex-col items-start gap-1 rounded-xl border-2 border-dashed border-ink p-4 text-left transition", isCustom ? "bg-pink shadow-hard-pink" : "bg-paper hover:bg-pink-soft")}>
-                    <span className="flex items-center gap-2 font-display text-lg font-bold"><PencilLine className="size-4" /> Resto lain (isi sendiri)</span>
-                    <span className="text-xs text-ink/70">Resto di luar daftar. Harga sama, tanpa pre-order, admin cek dulu.</span>
-                  </button>
-                </div>
-              )}
+              <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Tempat antri">
+                {list.map((p) => <PlaceCard key={p.id} place={p} selected={placeId === p.id} onSelect={() => { setPlaceId(p.id); setLines([]); setErrors({}); }} />)}
+                <button type="button" role="radio" aria-checked={isCustom} data-testid="custom-place-option" onClick={() => { setPlaceId(CUSTOM_PLACE_ID); setLines([]); setErrors({}); }} className={cn("flex min-h-24 w-full flex-col items-start gap-1 rounded-xl border-2 border-dashed border-ink p-4 text-left transition", isCustom ? "bg-pink shadow-hard-pink" : "bg-paper hover:bg-pink-soft")}>
+                  <span className="flex items-center gap-2 font-display text-lg font-bold"><PencilLine className="size-4" /> Resto lain (isi sendiri)</span>
+                  <span className="text-xs text-ink/70">Resto di luar daftar. Harga sama, tanpa pre-order, admin cek dulu.</span>
+                </button>
+              </div>
               {isCustom && (
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   <div>
@@ -369,6 +385,18 @@ export function JasaAntriPage() {
           </div>
         </form>
       )}
+      <section aria-labelledby="antri-info" className="mt-12 grid gap-8 border-t-2 border-ink pt-10 lg:grid-cols-12">
+        <div className="lg:col-span-5">
+          <h2 id="antri-info" className="font-display text-2xl font-bold">Harga jasa antri</h2>
+          <AntriPriceTable antri={settings} className="mt-4" />
+          <p className="mt-3 text-sm text-ink/70">Harga belum termasuk makanan yang kamu pesan di tempat. {settings.largeFrom} orang ke atas pakai harga rombongan.</p>
+        </div>
+        <div className="space-y-4 lg:col-span-7">
+          <h2 className="font-display text-2xl font-bold">Cara kerjanya</h2>
+          <AntriSteps />
+          <AntriRules />
+        </div>
+      </section>
       {termsOpen && <AntriTermsModal busy={busy} onClose={() => !busy && setTermsOpen(false)} onAccept={send} />}
     </div>
   );

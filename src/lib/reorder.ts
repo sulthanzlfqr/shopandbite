@@ -1,5 +1,6 @@
 import { batchJoinable, productListedInBatch } from "./batch-availability";
 import { resolveFee } from "./fees";
+import { NO_BATCH_FOR_MENU } from "./availability";
 import type { Batch, Order, Product, Restaurant } from "./types";
 
 export type ReorderLine = {
@@ -58,7 +59,7 @@ export function planReorder(order: Pick<Order, "items">, catalog: { products: Pr
       continue;
     }
     if (!acceptDadakan && !open.some((b) => productListedInBatch(product, b))) {
-      unavailable.push({ name: product.name, restaurantName: restaurant.name, reason: "Belum ada batch buka buat menu ini" });
+      unavailable.push({ name: product.name, restaurantName: restaurant.name, reason: NO_BATCH_FOR_MENU });
       continue;
     }
     candidates.push({ line, product, restaurant });

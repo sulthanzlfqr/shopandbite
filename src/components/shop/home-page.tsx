@@ -23,13 +23,13 @@ import { HomeJasaAntri } from "@/components/shop/home-jasa-antri";
 import { InstagramIcon, StampBadge } from "@/components/brand";
 import { RestaurantCard, RestaurantCover, RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { BatchStatusBadge, SectionHeading, Sticker } from "@/components/ui";
-import { categoryCountLabel, categoryHref, categoryStats, FOOD_CATEGORIES } from "@/lib/food-categories";
-import { batchLabel, openBatches } from "@/lib/availability";
+import { categoryCountLabel, categoryHref, categoryStats, FOOD_CATEGORIES, visibleCategories } from "@/lib/food-categories";
+import { batchLabel } from "@/lib/availability";
 import { CONTACT, instagramUrl } from "@/lib/config";
 import { cn, formatDay, shortDate } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import { BATCH_STILL_OPEN, productAvailableInBatch } from "@/lib/batch-availability";
-import { BatchDeadlineText, useBatchDeadlinePassed } from "@/components/shop/batch-deadline";
+import { BatchDeadlineText, BatchStateText, useBatchDeadlinePassed, useBatchState } from "@/components/shop/batch-deadline";
 import type { Batch, Review, ReviewStats } from "@/lib/types";
 
 const steps = [
@@ -60,11 +60,11 @@ function DeadlineCell({ batch }: { batch: Batch }) {
 
 export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewStats: ReviewStats }) {
   const router = useRouter();
-  const { restaurants, products, batches, paymentSettings } = useStore();
+  const { restaurants, products, paymentSettings } = useStore();
   const acceptDadakan = flexibleOrdering(paymentSettings);
   const [q, setQ] = useState("");
-  const active = openBatches(batches)[0];
-  const upcoming = batches.filter((b) => b.status === "closed").sort((a, b) => a.shoppingDate.localeCompare(b.shoppingDate))[0];
+  const state = useBatchState();
+  const active = state.kind === "open" ? state.batch : undefined;
   const featured = restaurants.filter((r) => r.featured);
   const featuredList = featured.length ? featured : restaurants;
   const filled = active ? Math.max(0, active.orderCount ?? 0) : 0;
@@ -149,6 +149,12 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
                 </div>
               </Link>
             )}
+            {!active && (
+              <Link href="/#jadwal" data-testid="hero-batch-status" className="mt-8 flex max-w-xl items-center gap-3 rounded-lg border-2 border-ink bg-paper p-4 shadow-hard-sm transition hover:-translate-y-0.5">
+                <CalendarDays className="size-5 shrink-0 text-pink-deep" />
+                <BatchStateText className="text-sm font-semibold" />
+              </Link>
+            )}
           </div>
 
           <div className="relative hidden sm:block lg:col-span-5">
@@ -211,7 +217,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <SectionHeading kicker="Kategori" title="Mau ngemil apa hari ini?" />
           <div className="mt-10 grid grid-cols-2 border-t-2 border-l-2 border-ink md:grid-cols-3">
-            {FOOD_CATEGORIES.map((c) => {
+            {visibleCategories(catStats).map((c) => {
               const stat = catStats[c.name];
               const card = "group relative flex min-h-36 min-w-0 flex-col justify-between border-r-2 border-b-2 border-ink p-4 sm:min-h-44 sm:p-6";
               const body = (
@@ -315,19 +321,11 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
                 </div>
               ) : (
                 <div className="rounded-xl border-2 border-dashed border-ink/50 p-7 text-ink/80">
-                  Belum ada batch yang buka. {acceptDadakan ? "Kamu tetap bisa pesan lewat order dadakan atau prioritas di checkout." : `Follow @${CONTACT.instagram} biar gak ketinggalan info batch berikutnya.`}
+                  <BatchStateText className="font-semibold text-ink" />
+                  {state.kind === "none" && !acceptDadakan && <p className="mt-2 text-sm">Follow @{CONTACT.instagram} biar gak ketinggalan info batch berikutnya.</p>}
                 </div>
               )}
               <UrgentOrderNote enabled={paymentSettings.dadakan.acceptDadakan} />
-              {upcoming && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-dashed border-ink/40 p-5">
-                  <div>
-                    <p className="kicker text-pink-deep">Segera dibuka</p>
-                    <p className="mt-1 font-display text-xl font-bold">{batchLabel(upcoming)}</p>
-                    <p className="text-sm text-ink/60">Belanja {formatDay(upcoming.shoppingDate)} · order dibuka sebelum {formatDay(upcoming.deadline)}</p>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
         </div>

@@ -13,6 +13,7 @@ import { cartIssues } from "@/lib/cart-check";
 import { formatFee } from "@/lib/fees";
 import { SHIPPING_NOTE } from "@/lib/config";
 import { cn, formatDateTime, formatDay, normalizePhone, rupiah } from "@/lib/format";
+import { joinBatchText } from "@/lib/batch-status";
 import { defaultPaymentMethod, flexibleOrdering, paymentMethodAllowed } from "@/lib/payment-settings";
 import { closedMessage, deliverByError, deliverByRange, isLocalDateTime, prioritasInfo, restaurantWindowCheck } from "@/lib/prioritas";
 import { errorMessage } from "@/lib/api";
@@ -283,7 +284,7 @@ export default function CheckoutPage() {
                     >
                       <CalendarDays className="mt-0.5 size-5 shrink-0 text-pink-deep" />
                       <span className="min-w-0">
-                        <span className="block font-display font-bold">Ikut {o.batch.name} · belanja {formatDay(o.batch.shoppingDate)}</span>
+                        <span className="block font-display font-bold">{joinBatchText(o.batch)}</span>
                         <span className="block text-xs text-ink/65"><BatchDeadlineText batch={o.batch} prefix="Deadline" strongClassName="font-normal" /></span>
                       </span>
                     </button>
