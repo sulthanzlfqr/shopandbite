@@ -37,12 +37,24 @@ export const REVIEW_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const INVITE_DEFAULT_DAYS = 30;
 export const INVITE_MAX_DAYS = 365;
 export const INVITE_BULK_MAX = 50;
-export const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
+export const TOKEN_PATTERN = /^(?:[A-Za-z0-9]{22}|[A-Za-z0-9_-]{32,128})$/;
+export const NEW_TOKEN_PATTERN = /^[A-Za-z0-9]{22}$/;
+const INVISIBLE = /[\s\u00A0\u200B-\u200D\u2060\uFEFF]/g;
+
+export function normalizeInviteToken(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length > 400) return null;
+  let value = raw;
+  try {
+    value = decodeURIComponent(value);
+  } catch {}
+  value = value.replace(INVISIBLE, "").replace(/^[^A-Za-z0-9_-]+/, "").replace(/[^A-Za-z0-9]+$/, "");
+  return TOKEN_PATTERN.test(value) ? value : null;
+}
 export const PHOTO_MAX = 5 * 1024 * 1024;
 export const PHOTO_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 export function inviteMessage(link: string) {
-  return `Halo kak! Makasih udah langganan jastip di Shop and Bite. Boleh minta ulasan jujurnya di sini ya: ${link}`;
+  return `Halo kak! Makasih udah langganan jastip di Shop and Bite. Boleh minta ulasan jujurnya lewat link ini ya:\n\n${link}\n\nCukup isi sekali, makasih banyak!`;
 }
 
 export function displayNameFor(fullName: string, style: ReviewNameStyle) {
@@ -120,7 +132,7 @@ export const INVITE_ERROR: Record<Exclude<InviteCheckState, "active">, string> =
 };
 
 export function inviteUrl(base: string, token: string) {
-  return `${base.replace(/\/+$/, "")}/ulasan/${encodeURIComponent(token)}`;
+  return `${base.replace(/\/+$/, "")}/u/${encodeURIComponent(token)}`;
 }
 
 export function inviteTitle(state: InviteCheckState) {
