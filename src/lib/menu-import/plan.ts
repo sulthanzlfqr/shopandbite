@@ -42,6 +42,7 @@ export type ImportContext = {
   products: Product[];
   batches: Pick<Batch, "id" | "status" | "restaurantIds" | "name" | "number">[];
   targetRestaurantId?: string | null;
+  productPosition?: number;
 };
 
 export type ImportDecisions = { deactivateIds: string[]; addToBatches: boolean };
@@ -360,7 +361,7 @@ function compute(data: MenuImport, ctx: ImportContext, newId: (prefix: string) =
   const rows: ProductRow[] = [];
   const productWrites = new Map<string, { isNew: boolean; data: Doc; before: Doc; unset: string[] }>();
   const matched = new Set<string>();
-  let position = nextPosition(ctx.products);
+  let position = ctx.productPosition ?? nextPosition(ctx.products);
 
   data.products.forEach((p, index) => {
     const ex = matchProduct(p.name, owned);
