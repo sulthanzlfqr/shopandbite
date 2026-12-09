@@ -1,6 +1,7 @@
 import { adminDb } from "@/lib/firebase/admin";
 import { toLocalIso } from "@/lib/data/convert";
-import { resolveFee } from "@/lib/fees";
+import { priceLines } from "@/lib/pricing";
+import { loadPaymentSettings } from "@/lib/server/orders";
 import { isId } from "@/lib/order-input";
 import { jsonError, readJson, verifyRequest } from "@/lib/server/auth";
 import { takeVoucherAttempt, voucherReads } from "@/lib/server/vouchers";
@@ -40,15 +41,17 @@ export async function POST(request: Request) {
   const restaurants = new Map<string, Restaurant>();
   for (const snap of restaurantSnaps) if (snap.exists) restaurants.set(snap.id, { ...(snap.data() as Restaurant), id: snap.id });
 
-  const items: { restaurantId: string; jastipFee: number; qty: number }[] = [];
-  let subtotal = 0;
+  const inputs = [];
   for (const line of lines) {
     const p = products.get(line.productId);
     const r = p ? restaurants.get(p.restaurantId) : undefined;
     if (!p || !r) return jsonError(409, "Ada menu yang udah gak tersedia. Cek keranjangmu ya.");
-    subtotal += p.price * line.qty;
-    items.push({ restaurantId: p.restaurantId, jastipFee: resolveFee(p, r).amount, qty: line.qty });
+    inputs.push({ product: p, restaurant: r, qty: line.qty });
   }
+  const settings = await loadPaymentSettings(db);
+  const priced = priceLines(inputs, settings.pricing);
+  const subtotal = priced.subtotal;
+  const items = priced.items;
 
   const prior = await db.collection("orders").where("customerId", "==", token.uid).orderBy("createdAt", "desc").limit(ACTIVE_ORDER_SCAN).get();
   await finalizeExpiredAmong(db, prior.docs.map((d) => ({ id: d.id, data: d.data() })));

@@ -4,6 +4,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { apiFetch, errorMessage, uploadToSignedUrl } from "./api";
 import { useSession } from "./data/session";
 import { parsePaymentSettings } from "./payment-settings";
+import { EMPTY_CART_TOTALS } from "./cart-check";
 import { TERMS_VERSION } from "./terms";
 import { ANTRI_TERMS_VERSION } from "./antri";
 import { isSelection } from "./modifiers";
@@ -312,6 +313,8 @@ const ADMIN_DEFAULTS: AdminValue = {
   saveRestaurant: noop,
   deleteRestaurant: noop,
   saveProduct: noop,
+  setProductsFeeGroup: async () => {},
+
   deleteProduct: noop,
   saveBatch: () => Promise.resolve(false),
   deleteBatch: () => Promise.resolve(false),
@@ -331,7 +334,7 @@ function emptyCatalog(base: BaseValue): CatalogValue {
     paymentSettingsReady: false,
     catalogReady: false,
     cartLines: [],
-    cartTotals: { subtotal: 0, jastip: 0, total: 0 },
+    cartTotals: EMPTY_CART_TOTALS,
     cartCount: base.cart.reduce((s, c) => s + c.qty, 0),
     addToCart: (productId, batchId, qty, modifiers) => base.addToCart(productId, batchId, qty, undefined, modifiers),
   };

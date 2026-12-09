@@ -1,6 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
-import { validateBankAccounts } from "@/lib/payment-settings";
+import { validateBankAccounts, validatePricingSettings } from "@/lib/payment-settings";
 import { validateDadakanSettings } from "@/lib/dadakan";
 import { validatePrioritasSettings } from "@/lib/prioritas";
 import { validateAntriSettings } from "@/lib/antri";
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const denied = await authorize(request);
   if (denied) return denied;
-  const body = (await readJson<{ bankAccounts?: unknown; qrisImageUrl?: unknown; dadakan?: unknown; prioritas?: unknown; antri?: unknown; autoCompleteDays?: unknown; waTemplates?: unknown; waPickupInfo?: unknown }>(request)) ?? {};
+  const body = (await readJson<{ bankAccounts?: unknown; qrisImageUrl?: unknown; dadakan?: unknown; prioritas?: unknown; antri?: unknown; autoCompleteDays?: unknown; waTemplates?: unknown; waPickupInfo?: unknown; pricing?: unknown }>(request)) ?? {};
   const patch: Record<string, unknown> = {};
 
   if (body.bankAccounts !== undefined) {
@@ -75,6 +75,11 @@ export async function PATCH(request: Request) {
     const days = validateAutoCompleteDays(body.autoCompleteDays);
     if ("error" in days) return jsonError(400, days.error);
     Object.assign(patch, days);
+  }
+  if (body.pricing !== undefined) {
+    const pricing = validatePricingSettings(body.pricing);
+    if ("error" in pricing) return jsonError(400, pricing.error);
+    Object.assign(patch, pricing);
   }
   if (body.waTemplates !== undefined) {
     const templates = validateWaTemplates(body.waTemplates);

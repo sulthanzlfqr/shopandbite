@@ -56,7 +56,10 @@ export function orderFromDoc(id: string, d: OrderDoc): Order {
     boxRestaurantIds: d.boxRestaurantIds ?? [],
     subtotal: d.subtotal,
     jastipTotal: d.jastipTotal,
+    ...(typeof d.taxTotal === "number" ? { taxTotal: d.taxTotal } : {}),
+    ...(Array.isArray(d.taxes) ? { taxes: d.taxes.filter((t) => t && typeof t.restaurantId === "string" && typeof t.taxAmount === "number") } : {}),
     deliveryFee: d.deliveryFee ?? 0,
+
     total: d.total,
     paymentMethod: d.paymentMethod,
     status: d.status,

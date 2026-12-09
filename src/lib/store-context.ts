@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext } from "react";
+import type { CartTotals } from "./cart-check";
 import type { WaTemplateId } from "./wa-templates";
 import type { Address, BankAccount, Batch, CartItem, Customer, DeliveryMethod, Expense, ImageKind, Order, PaymentMethod, PaymentSettings, Product, Restaurant, OrderType, QueueStatus } from "./types";
 
@@ -103,7 +104,7 @@ export type CatalogValue = {
   paymentSettingsReady: boolean;
   catalogReady: boolean;
   cartLines: CartLine[];
-  cartTotals: { subtotal: number; jastip: number; total: number };
+  cartTotals: CartTotals;
   cartCount: number;
   addToCart: (productId: string, batchId: string, qty?: number, modifiers?: Record<string, string[]>) => void;
 };
@@ -145,6 +146,8 @@ export type AdminValue = {
   saveRestaurant: (restaurant: Restaurant, discard?: string[]) => void;
   deleteRestaurant: (id: string) => void;
   saveProduct: (product: Product, discard?: string[]) => void;
+  setProductsFeeGroup: (ids: string[], feeGroupId: string | null) => Promise<void>;
+
   deleteProduct: (id: string) => void;
   saveBatch: (batch: Batch) => Promise<boolean>;
   deleteBatch: (id: string) => Promise<boolean>;

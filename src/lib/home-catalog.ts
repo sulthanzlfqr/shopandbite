@@ -17,6 +17,8 @@ export function homeProduct(p: Product): Product {
     isAvailable: p.isAvailable,
   };
   if (p.feeOverride) out.feeOverride = p.feeOverride;
+  if (p.feeGroupId) out.feeGroupId = p.feeGroupId;
+
   if (p.isBundle) out.isBundle = true;
   if (p.isDrink) out.isDrink = true;
   if (p.foodCategory) out.foodCategory = p.foodCategory;

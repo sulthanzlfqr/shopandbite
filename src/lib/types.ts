@@ -4,7 +4,7 @@ export type FoodCategory = "Roti & Bakery" | "Dessert" | "Snack" | "Minuman" | "
 
 export type StockLevel = "in-stock" | "limited" | "sold-out";
 
-export type FeeUnit = "pcs" | "box" | "porsi" | "bundling" | "cup" | "roti";
+export type FeeUnit = "pcs" | "box" | "porsi" | "bundling" | "cup" | "roti" | "botol";
 
 export type FeeRule = {
   amount: number;
@@ -16,6 +16,29 @@ export type FeeRule = {
 export type ProductFee = {
   amount: number;
   unit: FeeUnit;
+};
+
+export type FeeTier = { minQty: number; amount: number };
+
+export type FeeGroup = {
+  id: string;
+  name: string;
+  unit: FeeUnit;
+  tiers: FeeTier[];
+};
+
+export type RestaurantTax = {
+  pricesIncludeTax: boolean;
+  rate: number;
+};
+
+export type TaxRounding = 1 | 100;
+
+export type OrderTax = {
+  restaurantId: string;
+  taxRate: number;
+  taxAmount: number;
+  pricesIncludeTax: boolean;
 };
 
 export type ImageKind = "logo" | "cover" | "menu";
@@ -56,6 +79,8 @@ export type Restaurant = {
   position?: number;
   feeRule: FeeRule;
   bundleFee?: number | null;
+  tax?: RestaurantTax | null;
+  feeGroups?: FeeGroup[];
 };
 
 export type Product = {
@@ -70,6 +95,7 @@ export type Product = {
   jastipFee: number;
   feeUnit: FeeUnit;
   feeOverride?: ProductFee | null;
+  feeGroupId?: string | null;
   isBundle?: boolean;
   isDrink?: boolean;
   category: string;
@@ -157,11 +183,13 @@ export type DeliveryMethod = "courier" | "pickup";
 
 export type RefundStatus = "pending" | "refunded";
 
-export type CheaperAdjustment =
-  | { type: "cheaper"; amount: number; resolution: "refund"; note?: string; status: "pending" | "refunded"; refundedAt?: string; refundNote?: string }
-  | { type: "cheaper"; amount: number; resolution: "other"; note: string; status: "settled" };
+export type AdjustmentParts = { tax?: number; fee?: number };
 
-export type PriceAdjustment = CheaperAdjustment | { type: "pricier"; amount: number; chargeId: string };
+export type CheaperAdjustment =
+  | ({ type: "cheaper"; amount: number; resolution: "refund"; note?: string; status: "pending" | "refunded"; refundedAt?: string; refundNote?: string } & AdjustmentParts)
+  | ({ type: "cheaper"; amount: number; resolution: "other"; note: string; status: "settled" } & AdjustmentParts);
+
+export type PriceAdjustment = CheaperAdjustment | ({ type: "pricier"; amount: number; chargeId: string } & AdjustmentParts);
 
 export type ExtraChargeStatus = "unpaid" | "submitted" | "paid" | "waived";
 
@@ -186,7 +214,7 @@ export type ExtraCharge = {
 
 export type ItemStockOut =
   | { action: "replace"; from: { productId: string; name: string; price?: number }; at: string; by: string; priceAdjustment?: PriceAdjustment | null }
-  | { action: "refund"; amount: number; status: RefundStatus; at: string; by: string; refundedAt?: string; note?: string };
+  | { action: "refund"; amount: number; tax?: number; status: RefundStatus; at: string; by: string; refundedAt?: string; note?: string };
 
 export type OrderItem = {
   productId: string;
@@ -196,6 +224,9 @@ export type OrderItem = {
   price: number;
   jastipFee: number;
   feeUnit?: FeeUnit;
+  feeGroupId?: string;
+  feeGroupName?: string;
+  feeTierMinQty?: number;
   qty: number;
   stockOut?: ItemStockOut | null;
   fulfilledQty?: number;
@@ -203,7 +234,7 @@ export type OrderItem = {
   modifiers?: ChosenModifier[];
 };
 
-export type ShortageSubstitute = { productId: string; name: string; price: number; qty: number; priceAdjustment?: PriceAdjustment | null };
+export type ShortageSubstitute = { productId: string; name: string; price: number; qty: number; fee?: number; priceAdjustment?: PriceAdjustment | null };
 
 export type ShortageRefundStatus = "pending" | "refunded" | "none";
 
@@ -212,6 +243,7 @@ export type ItemShortage = {
   resolution: "refund" | "substitute";
   refundQty: number;
   refundAmount: number;
+  refundTax?: number;
   substitute?: ShortageSubstitute | null;
   status: ShortageRefundStatus;
   note?: string;
@@ -291,7 +323,13 @@ export type QueueRejoinRequest = {
   decidedBy?: string;
 };
 
+export type PricingSettings = {
+  drinkFee: number;
+  taxRounding: TaxRounding;
+};
+
 export type PaymentSettings = {
+  pricing: PricingSettings;
   bankAccounts: BankAccount[];
   qrisImageUrl: string | null;
   dadakan: DadakanSettings;
@@ -451,6 +489,8 @@ export type Order = {
   boxRestaurantIds?: string[];
   subtotal: number;
   jastipTotal: number;
+  taxTotal?: number;
+  taxes?: OrderTax[];
   deliveryFee: number;
   total: number;
   paymentMethod: PaymentMethod;

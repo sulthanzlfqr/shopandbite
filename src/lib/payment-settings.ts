@@ -4,7 +4,37 @@ import { parseDadakanSettings } from "./dadakan";
 import { parsePrioritasSettings } from "./prioritas";
 import { parseAntriSettings } from "./antri";
 import { parseAutoCompleteDays } from "./order-complete";
-import type { BankAccount, PaymentMethod, PaymentSettings } from "./types";
+import { DEFAULT_DRINK_FEE } from "./fees";
+import { DEFAULT_TAX_ROUNDING, isTaxRounding } from "./tax";
+import type { BankAccount, PaymentMethod, PaymentSettings, PricingSettings } from "./types";
+
+export const DEFAULT_PRICING: PricingSettings = { drinkFee: DEFAULT_DRINK_FEE, taxRounding: DEFAULT_TAX_ROUNDING };
+
+export const PRICING_LIMITS = { drinkFee: { min: 0, max: 1_000_000 } } as const;
+
+export function parsePricingSettings(raw: unknown): PricingSettings {
+  const data = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const fee = data.drinkFee;
+  const drinkFee = typeof fee === "number" && Number.isInteger(fee) && fee >= PRICING_LIMITS.drinkFee.min && fee <= PRICING_LIMITS.drinkFee.max ? fee : DEFAULT_PRICING.drinkFee;
+  return { drinkFee, taxRounding: isTaxRounding(data.taxRounding) ? data.taxRounding : DEFAULT_PRICING.taxRounding };
+}
+
+export function validatePricingSettings(raw: unknown): { drinkFee?: number; taxRounding?: 1 | 100 } | { error: string } {
+  if (!raw || typeof raw !== "object") return { error: "Pengaturan biaya gak valid." };
+  const b = raw as Record<string, unknown>;
+  const patch: { drinkFee?: number; taxRounding?: 1 | 100 } = {};
+  if (b.drinkFee !== undefined) {
+    const v = b.drinkFee;
+    if (typeof v !== "number" || !Number.isInteger(v) || v < PRICING_LIMITS.drinkFee.min || v > PRICING_LIMITS.drinkFee.max) return { error: "Biaya jasa minuman harus angka bulat 0 sampai 1 juta." };
+    patch.drinkFee = v;
+  }
+  if (b.taxRounding !== undefined) {
+    if (!isTaxRounding(b.taxRounding)) return { error: "Pembulatan PPN harus Rp1 atau Rp100." };
+    patch.taxRounding = b.taxRounding;
+  }
+  if (!Object.keys(patch).length) return { error: "Gak ada perubahan yang dikirim." };
+  return patch;
+}
 
 export const MAX_BANK_ACCOUNTS = 10;
 
@@ -21,7 +51,7 @@ export function parsePaymentSettings(raw: unknown): PaymentSettings {
     ? data.bankAccounts.map(cleanAccount).filter((a): a is BankAccount => !!a)
     : DEFAULT_BANK_ACCOUNTS;
   const qrisImageUrl = typeof data.qrisImageUrl === "string" && data.qrisImageUrl ? data.qrisImageUrl : null;
-  return { bankAccounts, qrisImageUrl, dadakan: parseDadakanSettings(data), prioritas: parsePrioritasSettings(data), antri: parseAntriSettings(data), autoCompleteDays: parseAutoCompleteDays(data.autoCompleteDays), waTemplates: parseWaTemplates(data.waTemplates), waPickupInfo: typeof data.waPickupInfo === "string" ? data.waPickupInfo : "" };
+  return { pricing: parsePricingSettings(data), bankAccounts, qrisImageUrl, dadakan: parseDadakanSettings(data), prioritas: parsePrioritasSettings(data), antri: parseAntriSettings(data), autoCompleteDays: parseAutoCompleteDays(data.autoCompleteDays), waTemplates: parseWaTemplates(data.waTemplates), waPickupInfo: typeof data.waPickupInfo === "string" ? data.waPickupInfo : "" };
 }
 
 const codeOf = (name: string) =>
