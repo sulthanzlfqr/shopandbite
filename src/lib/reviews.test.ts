@@ -37,10 +37,11 @@ class InviteStore {
 }
 
 describe("ulasan: token undangan", () => {
-  it("token acak minimal 32 karakter, yang disimpan cuma hash-nya", () => {
+  it("token acak base62 22 karakter (lebih dari 128 bit), yang disimpan cuma hash-nya", () => {
     const a = generateInviteToken();
     const b = generateInviteToken();
-    assert.ok(a.length >= 32);
+    assert.match(a, /^[A-Za-z0-9]{22}$/);
+    assert.ok(22 * Math.log2(62) >= 128);
     assert.notEqual(a, b);
     const store = new InviteStore();
     const token = store.create();
@@ -96,7 +97,7 @@ describe("ulasan: token undangan", () => {
   });
 
   it("pesan WhatsApp sesuai template", () => {
-    assert.equal(inviteMessage("https://x.id/ulasan/abc"), "Halo kak! Makasih udah langganan jastip di Shop and Bite. Boleh minta ulasan jujurnya di sini ya: https://x.id/ulasan/abc");
+    assert.equal(inviteMessage("https://x.id/u/abc"), "Halo kak! Makasih udah langganan jastip di Shop and Bite. Boleh minta ulasan jujurnya lewat link ini ya:\n\nhttps://x.id/u/abc\n\nCukup isi sekali, makasih banyak!");
   });
 });
 
@@ -207,10 +208,9 @@ describe("status undangan pakai whitelist", () => {
 });
 
 describe("link undangan pakai alamat situs", () => {
-  it("link dibangun dari NEXT_PUBLIC_SITE_URL, bukan origin browser admin", async () => {
+  it("link pendek /u/<token> dari base URL server", async () => {
     const { inviteUrl } = await import("./reviews");
-    const { siteUrl } = await import("./site-url");
-    assert.equal(inviteUrl(siteUrl("https://shopandbite.vercel.app/"), "abc_DEF-1"), "https://shopandbite.vercel.app/ulasan/abc_DEF-1");
+    assert.equal(inviteUrl("https://shopandbite.vercel.app/", "AbC123xyz0AbC123xyz0Ab"), "https://shopandbite.vercel.app/u/AbC123xyz0AbC123xyz0Ab");
   });
 
   it("link yang dicabut, dipakai, atau kedaluwarsa bilang udah gak berlaku", async () => {
