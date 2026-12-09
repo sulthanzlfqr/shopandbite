@@ -617,6 +617,7 @@ export type ReviewInvite = {
   createdAt: string;
   expiresAt: string;
   usedAt?: string | null;
+  legacy: boolean;
 };
 
 export type ReviewStats = { count: number; sum: number; byRating: Record<string, number> };
