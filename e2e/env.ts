@@ -11,6 +11,8 @@ export const E2E = {
   batchId: "b-e2e",
   tjiLakiPlaceId: "qp-tji-laki-9",
   voucher: "HEMAT2K",
+  taxResto: { id: "r-roti-merak", slug: "toko-roti-merak", name: "Toko Roti Merak", drink: "Es Kopi Susu Merak" },
+  cupGroup: { id: "fg-cup", name: "Cup", unit: "cup" as const, tiers: [{ minQty: 1, amount: 15000 }, { minQty: 4, amount: 10000 }] },
   storageDir: path.resolve(__dirname, "..", ".e2e-storage"),
   distDir: ".next-e2e",
 };
