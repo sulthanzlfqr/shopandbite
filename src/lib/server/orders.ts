@@ -3,7 +3,8 @@ import "server-only";
 import { randomInt } from "node:crypto";
 import type { Firestore } from "firebase-admin/firestore";
 import { parsePaymentSettings } from "@/lib/payment-settings";
-import type { PaymentStatus } from "@/lib/types";
+import type { PaymentStatus, Restaurant } from "@/lib/types";
+
 
 export { parseCreateOrder, type CreateOrderInput } from "@/lib/order-input";
 
@@ -28,6 +29,12 @@ export const EDITABLE_PAYMENT: PaymentStatus[] = ["unpaid", "rejected"];
 export async function loadPaymentSettings(db: Firestore) {
   const snap = await db.collection("settings").doc("public").get();
   return parsePaymentSettings(snap.data());
+}
+
+export async function loadReplacePricing(db: Firestore, restaurantId: string) {
+  const [settings, snap] = await Promise.all([loadPaymentSettings(db), restaurantId ? db.collection("restaurants").doc(restaurantId).get() : Promise.resolve(null)]);
+  const data = snap?.exists ? (snap.data() as Pick<Restaurant, "feeGroups" | "feeRule" | "bundleFee">) : null;
+  return { restaurant: data ? { feeGroups: data.feeGroups, feeRule: data.feeRule, bundleFee: data.bundleFee } : null, drinkFee: settings.pricing.drinkFee };
 }
 
 export class HttpError extends Error {

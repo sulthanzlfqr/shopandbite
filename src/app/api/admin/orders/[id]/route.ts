@@ -12,7 +12,8 @@ import { resetUploadsPatch } from "@/lib/proof/admin-upload";
 import { fieldOps } from "@/lib/server/proof";
 import { cancelRefundPlan, decideCancel, markItemRefunded, markRefunded, refundItem, replaceItem, type RuleResult } from "@/lib/order-rules";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
-import { HttpError, loadPaymentSettings, normalizeOrderId } from "@/lib/server/orders";
+import { HttpError, loadPaymentSettings, loadReplacePricing, normalizeOrderId } from "@/lib/server/orders";
+
 import { voucherWrites } from "@/lib/server/vouchers";
 import { releaseOnStatusChange } from "@/lib/voucher-redeem";
 import { decideDadakanUpdate, expireDadakanUpdate, orderTypeOf } from "@/lib/dadakan";
@@ -130,6 +131,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
     const snap = await db.collection("products").doc(body.replacementId).get();
     replacement = snap.exists ? { ...(snap.data() as Product), id: snap.id } : undefined;
   }
+  const replacePricing = replacement ? await loadReplacePricing(db, replacement.restaurantId) : undefined;
 
   if (action === "mark-test") {
     try {
@@ -240,7 +242,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
           result = markRefunded(order, { note: body.note, refundedAt: body.refundedAt, by, now });
           break;
         case "replace-item":
-          result = replaceItem(order, { productId: body.productId, replacement, resolution: body.resolution, note: body.note, chargeId: newChargeId(() => randomInt(0, 1_000_000_000) / 1_000_000_000), by, now });
+          result = replaceItem(order, { productId: body.productId, replacement, resolution: body.resolution, note: body.note, chargeId: newChargeId(() => randomInt(0, 1_000_000_000) / 1_000_000_000), pricing: replacePricing, by, now });
           break;
         case "refund-item":
           result = refundItem(order, { productId: body.productId, by, now });

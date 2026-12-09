@@ -196,7 +196,7 @@ describe("stok habis saat belanja", () => {
     const items = res.patch.items as Order["items"];
     assert.deepEqual(items[0].stockOut, { action: "refund", amount: (keju.price + 20000) * 2, status: "pending", at: NOW, by: "a" });
     const after = { ...o, items };
-    assert.deepEqual(effectiveTotals(after), { subtotal: 0, jastip: 0 });
+    assert.deepEqual(effectiveTotals(after), { subtotal: 0, jastip: 0, tax: 0 });
     const done = markItemRefunded(after, { productId: keju.id, refundedAt: "2026-12-08", note: "BCA", now: NOW });
     assert.ok(!("error" in done));
     assert.equal(((done.patch.items as Order["items"])[0].stockOut as { status: string }).status, "refunded");

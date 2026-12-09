@@ -1,10 +1,12 @@
 import { lineTotal } from "./cart-check";
 import { newCharge } from "./extra-charges";
-import { chargesOf, chargeTotals, cheaperOf, cheaperRefundTotal, priceDiffTotal, shortageCheaper, shortageOf, shortageRefundAmount, stockRefundTotal } from "./price-adjust";
+import { chargesOf, chargeTotals, cheaperOf, cheaperRefundTotal, fulfilledQtyOf, priceDiffParts, shortageCheaper, shortageOf, shortageRefundAmount, stockRefundTotal } from "./price-adjust";
+import { feeGroupOf, resolveFee, type ResolvedFee } from "./fees";
+import { orderTaxTotal, priceDeltaTax, refundTaxFor } from "./tax";
 import { AWAITING_VERIFICATION } from "./proof/rules";
 import { ANTRI_LOCKED_MESSAGE, queueStarted } from "./antri";
 import { rupiah } from "./format";
-import type { ExtraCharge, Order, OrderItem, OrderStatus, PriceAdjustment, Product } from "./types";
+import type { ExtraCharge, Order, OrderItem, OrderStatus, PriceAdjustment, Product, Restaurant } from "./types";
 
 export const LOCKED_STATUSES: OrderStatus[] = ["shopping", "ready-to-ship", "shipping", "completed"];
 
@@ -12,7 +14,79 @@ export const REFUND_NEEDS_CHECK_MESSAGE = "Bukti bayar belum diverifikasi. Cek d
 
 export const LOCKED_MESSAGE = "Pesanan udah masuk tahap belanja, jadi gak bisa diubah atau dibatalkan lagi.";
 
-type RuleOrder = Pick<Order, "status" | "paymentStatus" | "total" | "items"> & Partial<Pick<Order, "cancelRequest" | "refund" | "jastipTotal" | "voucherDiscount" | "extraCharges" | "orderType" | "queue">>;
+type RuleOrder = Pick<Order, "status" | "paymentStatus" | "total" | "items"> & Partial<Pick<Order, "cancelRequest" | "refund" | "jastipTotal" | "voucherDiscount" | "extraCharges" | "orderType" | "queue" | "taxes" | "taxTotal">>;
+
+type PaidOrder = Pick<Order, "items" | "total"> & Partial<Pick<Order, "extraCharges" | "refund">>;
+
+export function refundableTotal(order: PaidOrder) {
+  return order.total + chargeTotals(order).paid;
+}
+
+export function refundedSoFar(order: PaidOrder) {
+  return itemRefundTotal(order) + (order.refund?.amount ?? 0);
+}
+
+export function refundRoom(order: PaidOrder) {
+  return Math.max(0, refundableTotal(order) - refundedSoFar(order));
+}
+
+export type ReplacePricing = { restaurant?: Pick<Restaurant, "feeGroups" | "feeRule" | "bundleFee"> | null; drinkFee?: number };
+
+type ReplacementProduct = Pick<Product, "price" | "restaurantId" | "isBundle" | "isDrink"> & Partial<Pick<Product, "feeGroupId" | "feeOverride">>;
+
+export function replacementFee(order: Pick<Order, "items">, idx: number, replacement: ReplacementProduct, qty: number, pricing: ReplacePricing | undefined): ResolvedFee | null {
+  const restaurant = pricing?.restaurant ?? undefined;
+  if (!restaurant) return null;
+  const item = order.items[idx];
+  const target = replacement.feeOverride ? null : feeGroupOf(replacement, restaurant);
+  if (!target && !item.feeGroupId) return null;
+  if (target && item.feeGroupId === target.id) return null;
+  const others = target
+    ? order.items.reduce((s, i, j) => (j !== idx && i.restaurantId === item.restaurantId && i.feeGroupId === target.id ? s + fulfilledQtyOf(i) : s), 0)
+    : 0;
+  return resolveFee(replacement, restaurant, { drinkFee: pricing?.drinkFee, groupQty: others + qty });
+}
+
+export type ReplacementDelta = { price: number; tax: number; fee: number; total: number; newFee: ResolvedFee | null };
+
+export function replacementDelta(order: Pick<Order, "items"> & Partial<Pick<Order, "taxes" | "taxTotal">>, idx: number, replacement: ReplacementProduct, qty: number, pricing?: ReplacePricing): ReplacementDelta {
+  const item = order.items[idx];
+  const price = (replacement.price - item.price) * qty;
+  const tax = priceDeltaTax(order, item.restaurantId, price);
+  const newFee = replacementFee(order, idx, replacement, qty, pricing);
+  const fee = newFee ? (newFee.amount - item.jastipFee) * qty : 0;
+  return { price, tax, fee, total: price + tax + fee, newFee };
+}
+
+function parts(delta: Pick<ReplacementDelta, "tax" | "fee">) {
+  return { ...(delta.tax ? { tax: delta.tax } : {}), ...(delta.fee ? { fee: delta.fee } : {}) };
+}
+
+export function adjustmentFor(delta: ReplacementDelta, input: { resolution?: unknown; note?: unknown; chargeId?: string; reason: string; productId: string; by: string; now: string }): { priceAdjustment: PriceAdjustment | null; charge: ExtraCharge | null } | { error: string; status: number } {
+  const note = typeof input.note === "string" ? input.note.trim() : "";
+  if (delta.total < 0) {
+    const priceAdjustment: PriceAdjustment =
+      input.resolution === "other"
+        ? { type: "cheaper", amount: -delta.total, resolution: "other", note, status: "settled", ...parts(delta) }
+        : { type: "cheaper", amount: -delta.total, resolution: "refund", ...(note ? { note } : {}), status: "pending", ...parts(delta) };
+    return { priceAdjustment, charge: null };
+  }
+  if (delta.total > 0) {
+    if (!input.chargeId) return { error: "Gagal bikin tagihan tambahan.", status: 500 };
+    const charge = newCharge({ id: input.chargeId, reason: input.reason, amount: delta.total, productId: input.productId, by: input.by, now: input.now });
+    return { priceAdjustment: { type: "pricier", amount: delta.total, chargeId: input.chargeId, ...parts(delta) }, charge };
+  }
+  return { priceAdjustment: null, charge: null };
+}
+
+export function feeSnapshot(item: OrderItem, fee: ResolvedFee | null): OrderItem {
+  if (!fee) return item;
+  const rest = { ...item };
+  delete rest.feeGroupId;
+  delete rest.feeGroupName;
+  delete rest.feeTierMinQty;
+  return { ...rest, jastipFee: fee.amount, feeUnit: fee.unit, ...(fee.group ? { feeGroupId: fee.group.id, feeGroupName: fee.group.name, feeTierMinQty: fee.group.minQty } : {}) };
+}
 
 export function voucherShare(order: Partial<Pick<Order, "jastipTotal" | "voucherDiscount">>, item: Pick<OrderItem, "jastipFee" | "qty">) {
   const discount = order.voucherDiscount ?? 0;
@@ -109,11 +183,11 @@ function stockOutGuard(order: RuleOrder): RuleResult | null {
   return null;
 }
 
-export type ReplaceInput = { productId: unknown; replacement: Product | undefined; resolution?: unknown; note?: unknown; chargeId?: string; by: string; now: string };
+export type ReplaceInput = { productId: unknown; replacement: Product | undefined; resolution?: unknown; note?: unknown; chargeId?: string; pricing?: ReplacePricing; by: string; now: string };
 
-export function replacementPriceCheck(item: Pick<OrderItem, "price" | "qty">, replacement: Pick<Product, "price">, input: { resolution?: unknown; note?: unknown }): RuleResult | null {
-  if (replacement.price >= item.price) return null;
-  if (input.resolution !== "refund" && input.resolution !== "other") return fail(400, `Pengganti lebih murah ${rupiah((item.price - replacement.price) * item.qty)}. Pilih selisihnya direfund atau sesuai kesepakatan.`);
+export function replacementPriceCheck(delta: number, input: { resolution?: unknown; note?: unknown }): RuleResult | null {
+  if (delta >= 0) return null;
+  if (input.resolution !== "refund" && input.resolution !== "other") return fail(400, `Pengganti lebih murah ${rupiah(-delta)}. Pilih selisihnya direfund atau sesuai kesepakatan.`);
   const note = typeof input.note === "string" ? input.note.trim() : "";
   if (input.resolution === "other" && note.length < 3) return fail(400, "Tulis catatan kesepakatan dengan customer dulu ya (minimal 3 karakter).");
   if (note.length > 300) return fail(400, "Catatan maksimal 300 karakter.");
@@ -133,24 +207,15 @@ export function replaceItem(order: RuleOrder, input: ReplaceInput): RuleResult {
   if (r.id === item.productId) return fail(400, "Pilih produk pengganti yang beda.");
   if (r.restaurantId !== item.restaurantId) return fail(400, "Produk pengganti harus dari resto yang sama.");
   if (order.items.some((i) => i.productId === r.id)) return fail(409, "Produk pengganti udah ada di pesanan ini.");
-  const priceError = replacementPriceCheck(item, r, input);
+  const delta = replacementDelta(order, idx, r, item.qty, input.pricing);
+  const priceError = replacementPriceCheck(delta.total, input);
   if (priceError) return priceError;
-  const delta = (r.price - item.price) * item.qty;
-  const note = typeof input.note === "string" ? input.note.trim() : "";
-  let priceAdjustment: PriceAdjustment | null = null;
-  let charge: ExtraCharge | null = null;
-  if (delta < 0) {
-    priceAdjustment =
-      input.resolution === "other"
-        ? { type: "cheaper", amount: -delta, resolution: "other", note, status: "settled" }
-        : { type: "cheaper", amount: -delta, resolution: "refund", ...(note ? { note } : {}), status: "pending" };
-  } else if (delta > 0) {
-    if (!input.chargeId) return fail(500, "Gagal bikin tagihan tambahan.");
-    charge = newCharge({ id: input.chargeId, reason: `Ganti varian ${item.name} → ${r.name} (${item.qty}×)`, amount: delta, productId: r.id, by: input.by, now: input.now });
-    priceAdjustment = { type: "pricier", amount: delta, chargeId: input.chargeId };
-  }
+  if (delta.total < 0 && input.resolution === "refund" && -delta.total > refundRoom(order)) return fail(409, `Total refund melebihi yang dibayar ${rupiah(refundableTotal(order))}.`);
+  const adj = adjustmentFor(delta, { resolution: input.resolution, note: input.note, chargeId: input.chargeId, reason: `Ganti varian ${item.name} → ${r.name} (${item.qty}×)`, productId: r.id, by: input.by, now: input.now });
+  if ("error" in adj) return fail(adj.status, adj.error);
+  const { priceAdjustment, charge } = adj;
   const next: OrderItem = {
-    ...item,
+    ...feeSnapshot(item, delta.newFee),
     productId: r.id,
     name: r.name,
     price: r.price,
@@ -169,7 +234,9 @@ export function refundItem(order: RuleOrder, input: { productId: unknown; by: st
   const item = order.items[idx];
   if (item.stockOut) return fail(409, "Item ini udah ditandai habis.");
   if (item.shortage) return fail(409, "Stok item ini udah dibagi di mode belanja.");
-  const next: OrderItem = { ...item, stockOut: { action: "refund", amount: lineTotal(item) - voucherShare(order, item), status: "pending", at: input.now, by: input.by } };
+  const tax = refundTaxFor(order, item.restaurantId, item.price * item.qty);
+  const amount = Math.min(lineTotal(item) - voucherShare(order, item) + tax, refundRoom(order));
+  const next: OrderItem = { ...item, stockOut: { action: "refund", amount, ...(tax ? { tax: Math.min(tax, amount) } : {}), status: "pending", at: input.now, by: input.by } };
   return { patch: { items: order.items.map((i, j) => (j === idx ? next : i)) } };
 }
 
@@ -231,10 +298,17 @@ export function activeItems(order: Pick<Order, "items">) {
   return order.items.filter((i) => i.stockOut?.action !== "refund");
 }
 
-export function effectiveTotals(order: Pick<Order, "items" | "subtotal" | "jastipTotal">) {
+export function refundedTax(order: Pick<Order, "items">) {
+  return order.items.reduce((s, i) => s + (i.stockOut?.action === "refund" ? i.stockOut.tax ?? 0 : 0) + (shortageOf(i)?.refundTax ?? 0), 0);
+}
+
+export function effectiveTotals(order: Pick<Order, "items" | "subtotal" | "jastipTotal"> & Partial<Pick<Order, "taxes" | "taxTotal">>) {
   const refundedQty = (i: OrderItem) => (i.stockOut?.action === "refund" ? i.qty : shortageOf(i)?.refundQty ?? 0);
+  const diff = priceDiffParts(order);
   return {
-    subtotal: order.subtotal - order.items.reduce((s, i) => s + i.price * refundedQty(i), 0) + priceDiffTotal(order),
-    jastip: order.jastipTotal - order.items.reduce((s, i) => s + i.jastipFee * refundedQty(i), 0),
+    subtotal: order.subtotal - order.items.reduce((s, i) => s + i.price * refundedQty(i), 0) + diff.product,
+    jastip: order.jastipTotal - order.items.reduce((s, i) => s + i.jastipFee * refundedQty(i), 0) + diff.fee,
+    tax: Math.max(0, orderTaxTotal(order) - refundedTax(order) + diff.tax),
   };
 }
+
