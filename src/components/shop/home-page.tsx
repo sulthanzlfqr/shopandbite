@@ -15,6 +15,8 @@ import {
   Store,
   Truck,
   ClipboardCheck,
+  ReceiptText,
+  Wallet,
   Upload,
 } from "lucide-react";
 import { UrgentOrderNote } from "@/components/shop/urgent-order-note";
@@ -25,8 +27,9 @@ import { RestaurantCard, RestaurantCover, RestaurantLogo } from "@/components/sh
 import { BatchStatusBadge, SectionHeading, Sticker } from "@/components/ui";
 import { categoryCountLabel, categoryHref, categoryStats, FOOD_CATEGORIES, visibleCategories } from "@/lib/food-categories";
 import { batchLabel } from "@/lib/availability";
-import { CONTACT, instagramUrl } from "@/lib/config";
+import { CONTACT, instagramUrl, SITE_INTRO } from "@/lib/config";
 import { cn, formatDay, shortDate } from "@/lib/format";
+import { orderChoices } from "@/lib/order-choices";
 import { useStore } from "@/lib/store";
 import { BATCH_STILL_OPEN, productAvailableInBatch } from "@/lib/batch-availability";
 import { BatchDeadlineText, BatchStateText, useBatchDeadlinePassed, useBatchState } from "@/components/shop/batch-deadline";
@@ -91,7 +94,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
               Lagi <span className="outline-ink text-yellow">ngidam</span> apa hari ini?
             </h1>
             <p className="mt-5 max-w-xl text-lg text-ink/85 sm:text-xl">
-              Jajan favorit dari Bandung? Tinggal pilih, <strong className="text-ink">biar kami yang cariin.</strong>
+              {SITE_INTRO}
             </p>
 
             <form onSubmit={submit} className="mt-7 flex max-w-xl items-stretch gap-2 rounded-xl border-2 border-ink bg-paper p-1.5 shadow-hard">
@@ -277,6 +280,24 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
           <p className="mt-6 max-w-2xl rounded-lg bg-cream/90 px-4 py-3 text-sm text-ink/80">
             Upload bukti bayar di website ya. Status baru jadi <strong>Lunas</strong> setelah admin verifikasi.
           </p>
+          <div data-testid="order-choices" className="mt-10">
+            <h3 className="font-display text-2xl font-bold">Pilih cara order</h3>
+            <ul className="mt-4 grid gap-4 md:grid-cols-3">
+              {orderChoices(paymentSettings).map((c) => (
+                <li key={c.key} data-testid="order-choice" data-key={c.key} className="flex flex-col rounded-xl border-2 border-ink bg-paper p-5 shadow-hard-sm">
+                  <p className="flex flex-wrap items-center gap-2 font-display text-lg font-bold">
+                    {c.title}
+                    {!c.open && <span className="rounded-full border-2 border-ink bg-cream px-2 py-0.5 text-[11px] font-bold">Lagi ditutup</span>}
+                  </p>
+                  <ul className="mt-3 space-y-2 text-sm text-ink/80">
+                    <li className="flex gap-2"><CalendarDays className="mt-0.5 size-4 shrink-0 text-pink-deep" />{c.when}</li>
+                    <li className="flex gap-2"><Wallet className="mt-0.5 size-4 shrink-0 text-pink-deep" />{c.payment}</li>
+                    <li data-testid="order-choice-fee" className="flex gap-2"><ReceiptText className="mt-0.5 size-4 shrink-0 text-pink-deep" />{c.fee}</li>
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       </section>
 

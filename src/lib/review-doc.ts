@@ -15,7 +15,7 @@ export function reviewFromDoc(id: string, d: Record<string, unknown>): Review {
     hasPhoto: d.hasPhoto === true,
     status: d.status === "published" || d.status === "hidden" ? d.status : "pending",
     hiddenReason: (d.hiddenReason as Review["hiddenReason"]) ?? undefined,
-    reply: reply?.text ? { text: reply.text, at: String(reply.at ?? "") } : null,
+    reply: reply?.text ? { text: reply.text, at: reply.at ? tsToLocal(reply.at) : "" } : null,
     createdAt: tsToLocal(d.createdAt),
     publishedAt: d.publishedAt ? tsToLocal(d.publishedAt) : undefined,
   };

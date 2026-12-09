@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { MessageCircle, MapPin } from "lucide-react";
 import { Wordmark, InstagramIcon } from "@/components/brand";
-import { CONTACT, instagramUrl } from "@/lib/config";
+import { CONTACT, instagramUrl, SITE_INTRO } from "@/lib/config";
+import { FOOTER_NAV } from "@/lib/navigation";
 import { CHAT_BUTTON_CLEARANCE } from "@/lib/chat-button";
 import { renderMessage, waUrl } from "@/lib/wa-templates";
 
@@ -18,21 +19,15 @@ export function Footer() {
           <div>
             <Wordmark className="text-2xl" />
             <p className="mt-3 max-w-xs text-sm text-ink/70">
-              Jastip jajanan favorit dari Bandung buat kamu yang lagi jauh. Kamu tinggal pilih, kami yang cariin.
+              {SITE_INTRO}
             </p>
           </div>
           <div>
             <p className="kicker mb-4 text-pink-deep">Jelajahi</p>
             <ul className="space-y-2.5 text-sm">
-              <li><Link className="hover:text-pink-deep" href="/restaurants">Jelajahi Resto</Link></li>
-              <li><Link className="hover:text-pink-deep" href="/jasa-antri">Jasa Antri</Link></li>
-              <li><Link className="hover:text-pink-deep" href="/#cara-pesan">Cara Pesan</Link></li>
-              <li><Link className="hover:text-pink-deep" href="/#jadwal">Jadwal Jastip</Link></li>
-              <li><Link className="hover:text-pink-deep" href="/request">Request Resto</Link></li>
-              <li><Link className="hover:text-pink-deep" href="/ulasan">Ulasan Pelanggan</Link></li>
-              <li><Link className="hover:text-pink-deep" href="/account/orders">Cek Pesanan</Link></li>
-              <li><Link className="hover:text-pink-deep" href="/account">Akun Saya</Link></li>
-              <li><Link className="hover:text-pink-deep" href="/ketentuan">Ketentuan Jastip</Link></li>
+              {FOOTER_NAV.map((l) => (
+                <li key={l.href}><Link className="hover:text-pink-deep" href={l.href}>{l.label}</Link></li>
+              ))}
             </ul>
           </div>
           <div>

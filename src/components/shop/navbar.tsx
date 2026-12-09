@@ -9,15 +9,10 @@ import { loginHref } from "@/lib/login-next";
 import { useStore } from "@/lib/store";
 import { cn, initials, INSTAGRAM_URL } from "@/lib/format";
 import { BatchStateText } from "@/components/shop/batch-deadline";
+import { SHIPPING_BADGE } from "@/lib/config";
+import { HEADER_NAV, menuNumber, NAV } from "@/lib/navigation";
 
-const links = [
-  { href: "/", label: "Beranda" },
-  { href: "/restaurants", label: "Jelajahi Resto" },
-  { href: "/jasa-antri", label: "Jasa Antri" },
-  { href: "/#cara-pesan", label: "Cara Pesan" },
-  { href: "/request", label: "Request Resto" },
-  { href: "/account/orders", label: "Cek Pesanan" },
-];
+const links = HEADER_NAV;
 
 function isActive(href: string, pathname: string) {
   if (href === "/") return pathname === "/";
@@ -57,7 +52,7 @@ export function Navbar() {
           {Array.from({ length: 2 }).map((_, k) => (
             <div key={k} className="flex gap-8" aria-hidden={k === 1 || undefined}>
               <span className="font-extrabold">● <BatchStateText /></span>
-              <span>Kirim ke seluruh Indonesia</span>
+              <span>{SHIPPING_BADGE}</span>
               <span>Bayar via transfer bank atau QRIS</span>
               <span>Biar kami yang antri</span>
             </div>
@@ -152,7 +147,7 @@ export function Navbar() {
             <li key={l.href}>
               <Link href={l.href} onClick={() => setOpen(false)} className="flex items-center justify-between border-b-2 border-ink py-4">
                 <span className="display text-4xl">
-                  <span className="mr-3 align-top font-sans text-sm text-pink-deep">0{i + 1}</span>
+                  <span className="mr-3 align-top font-sans text-sm text-pink-deep">{menuNumber(i)}</span>
                   {l.label}
                 </span>
                 <ArrowUpRight className="size-6" />
@@ -162,7 +157,7 @@ export function Navbar() {
           <li>
             <a href={INSTAGRAM_URL} target="_blank" rel="noreferrer" className="flex items-center justify-between py-4">
               <span className="display text-4xl">
-                <span className="mr-3 align-top font-sans text-sm text-pink-deep">0{links.length + 1}</span>
+                <span className="mr-3 align-top font-sans text-sm text-pink-deep">{menuNumber(links.length)}</span>
                 @shopandbite
               </span>
               <InstagramIcon className="size-6" />
@@ -178,11 +173,11 @@ export function MobileTabBar() {
   const pathname = usePathname();
   const { cartCount, customer } = useStore();
   const tabs = [
-    { href: "/", label: "Beranda", icon: Home, match: (p: string) => p === "/" },
-    { href: "/restaurants", label: "Resto", icon: Store, match: (p: string) => p.startsWith("/restaurants") },
-    { href: "/cart", label: "Keranjang", icon: ShoppingBag, match: (p: string) => p.startsWith("/cart") || p.startsWith("/checkout") },
-    { href: "/account/orders", label: "Pesanan", icon: ReceiptText, match: (p: string) => p.startsWith("/account/orders") || p.startsWith("/track") || p.startsWith("/payment") },
-    { href: customer ? "/account" : loginHref(pathname), label: "Akun", icon: User, match: (p: string) => p === "/account" || p === "/login" },
+    { href: NAV.home.href, label: NAV.home.short, icon: Home, match: (p: string) => p === "/" },
+    { href: NAV.restaurants.href, label: NAV.restaurants.short, icon: Store, match: (p: string) => p.startsWith("/restaurants") },
+    { href: NAV.cart.href, label: NAV.cart.short, icon: ShoppingBag, match: (p: string) => p.startsWith("/cart") || p.startsWith("/checkout") },
+    { href: NAV.orders.href, label: NAV.orders.short, icon: ReceiptText, match: (p: string) => p.startsWith("/account/orders") || p.startsWith("/track") || p.startsWith("/payment") },
+    { href: customer ? NAV.account.href : loginHref(pathname), label: NAV.account.short, icon: User, match: (p: string) => p === "/account" || p === "/login" },
   ];
   return (
     <nav aria-label="Navigasi cepat" className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-ink bg-paper pb-[env(safe-area-inset-bottom)] md:hidden no-print">

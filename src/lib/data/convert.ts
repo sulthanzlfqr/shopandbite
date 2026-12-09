@@ -15,9 +15,18 @@ export function toLocalIso(date: Date) {
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 }
 
+const ZONED = /(Z|[+-]d{2}:?d{2})$/i;
+
+export function localIsoFromString(value: string) {
+  if (!ZONED.test(value)) return value;
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? value : toLocalIso(new Date(ms));
+}
+
 export function tsToLocal(value: unknown) {
   if (value && typeof value === "object" && "toDate" in value) return toLocalIso((value as Timestamp).toDate());
-  if (typeof value === "string") return value;
+  if (value instanceof Date) return toLocalIso(value);
+  if (typeof value === "string") return localIsoFromString(value);
   return toLocalIso(new Date());
 }
 

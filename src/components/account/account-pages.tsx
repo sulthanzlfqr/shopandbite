@@ -26,6 +26,7 @@ import { CustomPlaceBadge, CustomPlaceInstagram, EmptyState, orderBadge, OrderSt
 import { batchLabel } from "@/lib/availability";
 import { errorMessage } from "@/lib/api";
 import { SHIPPING_NOTE } from "@/lib/config";
+import { NAV } from "@/lib/navigation";
 import { cn, formatDate, formatDateTime, normalizePhone, paymentMethodLabel, rupiah } from "@/lib/format";
 import { confirmCopy, dadakanPaymentOpen, dadakanStage, scheduleText } from "@/lib/dadakan";
 import { useNowIso } from "@/lib/use-mounted";
@@ -266,9 +267,9 @@ export function AccountOrdersPage() {
   return (
     <div className="mx-auto max-w-4xl px-4 pt-8 pb-28 sm:px-6 md:pb-20 lg:px-8">
       <Link href="/account" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold hover:text-pink-deep">
-        <ArrowLeft className="size-4" /> Akun saya
+        <ArrowLeft className="size-4" /> {NAV.account.label}
       </Link>
-      <h1 className="display mt-2 text-5xl sm:text-6xl">Pesanan saya</h1>
+      <h1 className="display mt-2 text-5xl sm:text-6xl">{NAV.orders.label}</h1>
       <div className="no-scrollbar mt-6 flex gap-2 overflow-x-auto">
         {TABS.map((t) => {
           const n = mine.filter((o) => (t.key === "all" ? true : t.key === "ongoing" ? !["completed", "cancelled"].includes(o.status) : t.key === "done" ? o.status === "completed" : o.status === "cancelled")).length;
@@ -466,7 +467,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
   if (!order) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-20">
-        <EmptyState title="Pesanan gak ketemu" body="Pesanan ini gak ada di akunmu." action={<Link href="/account/orders" className="btn-primary mt-2">Pesanan saya</Link>} />
+        <EmptyState title="Pesanan gak ketemu" body="Pesanan ini gak ada di akunmu." action={<Link href="/account/orders" className="btn-primary mt-2">{NAV.orders.label}</Link>} />
       </div>
     );
   }
@@ -484,7 +485,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
   return (
     <div className="mx-auto max-w-5xl px-4 pt-8 pb-28 sm:px-6 md:pb-20 lg:px-8">
       <Link href="/account/orders" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold hover:text-pink-deep">
-        <ArrowLeft className="size-4" /> Pesanan saya
+        <ArrowLeft className="size-4" /> {NAV.orders.label}
       </Link>
       <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
         <div>

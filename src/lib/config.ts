@@ -8,6 +8,10 @@ export const CONTACT = {
   developerCredit: "_hibob67",
 };
 
+export const SITE_INTRO = "Jajan favorit Bandung, kamu tinggal pilih, kami yang beliin.";
+
+export const SHIPPING_BADGE = "Kirim dalam & luar kota Bandung";
+
 export const instagramUrl = (handle: string) => `https://instagram.com/${handle}`;
 
 export const SHIPPING_NOTE = "Ongkir dibayar langsung ke kurir/ekspedisi, gak termasuk total pembayaran.";
