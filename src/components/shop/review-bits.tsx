@@ -25,6 +25,7 @@ export function ReviewCard({ review }: { review: Review }) {
           <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-pink-deep">
             <BadgeCheck className="size-3.5" /> {REVIEW_BADGE[review.source]}
           </p>
+          <p data-testid="review-date" className="mt-0.5 text-xs text-ink/45">Diulas {formatDate(review.createdAt)}</p>
         </div>
         <Stars value={review.rating} />
       </div>
@@ -35,11 +36,10 @@ export function ReviewCard({ review }: { review: Review }) {
       {review.favoriteRestaurantName && <p className="mt-3 text-xs text-ink/60">Resto favorit: <span className="font-semibold text-ink">{review.favoriteRestaurantName}</span></p>}
       {review.reply && (
         <div className="mt-3 rounded-lg border-2 border-dashed border-ink bg-cream px-3 py-2 text-sm">
-          <p className="text-xs font-bold text-pink-deep">Balasan Shop and Bite</p>
+          <p className="text-xs font-bold text-pink-deep">Balasan Shop and Bite{review.reply.at && <span data-testid="review-reply-date" className="font-semibold text-ink/50"> · Dibalas {formatDate(review.reply.at)}</span>}</p>
           <p className="mt-0.5 text-ink/80">{review.reply.text}</p>
         </div>
       )}
-      {review.publishedAt && <p className="mt-3 text-xs text-ink/45">{formatDate(review.publishedAt)}</p>}
     </article>
   );
 }

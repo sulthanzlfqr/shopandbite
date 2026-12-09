@@ -9,6 +9,7 @@ import type { Order } from "./types";
 const ROOT = path.resolve(__dirname, "../..");
 const read = (rel: string) => readFileSync(path.join(ROOT, rel), "utf8");
 const INVITE_COLLECTIONS = /["'`](reviewInvites|inviteClaims)["'`]/;
+const READ_ONLY_SCRIPTS = ["inspect-invites.ts", "check-review-dates.ts"];
 
 const TOKEN_FILES = [
   "src/app/(shop)/ulasan/[token]/page.tsx",
@@ -69,13 +70,16 @@ describe("script migrasi gak nyentuh undangan", () => {
     const dir = path.join(ROOT, "scripts");
     for (const name of readdirSync(dir).filter((f) => f.endsWith(".ts"))) {
       const src = readFileSync(path.join(dir, name), "utf8");
-      if (name === "inspect-invites.ts") continue;
+      if (READ_ONLY_SCRIPTS.includes(name)) continue;
       assert.doesNotMatch(src, INVITE_COLLECTIONS, `scripts/${name} menyentuh koleksi undangan`);
       assert.doesNotMatch(src, /collection\(\s*["'`]reviews["'`]\s*\)/, `scripts/${name} menyentuh koleksi reviews`);
     }
-    const inspect = read("scripts/inspect-invites.ts");
-    assert.match(inspect, /--dry-run/);
-    assert.doesNotMatch(inspect, /\.(set|update|delete|create|add|commit|batch|runTransaction|recursiveDelete)\(/);
+    for (const name of READ_ONLY_SCRIPTS) {
+      const src = read(`scripts/${name}`);
+      assert.match(src, /--dry-run/);
+      assert.doesNotMatch(src, /\.(set|update|delete|create|add|commit|batch|runTransaction|recursiveDelete)\(/, `scripts/${name} harus read-only`);
+    }
+    assert.doesNotMatch(read("scripts/check-review-dates.ts"), INVITE_COLLECTIONS);
   });
 });
 

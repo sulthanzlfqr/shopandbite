@@ -20,6 +20,7 @@ import { useStore } from "@/lib/store";
 import { batchOrderBlock } from "@/lib/catalog-data";
 import { BATCH_ISSUE_MESSAGE, checkoutPlan } from "@/lib/batch-availability";
 import { DADAKAN_INFO, dadakanDateRange, requestedDateError } from "@/lib/dadakan";
+import { orderChoice, orderChoiceSummary } from "@/lib/order-choices";
 import { useNowIso } from "@/lib/use-mounted";
 import { BatchDeadlineText } from "@/components/shop/batch-deadline";
 import type { Address, DeliveryMethod, OrderType, PaymentMethod } from "@/lib/types";
@@ -285,6 +286,7 @@ export default function CheckoutPage() {
                       <span className="min-w-0">
                         <span className="block font-display font-bold">Ikut {o.batch.name} · belanja {formatDay(o.batch.shoppingDate)}</span>
                         <span className="block text-xs text-ink/65"><BatchDeadlineText batch={o.batch} prefix="Deadline" strongClassName="font-normal" /></span>
+                        <span data-testid="order-choice-hint" className="mt-1 block text-xs text-ink/65">{orderChoiceSummary(orderChoice(paymentSettings, "batch"))}</span>
                       </span>
                     </button>
                     {!fits && (
@@ -315,7 +317,7 @@ export default function CheckoutPage() {
                     <Zap className="mt-0.5 size-5 shrink-0 text-pink-deep" />
                     <span className="min-w-0">
                       <span className="block font-display font-bold">Order dadakan</span>
-                      <span className="block text-xs text-ink/65">{DADAKAN_INFO}</span>
+                      <span data-testid="order-choice-hint" className="block text-xs text-ink/65">{orderChoiceSummary(orderChoice(paymentSettings, "dadakan"))}</span>
                     </span>
                   </button>
                   {orderType === "dadakan" && range && (
@@ -335,7 +337,7 @@ export default function CheckoutPage() {
                     <Rocket className="mt-0.5 size-5 shrink-0 text-pink-deep" />
                     <span className="min-w-0">
                       <span className="block font-display font-bold">Order prioritas · +{rupiah(prioritasSettings.fee)}</span>
-                      <span className="block text-xs text-ink/65">{prioritasInfo(prioritasSettings.fee)}</span>
+                      <span data-testid="order-choice-hint" className="block text-xs text-ink/65">{orderChoiceSummary(orderChoice(paymentSettings, "prioritas"))}</span>
                     </span>
                   </button>
                   {orderType === "prioritas" && deliverRange && (

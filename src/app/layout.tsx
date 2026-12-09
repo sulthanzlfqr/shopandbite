@@ -5,6 +5,7 @@ import "./globals.css";
 import { StoreProvider } from "@/lib/store";
 import { Toast } from "@/components/toast";
 import { siteUrl } from "@/lib/site-url";
+import { SITE_INTRO } from "@/lib/config";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
@@ -12,8 +13,8 @@ export const metadata: Metadata = {
     default: "Shop and Bite · Your Cravings. Our Mission.",
     template: "%s · Shop and Bite",
   },
-  description:
-    "Jastip makanan viral, hidden gems, dan jajanan favorit Bandung. We shop, you bite.",
+  description: SITE_INTRO,
+  openGraph: { description: SITE_INTRO },
 };
 
 export const viewport: Viewport = {

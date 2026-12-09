@@ -11,6 +11,7 @@ import { batchLabel } from "@/lib/availability";
 import { scheduleText } from "@/lib/dadakan";
 import { useNowIso } from "@/lib/use-mounted";
 import { formatDateTime, paymentMethodLabel, rupiah } from "@/lib/format";
+import { NAV } from "@/lib/navigation";
 import { useStore } from "@/lib/store";
 import type { Order } from "@/lib/types";
 
@@ -71,13 +72,13 @@ export function TrackPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 pt-10 pb-28 sm:px-6 md:pb-20 lg:px-8">
-      <p className="kicker text-pink-deep">Cek pesanan</p>
+      <p className="kicker text-pink-deep">{NAV.track.label}</p>
       <h1 className="display mt-3 text-6xl sm:text-7xl">
         Pesananku <span className="text-pink-deep">di mana?</span>
       </h1>
       {customer ? (
         <p className="mt-4 text-sm text-ink/70">
-          Kamu udah masuk. Semua pesananmu ada di <Link href="/account/orders" className="font-semibold underline underline-offset-4">Pesanan Saya</Link>.
+          Kamu udah masuk. Semua pesananmu ada di <Link href="/account/orders" className="font-semibold underline underline-offset-4">{NAV.orders.label}</Link>.
         </p>
       ) : (
         <p className="mt-4 text-sm text-ink/70">
