@@ -8,8 +8,7 @@ import { Wordmark, InstagramIcon } from "@/components/brand";
 import { loginHref } from "@/lib/login-next";
 import { useStore } from "@/lib/store";
 import { cn, initials, INSTAGRAM_URL } from "@/lib/format";
-import { batchLabel, openBatches } from "@/lib/availability";
-import { BatchDeadlineText } from "@/components/shop/batch-deadline";
+import { BatchStateText } from "@/components/shop/batch-deadline";
 
 const links = [
   { href: "/", label: "Beranda" },
@@ -36,9 +35,8 @@ export function Avatar({ name, className }: { name: string; className?: string }
 
 export function Navbar() {
   const pathname = usePathname();
-  const { cartCount, batches, customer } = useStore();
+  const { cartCount, customer } = useStore();
   const [open, setOpen] = useState(false);
-  const active = openBatches(batches)[0];
   const [lastPath, setLastPath] = useState(pathname);
   if (lastPath !== pathname) {
     setLastPath(pathname);
@@ -57,16 +55,8 @@ export function Navbar() {
       <div className="overflow-hidden border-b-2 border-ink bg-pink py-2 text-ink">
         <div className="marquee flex w-max gap-8 font-display text-xs font-bold tracking-[0.18em] whitespace-nowrap uppercase">
           {Array.from({ length: 2 }).map((_, k) => (
-            <div key={k} className="flex gap-8" aria-hidden={k === 1}>
-              {active ? (
-                <>
-                  <span className="font-extrabold">● {batchLabel(active)} lagi buka</span>
-                  <span><BatchDeadlineText batch={active} prefix="Order sampai" short strongClassName="font-bold" /></span>
-                </>
-              ) : (
-                <span className="font-extrabold">● Batch berikutnya segera dibuka</span>
-              )}
-              <span>Your cravings. Our mission.</span>
+            <div key={k} className="flex gap-8" aria-hidden={k === 1 || undefined}>
+              <span className="font-extrabold">● <BatchStateText /></span>
               <span>Kirim ke seluruh Indonesia</span>
               <span>Bayar via transfer bank atau QRIS</span>
               <span>Biar kami yang antri</span>
@@ -157,7 +147,7 @@ export function Navbar() {
             <ArrowUpRight className="size-5" />
           </Link>
         </div>
-        <ul className="flex flex-1 flex-col justify-end gap-1 px-4 pb-4">
+        <ul className="flex flex-1 flex-col justify-end gap-1 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
           {links.map((l, i) => (
             <li key={l.href}>
               <Link href={l.href} onClick={() => setOpen(false)} className="flex items-center justify-between border-b-2 border-ink py-4">
@@ -172,16 +162,13 @@ export function Navbar() {
           <li>
             <a href={INSTAGRAM_URL} target="_blank" rel="noreferrer" className="flex items-center justify-between py-4">
               <span className="display text-4xl">
-                <span className="mr-3 align-top font-sans text-sm text-pink-deep">05</span>
+                <span className="mr-3 align-top font-sans text-sm text-pink-deep">0{links.length + 1}</span>
                 @shopandbite
               </span>
               <InstagramIcon className="size-6" />
             </a>
           </li>
         </ul>
-        <div className="border-t-2 border-ink bg-pink px-4 py-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-ink">
-          <p className="kicker">Your cravings. Our mission.</p>
-        </div>
       </div>
     </>
   );

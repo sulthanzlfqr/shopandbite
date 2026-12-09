@@ -91,6 +91,10 @@ export function restaurantIdsInCategory(restaurants: CatRestaurant[], products: 
   return ids;
 }
 
+export function visibleCategories(stats: Record<FoodCategory, CategoryStat>) {
+  return FOOD_CATEGORIES.filter((c) => c.name !== VIRAL_CATEGORY || stats[c.name].restaurants > 0);
+}
+
 export function categoryCountLabel(stat: CategoryStat) {
   return `${stat.restaurants} resto · ${stat.menus} menu`;
 }

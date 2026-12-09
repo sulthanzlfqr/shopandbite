@@ -8,16 +8,17 @@ import { instagramUrl } from "@/lib/config";
 import { feeRuleSummary } from "@/lib/fees";
 import { MenuItemCard, RestaurantCover, RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { EmptyState } from "@/components/ui";
-import { batchLabel, openBatches } from "@/lib/availability";
+import { batchLabel } from "@/lib/availability";
 import { cn, formatDay, rupiah } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import { useNowIso } from "@/lib/use-mounted";
-import { BatchDeadlineText } from "@/components/shop/batch-deadline";
+import { BatchDeadlineText, BatchStateText, useBatchState } from "@/components/shop/batch-deadline";
 import { dayKeyOf, hoursRows, parseOpeningHours, summarizeHours } from "@/lib/opening-hours";
 
 export function RestaurantDetail({ slug }: { slug: string }) {
-  const { restaurants, products, batches, cartLines, hydrated } = useStore();
+  const { restaurants, products, cartLines, hydrated } = useStore();
   const nowIso = useNowIso();
+  const batchInfo = useBatchState();
   const restaurant = restaurants.find((r) => r.slug === slug);
   const [tab, setTab] = useState("Semua");
   const [q, setQ] = useState("");
@@ -33,7 +34,7 @@ export function RestaurantDetail({ slug }: { slug: string }) {
     );
   }
 
-  const active = openBatches(batches)[0];
+  const active = batchInfo.kind === "open" ? batchInfo.batch : undefined;
   const cats = ["Semua", ...restaurant.menuCategories.filter((c) => menu.some((p) => p.category === c)), ...Array.from(new Set(menu.map((p) => p.category))).filter((c) => !restaurant.menuCategories.includes(c))];
   const query = q.trim().toLowerCase();
   const visible = menu.filter((p) => (tab === "Semua" || p.category === tab) && (!query || `${p.name} ${p.description}`.toLowerCase().includes(query)));
@@ -109,7 +110,7 @@ export function RestaurantDetail({ slug }: { slug: string }) {
                   <p className="mt-1 text-xs text-ink/60"><BatchDeadlineText batch={active} strongClassName="font-normal" /></p>
                 </>
               ) : (
-                <p className="mt-1 text-sm text-ink/75">Belum ada batch yang buka.</p>
+                <p className="mt-1 text-sm text-ink/75"><BatchStateText /></p>
               )}
             </div>
           </div>

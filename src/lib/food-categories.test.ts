@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { categoryCountLabel, categoryHref, categoryStats, parseCategoryParam, productCategories, restaurantIdsInCategory } from "./food-categories";
+import { categoryCountLabel, categoryHref, categoryStats, parseCategoryParam, productCategories, restaurantIdsInCategory, visibleCategories } from "./food-categories";
 import { planProductCategories } from "./migrations/product-categories";
 import type { FoodCategory, Product, Restaurant } from "./types";
 
@@ -61,6 +61,20 @@ describe("hitungan kategori beranda dari menu aktif", () => {
   it("kategori kosong tetap ada dengan nol, label resto dan menu", () => {
     assert.deepEqual(categoryStats([], [])["Makanan Berat"], { restaurants: 0, menus: 0 });
     assert.equal(categoryCountLabel({ restaurants: 9, menus: 47 }), "9 resto · 47 menu");
+  });
+});
+
+describe("kartu Viral Food di beranda", () => {
+  it("disembunyikan kalau belum ada menu atau resto viral", () => {
+    const plain = [resto("bakery", "Roti & Bakery")];
+    const names = visibleCategories(categoryStats(plain, [menu("b1", "bakery")])).map((c) => c.name);
+    assert.equal(names.includes("Viral Food"), false);
+    assert.ok(names.includes("Makanan Berat"));
+  });
+
+  it("muncul lagi begitu ada menu viral", () => {
+    const names = visibleCategories(categoryStats(restaurants, products)).map((c) => c.name);
+    assert.ok(names.includes("Viral Food"));
   });
 });
 

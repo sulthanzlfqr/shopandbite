@@ -21,7 +21,7 @@ export function InstagramIcon({ className }: { className?: string }) {
   );
 }
 
-export function StampBadge({ className, text = "BANDUNG FOOD HUNTING · YOUR CRAVINGS · " }: { className?: string; text?: string }) {
+export function StampBadge({ className, text = "JASTIP BANDUNG · WE SHOP, YOU BITE · " }: { className?: string; text?: string }) {
   const repeated = text.repeat(2);
   return (
     <div className={cn("grid size-32 place-items-center", className)} aria-hidden>

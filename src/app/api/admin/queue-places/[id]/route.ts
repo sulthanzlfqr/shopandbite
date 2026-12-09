@@ -2,6 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { validatePlaceBody } from "@/lib/server/queue-places";
+import { expireTags } from "@/lib/server/revalidate";
 
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
 
@@ -23,6 +24,7 @@ export async function PUT(request: Request, ctx: RouteContext<"/api/admin/queue-
   const place = await validatePlaceBody(db, await readJson(request));
   if ("error" in place) return jsonError(400, place.error);
   await ref.set({ ...place, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  expireTags("catalog");
   return Response.json({ ok: true });
 }
 
@@ -30,5 +32,6 @@ export async function DELETE(request: Request, ctx: RouteContext<"/api/admin/que
   const g = await guard(request, ctx);
   if ("denied" in g) return g.denied;
   await adminDb().collection("queuePlaces").doc(g.id).delete();
+  expireTags("catalog");
   return Response.json({ ok: true });
 }

@@ -1,5 +1,5 @@
 import { batchIsOpen, canAddToCart, openBatchesForProduct, productBatchIssue, productListedInBatch, productOrderOption, type ProductOrderOption } from "./batch-availability";
-import { formatDay } from "./format";
+import { batchTitle, joinBatchText } from "./batch-status";
 import type { Availability, Batch, Product, Restaurant } from "./types";
 
 export function openBatches(batches: Batch[]) {
@@ -36,14 +36,16 @@ export const AVAILABILITY_LABEL: Record<Availability, string> = {
   "sold-out": "Habis",
 };
 
+export const NO_BATCH_FOR_MENU = "Belum ada batch buka buat menu ini";
+
 export function batchLabel(b: Batch) {
-  return `Batch #${b.number} · ${b.name}`;
+  return batchTitle(b);
 }
 
 export function orderOptionLabel(option: ProductOrderOption<Batch>) {
-  if (option.kind === "batch") return `Ikut ${option.batch.name} · belanja ${formatDay(option.batch.shoppingDate)}`;
+  if (option.kind === "batch") return joinBatchText(option.batch);
   if (option.kind === "dadakan") return "Bisa order dadakan";
-  if (option.kind === "none") return "Belum ada jadwal";
+  if (option.kind === "none") return NO_BATCH_FOR_MENU;
   return option.issue === "restaurant-unavailable" ? "Resto lagi tutup" : "Lagi habis";
 }
 
