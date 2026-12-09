@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays, Clock, Info, MapPin,
 import { InstagramIcon } from "@/components/brand";
 import { instagramUrl } from "@/lib/config";
 import { feeRuleSummary } from "@/lib/fees";
+import { chargesTax, ratePercent, restaurantTax } from "@/lib/tax";
 import { MenuItemCard, RestaurantCover, RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { EmptyState } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
@@ -16,7 +17,7 @@ import { BatchDeadlineText, BatchStateText, useBatchState } from "@/components/s
 import { dayKeyOf, hoursRows, parseOpeningHours, summarizeHours } from "@/lib/opening-hours";
 
 export function RestaurantDetail({ slug }: { slug: string }) {
-  const { restaurants, products, cartLines, hydrated } = useStore();
+  const { restaurants, products, cartLines, cartTotals, hydrated, paymentSettings } = useStore();
   const nowIso = useNowIso();
   const batchInfo = useBatchState();
   const restaurant = restaurants.find((r) => r.slug === slug);
@@ -42,9 +43,9 @@ export function RestaurantDetail({ slug }: { slug: string }) {
   const here = cartLines.filter((l) => l.product.restaurantId === restaurant.id);
   const hereCount = here.reduce((s, l) => s + l.qty, 0);
   const allCount = cartLines.reduce((s, l) => s + l.qty, 0);
-  const allTotal = cartLines.reduce((s, l) => s + (l.product.price + l.product.jastipFee) * l.qty, 0);
+  const allTotal = cartTotals.total;
   const hasDemo = menu.some((p) => p.isDemo);
-  const feeSummary = feeRuleSummary(restaurant, { hasDrinks: menu.some((p) => p.isDrink) });
+  const feeSummary = feeRuleSummary(restaurant, { hasDrinks: menu.some((p) => p.isDrink && !p.feeGroupId && !p.feeOverride), drinkFee: paymentSettings.pricing.drinkFee });
   const openingHours = parseOpeningHours(restaurant.openingHours);
   const today = nowIso ? dayKeyOf(nowIso.slice(0, 10)) : null;
 
@@ -129,6 +130,12 @@ export function RestaurantDetail({ slug }: { slug: string }) {
               <Tag className="mt-0.5 size-4 shrink-0 text-pink-deep" /> {feeSummary}
             </p>
           )}
+          {chargesTax(restaurant) && (
+            <p data-testid="tax-note" className="mt-3 flex items-start gap-2 rounded-lg border-2 border-ink bg-paper px-3 py-2 text-sm font-semibold">
+              <Info className="mt-0.5 size-4 shrink-0 text-pink-deep" /> Harga menu belum termasuk PPN {ratePercent(restaurantTax(restaurant).rate)}. PPN dihitung dari harga produk, bukan dari biaya jasa.
+            </p>
+          )}
+
           {restaurant.notes && (
             <p className="mt-5 flex items-start gap-2 rounded-lg border-2 border-ink bg-yellow/40 px-3 py-2 text-sm">
               <Info className="mt-0.5 size-4 shrink-0" /> {restaurant.notes}

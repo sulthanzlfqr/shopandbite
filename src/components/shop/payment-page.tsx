@@ -1,5 +1,6 @@
 "use client";
 
+import { TaxRows } from "@/components/tax-rows";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -257,13 +258,16 @@ export function PaymentPage() {
                 <>
                   <SummaryRow label={`Jasa antri (${order.queue.people} orang)`} value={rupiah(order.queueFee ?? 0)} />
                   {order.queue.preOrderTotal > 0 && <SummaryRow label="Pre-order makanan" value={rupiah(order.queue.preOrderTotal)} />}
+                  <TaxRows order={order} fallbackName={order.queue.placeName} />
                 </>
               ) : (
                 <>
                   <SummaryRow label="Subtotal produk" value={rupiah(order.subtotal)} />
+                  <TaxRows order={order} />
                   <SummaryRow label="Biaya jasa" value={rupiah(order.jastipTotal)} />
                 </>
               )}
+
               {(order.priorityFee ?? 0) > 0 && <SummaryRow label="Biaya prioritas" value={rupiah(order.priorityFee ?? 0)} />}
               {order.deliveryFee > 0 && <SummaryRow label="Ongkir (pesanan lama)" value={rupiah(order.deliveryFee)} />}
               <SummaryRow label="Total" value={rupiah(order.total)} strong />

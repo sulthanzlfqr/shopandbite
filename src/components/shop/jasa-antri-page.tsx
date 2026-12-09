@@ -11,7 +11,8 @@ import { ModifierPicker } from "@/components/shop/modifier-picker";
 import { EmptyState, SummaryRow } from "@/components/ui";
 import { AntriPriceTable, AntriRules, AntriSteps } from "@/components/shop/home-jasa-antri";
 import { errorMessage } from "@/lib/api";
-import { antriDateRange, antriTerms, ANTRI_TERMS_VERSION, CUSTOM_PLACE_ID, customQueuePlace, parseCustomPlace, placeMenu, pricePreOrder, queuePrice } from "@/lib/antri";
+import { antriDateRange, antriTerms, ANTRI_TERMS_VERSION, CUSTOM_PLACE_ID, customQueuePlace, parseCustomPlace, placeMenu, preOrderTax, pricePreOrder, queuePrice, queueTotal } from "@/lib/antri";
+import { ratePercent } from "@/lib/tax";
 import { cn, formatDay, normalizePhone, rupiah } from "@/lib/format";
 import { instagramUrl } from "@/lib/config";
 import { chooseModifiers, modifierLabel, type ModifierSelection } from "@/lib/modifiers";
@@ -155,7 +156,8 @@ export function JasaAntriPage({ places }: { places: QueuePlace[] }) {
   const preOrder = pricePreOrder(menu, lines.map((l) => ({ itemId: l.itemId, qty: l.qty, modifiers: l.modifiers })));
   const preOrderTotal = "error" in preOrder ? 0 : preOrder.total;
   const price = date && people ? queuePrice(settings, date, people) : null;
-  const total = (price?.fee ?? 0) + preOrderTotal;
+  const preTax = preOrderTax(preOrderTotal, place?.restaurantId, place?.restaurantId ? restaurants.find((x) => x.id === place.restaurantId) : null, paymentSettings.pricing.taxRounding);
+  const total = queueTotal(price?.fee ?? 0, preOrderTotal, preTax);
   const payment = paymentChoice && paymentMethodAllowed(paymentChoice, paymentSettings) ? paymentChoice : defaultPaymentMethod(paymentSettings);
   const nameValue = name ?? customer?.name ?? "";
   const waValue = whatsapp ?? (customer?.phone ? `0${customer.phone.slice(2)}` : "");
@@ -367,6 +369,8 @@ export function JasaAntriPage({ places }: { places: QueuePlace[] }) {
               <div className="mt-4 space-y-2.5">
                 <SummaryRow label={price ? `Jasa antri · ${price.weekend ? "weekend" : "weekday"} · ${people} orang` : "Jasa antri"} value={price ? rupiah(price.fee) : "-"} />
                 {preOrderTotal > 0 && <SummaryRow label="Pre-order makanan" value={rupiah(preOrderTotal)} />}
+                {preTax && preTax.taxAmount > 0 && <SummaryRow label={`PPN ${ratePercent(preTax.taxRate)}`} value={rupiah(preTax.taxAmount)} />}
+
               </div>
               <div className="my-4 border-t-2 border-ink" />
               <SummaryRow label="Total bayar" value={rupiah(total)} strong />

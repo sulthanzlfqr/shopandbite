@@ -1,3 +1,4 @@
+import { orderTaxTotal, taxRowsFor } from "./tax";
 import { DEFAULT_CALLED_TEMPLATE, DEFAULT_REJOIN_MINUTES, DEFAULT_REMINDER_TEMPLATE } from "./antri";
 import { DEFAULT_BANK_ACCOUNTS } from "./config";
 import { bankAccountLines, OWNER_WHATSAPP, paymentMethodLabel, rupiah } from "./format";
@@ -17,6 +18,8 @@ export const WA_PLACEHOLDERS = [
   { key: "ringkasanItem", label: "Daftar item per resto", sample: "*Toko Roti Merak*\n• 2x Roti Merak Keju\n• 1x Latte (Dingin, Less ice)" },
   { key: "subtotal", label: "Subtotal menu", sample: "Rp93.000" },
   { key: "fee", label: "Biaya jasa", sample: "Rp25.000" },
+  { key: "ppn", label: "PPN (kalau harga resto belum termasuk PPN)", sample: "Rp10.300" },
+
   { key: "biayaPrioritas", label: "Biaya prioritas / jasa antri", sample: "Rp30.000" },
   { key: "potongan", label: "Potongan voucher", sample: "Rp5.000" },
   { key: "total", label: "Total pembayaran", sample: "Rp113.000" },
@@ -238,11 +241,14 @@ function itemLines(order: Pick<Order, "items" | "queue">): SummaryLine[] {
   return out;
 }
 
-export function itemSummary(order: Pick<Order, "items" | "queue">, max = MAX_SUMMARY_ITEMS) {
+export function itemSummary(order: Pick<Order, "items" | "queue"> & Partial<Pick<Order, "taxes" | "taxTotal">>, max = MAX_SUMMARY_ITEMS) {
   const lines = itemLines(order);
   const shown = lines.slice(0, max);
   const groups = new Map<string, string[]>();
   for (const l of shown) groups.set(l.restaurant, [...(groups.get(l.restaurant) ?? []), l.text]);
+  for (const t of taxRowsFor({ items: order.items ?? [], taxes: order.taxes }, order.queue?.placeName)) {
+    if (groups.has(t.restaurantName)) groups.get(t.restaurantName)!.push(`  ${t.label}: ${rupiah(t.taxAmount)}`);
+  }
   const body = Array.from(groups, ([r, ls]) => (groups.size > 1 || r ? [`*${r}*`, ...ls].join("\n") : ls.join("\n"))).join("\n\n");
   const rest = lines.length - shown.length;
   return rest > 0 ? `${body}\n+${rest} item lainnya, cek di link pesanan` : body;
@@ -296,6 +302,7 @@ export function orderVars(order: Order, ctx: WaContext): WaVars {
     ringkasanItem: itemSummary(order),
     subtotal: rupiah(order.subtotal ?? 0),
     fee: order.jastipTotal ? rupiah(order.jastipTotal) : "",
+    ppn: orderTaxTotal(order) ? rupiah(orderTaxTotal(order)) : "",
     biayaPrioritas: order.priorityFee ? rupiah(order.priorityFee) : order.queueFee ? rupiah(order.queueFee) : "",
     potongan: order.voucherDiscount ? rupiah(order.voucherDiscount) : "",
     total: rupiah(order.total ?? 0),
