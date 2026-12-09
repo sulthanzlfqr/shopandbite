@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, Check, ClipboardCopy, FileUp, RotateCcw, Upload } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { NumberInput } from "@/components/number-input";
@@ -9,6 +9,7 @@ import { apiFetch, errorMessage } from "@/lib/api";
 import { formatFee, groupTierText } from "@/lib/fees";
 import { ratePercent } from "@/lib/tax";
 import { cn, rupiah } from "@/lib/format";
+import type { LastImport } from "@/lib/menu-import/apply";
 import { MENU_IMPORT_EXAMPLE_TEXT, MENU_IMPORT_PROMPT } from "@/lib/menu-import/docs";
 import { previewImport, summaryText, type FieldChange, type ImportSummary, type ProductRow, type ProductStatus } from "@/lib/menu-import/plan";
 import { IMPORT_CATEGORIES, issueText, parseMenuImport, type ImportIssue, type MenuImport } from "@/lib/menu-import/schema";
@@ -22,8 +23,12 @@ const STATUS_TONE: Record<ProductStatus, string> = { new: "bg-green", price: "bg
 const STATUS_ORDER: Record<ProductStatus, number> = { new: 0, price: 1, other: 2, same: 3 };
 const MATCH_LABEL = { target: "dipilih manual", slug: "cocok lewat slug", name: "cocok lewat nama" } as const;
 
-type LastImport = { id: string; restaurantId: string; restaurantName: string; at: string; by: string; mode: string; summary: ImportSummary; undone: boolean };
-type ApplyResult = { restaurantId: string; restaurantName: string; summary: ImportSummary; message: string };
+type ApplyResult = { restaurantId: string; restaurantName: string; summary: ImportSummary; message: string; last: LastImport };
+
+function newImportId() {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
 
 function show(field: string, value: unknown): string {
   if (value === null || value === undefined || value === "") return "kosong";
@@ -87,6 +92,9 @@ export function MenuImportPage() {
   const [deactivate, setDeactivate] = useState<Record<string, boolean>>({});
   const [addToBatches, setAddToBatches] = useState(true);
   const [applying, setApplying] = useState(false);
+  const applyLock = useRef(false);
+  const [importId, setImportId] = useState("");
+  const [applyError, setApplyError] = useState<string | null>(null);
   const [result, setResult] = useState<ApplyResult | null>(null);
   const [last, setLast] = useState<LastImport | null>(null);
   const [confirmUndo, setConfirmUndo] = useState(false);
@@ -129,6 +137,8 @@ export function MenuImportPage() {
       return;
     }
     setErrors([]);
+    setApplyError(null);
+    setImportId(newImportId());
     setData(res.data);
     setDeactivate({});
     setAddToBatches(true);
@@ -147,26 +157,32 @@ export function MenuImportPage() {
   const isDeactivated = (id: string) => deactivate[id] ?? plan?.mode === "replace";
 
   const apply = async () => {
-    if (!data || !plan) return;
+    if (!data || !plan || applyLock.current) return;
     const recheck = parseMenuImport(data);
     if (!recheck.ok) {
       setErrors(recheck.errors);
       return;
     }
+    applyLock.current = true;
     setApplying(true);
+    setApplyError(null);
     try {
       const deactivateIds = plan.missing.filter((m) => isDeactivated(m.id)).map((m) => m.id);
-      const res = await apiFetch<ApplyResult>("/api/admin/menu-import", "POST", { data: recheck.data, targetRestaurantId: target || null, deactivateIds, addToBatches });
+      const res = await apiFetch<ApplyResult>("/api/admin/menu-import", "POST", { data: recheck.data, targetRestaurantId: target || null, deactivateIds, addToBatches, importId: importId || newImportId() });
       setResult(res);
       setFocusId(res.restaurantId);
+      setLast(res.last);
       setData(null);
       setText("");
       setWarnings([]);
       notify(`Import selesai: ${res.message}`);
-      await loadLast(res.restaurantId);
     } catch (err) {
-      notify(errorMessage(err, "Gagal menerapkan import."));
+      const message = errorMessage(err, "Gagal menerapkan import.");
+      setApplyError(message);
+      notify(message);
+      void loadLast(plan.restaurant.id ?? (target || null));
     } finally {
+      applyLock.current = false;
       setApplying(false);
     }
   };
@@ -194,6 +210,7 @@ export function MenuImportPage() {
   }, [plan]);
 
   const deactivateCount = plan ? plan.missing.filter((m) => isDeactivated(m.id)).length : 0;
+  const writeCount = plan ? plan.counts.new + plan.counts.price + plan.counts.other + deactivateCount : 0;
 
   return (
     <>
@@ -317,7 +334,8 @@ export function MenuImportPage() {
 
           <div className="sticky bottom-20 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-ink bg-cream p-3 lg:bottom-4">
             <p className="text-sm">Akan diterapkan: <strong>{plan.counts.new} baru, {plan.counts.price + plan.counts.other} diperbarui, {deactivateCount} dinonaktifkan</strong></p>
-            <button type="button" className="btn-primary btn-sm min-h-11" disabled={applying} onClick={apply}><Upload className="size-4" /> {applying ? "Menerapkan…" : "Terapkan"}</button>
+            <button type="button" className="btn-primary btn-sm min-h-11" disabled={applying} aria-busy={applying} data-testid="import-apply" onClick={apply}><Upload className="size-4" /> {applying ? (writeCount ? `Menyimpan ${writeCount} menu…` : "Menyimpan…") : "Terapkan"}</button>
+            {applyError && <p role="alert" data-testid="import-apply-error" className="w-full text-sm font-semibold text-red-700">{applyError}</p>}
           </div>
         </section>
       )}
@@ -326,6 +344,7 @@ export function MenuImportPage() {
         <section data-testid="import-last" className="panel mb-5 p-4">
           <h2 className="font-bold">Import terakhir {last.restaurantName}</h2>
           <p className="text-sm text-ink/70">{last.at} · {last.by} · mode {last.mode} · {summaryText(last.summary)}</p>
+          {last.partial && !last.undone && <p className="mt-2 text-sm font-semibold text-red-700">Import ini berhenti di tengah, sebagian menu sudah tersimpan. Batalkan dulu, lalu terapkan ulang.</p>}
           {last.undone ? (
             <p className="mt-2 text-sm font-semibold">Sudah dibatalkan.</p>
           ) : (
