@@ -316,6 +316,8 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         feeOverride: product.feeOverride ?? null,
         isBundle: !!product.isBundle,
         isDrink: !!product.isDrink,
+        feeGroupId: product.feeGroupId ?? null,
+
         foodCategory: isFoodCategory(product.foodCategory) ? product.foodCategory : null,
         viral: !!product.viral,
         jastipFee: fee.amount,
@@ -330,6 +332,29 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         .catch(fail("Gagal menyimpan menu"));
     },
     [fail, discardImages, refreshCatalog],
+  );
+
+  const setProductsFeeGroup = useCallback(
+    async (ids: string[], feeGroupId: string | null) => {
+      const db = firestore();
+      const list = stateRef.current.rawProducts.filter((p) => ids.includes(p.id));
+      try {
+        for (let i = 0; i < list.length; i += 400) {
+          const batch = writeBatch(db);
+          list.slice(i, i + 400).forEach((p) => {
+            const restaurant = stateRef.current.restaurants.find((r) => r.id === p.restaurantId);
+            const fee = resolveFee({ ...p, feeGroupId }, restaurant);
+            batch.update(doc(db, "products", p.id), { feeGroupId: feeGroupId ?? null, jastipFee: fee.amount, feeUnit: fee.unit });
+          });
+          await batch.commit();
+        }
+        await refreshCatalog();
+      } catch (err) {
+        fail("Gagal memasang grup biaya jasa")(err);
+        throw err;
+      }
+    },
+    [fail, refreshCatalog],
   );
 
   const deleteProduct = useCallback(
@@ -451,6 +476,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     saveRestaurant,
     deleteRestaurant,
     saveProduct,
+    setProductsFeeGroup,
     deleteProduct,
     saveBatch,
     deleteBatch,

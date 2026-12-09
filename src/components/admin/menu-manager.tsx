@@ -16,7 +16,7 @@ import { AvailabilityBadge, EmptyState } from "@/components/ui";
 import { productAvailabilityView } from "@/lib/availability";
 import { flexibleOrdering } from "@/lib/payment-settings";
 import { batchHasRestaurant } from "@/lib/batch-availability";
-import { FEE_UNITS, formatFee, resolveFee, restaurantFee } from "@/lib/fees";
+import { FEE_UNITS, feeGroupOf, formatFee, groupTierText, resolveFee, restaurantFee, validFeeGroup } from "@/lib/fees";
 import { cn, rupiah, slugify } from "@/lib/format";
 import { productImageUrls } from "@/lib/image-crop";
 import { newId, useStore } from "@/lib/store";
@@ -31,19 +31,38 @@ const STOCK_LABEL: Record<StockLevel, string> = {
 
 export function MenuManager() {
   const params = useSearchParams();
-  const { restaurants, products, batches, saveProduct, deleteProduct, notify, paymentSettings } = useStore();
+  const { restaurants, products, batches, saveProduct, deleteProduct, notify, paymentSettings, setProductsFeeGroup } = useStore();
   const acceptDadakan = flexibleOrdering(paymentSettings);
   const [choice, setChoice] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [bulkGroup, setBulkGroup] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Product | null>(null);
   const [confirm, setConfirm] = useState<Product | null>(null);
   const restaurantId = choice ?? params.get("restaurant") ?? restaurants[0]?.id ?? "";
   const restaurant = restaurants.find((r) => r.id === restaurantId);
+  const groups = (restaurant?.feeGroups ?? []).filter(validFeeGroup);
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
     return products.filter((p) => p.restaurantId === restaurantId).filter((p) => !s || `${p.name} ${p.category}`.toLowerCase().includes(s));
   }, [products, restaurantId, q]);
+
+  const visibleSelected = selected.filter((id) => list.some((p) => p.id === id));
+  const toggle = (id: string, on: boolean) => setSelected((s) => (on ? [...s.filter((x) => x !== id), id] : s.filter((x) => x !== id)));
+  const applyBulk = async () => {
+    if (!visibleSelected.length) return;
+    setBulkBusy(true);
+    try {
+      await setProductsFeeGroup(visibleSelected, bulkGroup || null);
+      notify(bulkGroup ? `Grup ${groups.find((g) => g.id === bulkGroup)?.name ?? ""} dipasang ke ${visibleSelected.length} menu` : `Grup dilepas dari ${visibleSelected.length} menu`);
+      setSelected([]);
+    } catch {
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const blank = (): Product => {
     const fee = resolveFee({ isBundle: false, isDrink: false, feeOverride: null }, restaurant);
@@ -113,6 +132,25 @@ export function MenuManager() {
             </div>
           </div>
 
+          {groups.length > 0 && list.length > 0 && (
+            <div data-testid="bulk-fee-group" className="panel mb-5 flex flex-wrap items-end gap-3 p-4">
+              <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
+                <input type="checkbox" className="size-5 accent-[#F28AB8]" checked={visibleSelected.length === list.length} onChange={(e) => setSelected(e.target.checked ? list.map((p) => p.id) : [])} aria-label="Pilih semua menu" />
+                {visibleSelected.length} dipilih
+              </label>
+              <div className="min-w-[12rem] flex-1">
+                <label className="label" htmlFor="bulk-group">Grup biaya jasa</label>
+                <select id="bulk-group" className="input" value={bulkGroup} onChange={(e) => setBulkGroup(e.target.value)}>
+                  <option value="">Tanpa grup (aturan biasa)</option>
+                  {groups.map((g) => <option key={g.id} value={g.id}>{g.name} · {groupTierText(g)}</option>)}
+                </select>
+              </div>
+              <button type="button" className="btn-primary btn-sm min-h-11" disabled={!visibleSelected.length || bulkBusy} onClick={applyBulk}>
+                Pasang grup ke menu terpilih
+              </button>
+            </div>
+          )}
+
           {list.length === 0 ? (
             <EmptyState title="Belum ada menu" body="Tambahkan menu pertama untuk resto ini." />
           ) : (
@@ -137,6 +175,7 @@ export function MenuManager() {
                       <tr key={p.id} className="hover:bg-cream">
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-3">
+                            {groups.length > 0 && <input type="checkbox" className="size-5 shrink-0 accent-[#F28AB8]" checked={selected.includes(p.id)} onChange={(e) => toggle(p.id, e.target.checked)} aria-label={`Pilih ${p.name}`} />}
                             <FoodImage src={p.image} alt={p.name} label="" tone={restaurant?.tone} className="size-12 shrink-0 rounded-md border-2 border-ink" />
                             <div className="min-w-0">
                               <p className="truncate font-semibold">{p.name}</p>
@@ -175,6 +214,7 @@ export function MenuManager() {
                   return (
                     <li key={p.id} data-testid="menu-card" className="panel min-w-0 overflow-hidden p-3">
                       <div className="flex min-w-0 gap-3">
+                        {groups.length > 0 && <input type="checkbox" className="mt-1 size-5 shrink-0 accent-[#F28AB8]" checked={selected.includes(p.id)} onChange={(e) => toggle(p.id, e.target.checked)} aria-label={`Pilih ${p.name}`} />}
                         <FoodImage src={p.image} alt={p.name} label="" tone={restaurant?.tone} className="size-16 shrink-0 rounded-md border-2 border-ink" />
                         <div className="min-w-0 flex-1">
                           <p className="line-clamp-2 font-semibold break-words">{p.name}</p>
@@ -241,8 +281,13 @@ export function MenuManager() {
 }
 
 function feeSourceLabel(p: Product, restaurant: Restaurant | undefined) {
-  const source = resolveFee(p, restaurant).source;
+  const resolved = resolveFee(p, restaurant);
+  const source = resolved.source;
   if (source === "product") return "override produk";
+  if (source === "group") {
+    const group = feeGroupOf(p, restaurant);
+    return group ? `grup ${group.name}: ${groupTierText(group)}` : "grup";
+  }
   if (source === "bundle") return "biaya jasa bundling resto";
   if (source === "drink") return "biaya jasa minuman";
   if (source === "restaurant") return "ikut resto";
@@ -264,7 +309,8 @@ function MenuForm({
   onClose: () => void;
   onSave: (p: Product, discard: string[]) => void;
 }) {
-  const { discardImages } = useStore();
+  const { discardImages, paymentSettings } = useStore();
+  const drinkFee = paymentSettings.pricing.drinkFee;
   const images = useImageSession(productImageUrls(initial));
   const [form, setForm] = useState<Product>({ ...initial, imageCrop: initial.imageCrop ?? null });
   const [price, setPrice] = useState<number | null>(initial.price || null);
@@ -298,8 +344,9 @@ function MenuForm({
   };
   const err = (k: string) => errors[k] && <p className="mt-1 text-xs font-medium text-red-700">{errors[k]}</p>;
   const autoCategory = productBaseCategory({ ...form, foodCategory: null }, restaurant);
-  const inherited = restaurantFee(form, restaurant);
-  const fee = resolveFee(form, restaurant);
+  const inherited = restaurantFee(form, restaurant, { drinkFee });
+  const fee = resolveFee(form, restaurant, { drinkFee });
+
 
   return (
     <Modal
@@ -368,6 +415,15 @@ function MenuForm({
             Biaya jasa dari resto: <strong>{inherited ? formatFee(inherited.amount, inherited.unit) : "belum diatur"}</strong>
             <span className="ml-2 text-ink/60">· dipakai: <strong className="text-pink-deep">{formatFee(fee.amount, fee.unit)}</strong></span>
           </p>
+          {(restaurant.feeGroups ?? []).filter(validFeeGroup).length > 0 && (
+            <div className="mt-3 max-w-md">
+              <label className="label" htmlFor="mf-fee-group">Grup biaya jasa</label>
+              <select id="mf-fee-group" className="input" value={form.feeGroupId ?? ""} onChange={(e) => set("feeGroupId", e.target.value || null)}>
+                <option value="">Tanpa grup (aturan biasa)</option>
+                {(restaurant.feeGroups ?? []).filter(validFeeGroup).map((g) => <option key={g.id} value={g.id}>{g.name} · {groupTierText(g)}</option>)}
+              </select>
+            </div>
+          )}
           <div className="mt-3 flex flex-wrap gap-3">
             <label className="flex min-h-11 items-center gap-2 rounded-md border-2 border-ink bg-paper px-3 text-sm font-semibold">
               <input type="checkbox" className="size-4 accent-[#F28AB8]" checked={!!form.isBundle} onChange={(e) => set("isBundle", e.target.checked)} /> Produk bundling
@@ -393,7 +449,8 @@ function MenuForm({
               </div>
             </div>
           )}
-          <p className="mt-2 text-xs text-ink/55">Urutan biaya jasa: override produk, lalu minuman (Rp5.000/cup), lalu biaya jasa bundling resto, lalu biaya jasa resto. Tanpa override, biaya jasa otomatis ikut berubah kalau biaya jasa resto diubah. Minuman ikut jastip, jadi pastikan masuk batch.</p>
+          <p className="mt-2 text-xs text-ink/55">Urutan biaya jasa: override produk, lalu grup biaya jasa (bertingkat), lalu minuman ({formatFee(drinkFee, "cup")}), lalu biaya jasa bundling resto, lalu biaya jasa resto.
+ Tanpa override, biaya jasa otomatis ikut berubah kalau biaya jasa resto diubah. Minuman ikut jastip, jadi pastikan masuk batch.</p>
         </fieldset>
         <div className="sm:col-span-2">
           <p className="label">Batch</p>
