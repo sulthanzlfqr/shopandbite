@@ -1,9 +1,11 @@
 import { orderTypeOf } from "./dadakan";
-import { newCharge } from "./extra-charges";
 import { rupiah } from "./format";
-import { itemRefundTotal, replacementPriceCheck, voucherShare } from "./order-rules";
-import { chargesOf, chargeTotals, fulfilledQtyOf, shortageOf, shortageRefundAmount } from "./price-adjust";
-import type { ExtraCharge, ItemShortage, Order, OrderItem, OrderType, PriceAdjustment, Product, Restaurant, ShortageSubstitute } from "./types";
+import { adjustmentFor, refundableTotal, refundedSoFar, replacementDelta, replacementPriceCheck, voucherShare, type ReplacePricing } from "./order-rules";
+import { chargesOf, fulfilledQtyOf, shortageOf, shortageRefundAmount } from "./price-adjust";
+import { refundTaxFor } from "./tax";
+import type { ExtraCharge, ItemShortage, Order, OrderItem, OrderType, Product, Restaurant, ShortageSubstitute } from "./types";
+
+export { refundableTotal, refundedSoFar };
 
 export type AllocationOrder = { orderId: string; customerName: string; qty: number; orderType: OrderType; paidAt: string; createdAt: string };
 
@@ -48,31 +50,32 @@ export function allocationError(orders: AllocationOrder[], bought: number, alloc
   return null;
 }
 
-export type SubstituteInput = { productId?: unknown; qty?: unknown; resolution?: unknown; note?: unknown };
+export type ReplacementInfo = Pick<Product, "id" | "name" | "price" | "restaurantId"> & Partial<Pick<Product, "feeGroupId" | "feeOverride" | "isBundle" | "isDrink">>;
+
+export type SubstituteInput =
+ { productId?: unknown; qty?: unknown; resolution?: unknown; note?: unknown };
 export type AllocationInput = { orderId: string; qty: number; substitute?: SubstituteInput | null };
 
-type RefundOrder = Pick<Order, "items" | "total" | "paymentStatus"> & Partial<Pick<Order, "jastipTotal" | "voucherDiscount" | "extraCharges" | "refund">>;
+type ShortageOrder = Pick<Order, "items"> & Partial<Pick<Order, "jastipTotal" | "voucherDiscount" | "taxes" | "taxTotal">>;
+type ShortageItem = Pick<OrderItem, "price" | "jastipFee" | "qty"> & Partial<Pick<OrderItem, "restaurantId">>;
 
-export function refundableTotal(order: RefundOrder) {
-  return order.total + chargeTotals(order).paid;
-}
-
-export function refundedSoFar(order: RefundOrder) {
-  return itemRefundTotal(order) + (order.refund?.amount ?? 0);
-}
-
-export function shortageRefundFor(order: Pick<Order, "items"> & Partial<Pick<Order, "jastipTotal" | "voucherDiscount">>, item: Pick<OrderItem, "price" | "jastipFee" | "qty">, refundQty: number) {
-  if (refundQty <= 0) return 0;
+export function shortageRefundParts(order: ShortageOrder, item: ShortageItem, refundQty: number) {
+  if (refundQty <= 0) return { amount: 0, tax: 0 };
   const share = voucherShare(order, item);
   const voucherCut = item.qty > 0 ? Math.round((share * refundQty) / item.qty) : 0;
-  return Math.max(0, (item.price + item.jastipFee) * refundQty - voucherCut);
+  const tax = item.restaurantId ? refundTaxFor(order, item.restaurantId, item.price * refundQty) : 0;
+  return { amount: Math.max(0, (item.price + item.jastipFee) * refundQty - voucherCut + tax), tax };
+}
+
+export function shortageRefundFor(order: ShortageOrder, item: ShortageItem, refundQty: number) {
+  return shortageRefundParts(order, item, refundQty).amount;
 }
 
 export type ShortageResult = { patch: Record<string, unknown>; shortage: ItemShortage | null } | { error: string; status: number };
 
 export function shortageForOrder(
   order: Order,
-  input: { productId: string; fulfilled: number; substitute?: SubstituteInput | null; replacement?: Pick<Product, "id" | "name" | "price" | "restaurantId">; chargeId?: string; by: string; now: string },
+  input: { productId: string; fulfilled: number; substitute?: SubstituteInput | null; replacement?: ReplacementInfo; chargeId?: string; pricing?: ReplacePricing; by: string; now: string },
 ): ShortageResult {
   const fail = (status: number, error: string) => ({ error: `${order.id}: ${error}`, status });
   if (order.status === "cancelled") return fail(409, "Pesanan ini udah dibatalkan.");
@@ -101,28 +104,24 @@ export function shortageForOrder(
     if (r.restaurantId !== item.restaurantId) return fail(400, "Produk pengganti harus dari resto yang sama.");
     const qty = sub.qty;
     if (typeof qty !== "number" || !Number.isInteger(qty) || qty < 1 || qty > short) return fail(400, `Jumlah pengganti 1 sampai ${short}.`);
-    const priceError = replacementPriceCheck({ price: item.price, qty }, r, sub);
+    const delta = replacementDelta(order, idx, r, qty, input.pricing);
+    const priceError = replacementPriceCheck(delta.total, sub);
     if (priceError && "error" in priceError) return fail(priceError.status, priceError.error);
-    const delta = (r.price - item.price) * qty;
-    const note = typeof sub.note === "string" ? sub.note.trim() : "";
-    let priceAdjustment: PriceAdjustment | null = null;
-    if (delta < 0) {
-      priceAdjustment = sub.resolution === "other" ? { type: "cheaper", amount: -delta, resolution: "other", note, status: "settled" } : { type: "cheaper", amount: -delta, resolution: "refund", ...(note ? { note } : {}), status: "pending" };
-    } else if (delta > 0) {
-      if (!input.chargeId) return fail(500, "Gagal bikin tagihan tambahan.");
-      charge = newCharge({ id: input.chargeId, reason: `Stok kurang: ${item.name} → ${r.name} (${qty}×)`, amount: delta, productId: r.id, by: input.by, now: input.now });
-      priceAdjustment = { type: "pricier", amount: delta, chargeId: input.chargeId };
-    }
-    substitute = { productId: r.id, name: r.name, price: r.price, qty, ...(priceAdjustment ? { priceAdjustment } : {}) };
+    const adj = adjustmentFor(delta, { resolution: sub.resolution, note: sub.note, chargeId: input.chargeId, reason: `Stok kurang: ${item.name} → ${r.name} (${qty}×)`, productId: r.id, by: input.by, now: input.now });
+    if ("error" in adj) return fail(adj.status, adj.error);
+    charge = adj.charge;
+    substitute = { productId: r.id, name: r.name, price: r.price, qty, ...(delta.newFee ? { fee: delta.newFee.amount } : {}), ...(adj.priceAdjustment ? { priceAdjustment: adj.priceAdjustment } : {}) };
   }
 
   const refundQty = short - (substitute?.qty ?? 0);
-  const refundAmount = shortageRefundFor(order, item, refundQty);
+  const refund = shortageRefundParts(order, item, refundQty);
+  const refundAmount = refund.amount;
   const draft: ItemShortage = {
     qty: short,
     resolution: substitute ? "substitute" : "refund",
     refundQty,
     refundAmount,
+    ...(refund.tax ? { refundTax: refund.tax } : {}),
     substitute,
     status: "pending",
     at: input.now,
@@ -141,8 +140,9 @@ export type ShortagePlanInput = {
   productId: unknown;
   bought: unknown;
   allocations: unknown;
-  replacements?: Map<string, Pick<Product, "id" | "name" | "price" | "restaurantId">>;
+  replacements?: Map<string, ReplacementInfo>;
   newChargeId?: () => string;
+  pricing?: ReplacePricing;
 };
 
 export type ShortagePlan = { updates: { orderId: string; patch: Record<string, unknown> }[]; bought: number } | { error: string; status: number };
@@ -184,6 +184,7 @@ export function planShortage(orders: Order[], input: ShortagePlanInput, by: stri
       substitute: a.substitute,
       replacement: subId ? input.replacements?.get(subId) : undefined,
       chargeId: input.newChargeId?.(),
+      pricing: input.pricing,
       by,
       now,
     });
@@ -204,7 +205,7 @@ export function deliveredLines(item: OrderItem): DeliveredLine[] {
   const got = fulfilledQtyOf(item);
   if (got > 0) out.push({ productId: item.productId, name: item.name, qty: got, price: item.price, fee: item.jastipFee });
   const sub = shortageOf(item)?.substitute;
-  if (sub) out.push({ productId: sub.productId, name: sub.name, qty: sub.qty, price: sub.price, fee: item.jastipFee, substituteFor: item.name });
+  if (sub) out.push({ productId: sub.productId, name: sub.name, qty: sub.qty, price: sub.price, fee: sub.fee ?? item.jastipFee, substituteFor: item.name });
   return out;
 }
 

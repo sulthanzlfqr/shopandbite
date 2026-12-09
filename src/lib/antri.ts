@@ -2,7 +2,9 @@ import { formatDay, normalizePhone, rupiah } from "./format";
 import { chooseModifiers, validateModifierGroups } from "./modifiers";
 import { parseOpeningHours, validateOpeningHours } from "./opening-hours";
 import { normalizeInstagram } from "./restaurant-info";
-import type { AntriPrices, AntriSettings, ModifierGroup, Order, OrderQueue, QueueCustomPlace, QueueMenuItem, QueuePlace, QueuePreOrderLine, QueueRejoinRequest, QueueStatus } from "./types";
+import { orderTaxes } from "./tax";
+import type { AntriPrices, AntriSettings, ModifierGroup, Order, OrderQueue, OrderTax, QueueCustomPlace, QueueMenuItem, QueuePlace, QueuePreOrderLine, QueueRejoinRequest, QueueStatus, Restaurant, TaxRounding } from "./types";
+
 
 export const DEFAULT_ANTRI_PRICES: AntriPrices = { weekdaySmall: 55000, weekdayLarge: 65000, weekendSmall: 65000, weekendLarge: 75000 };
 export const DEFAULT_REMINDER_TEMPLATE = "Halo kak {nama}! Dari Shop and Bite nih 👋 Antrian atas nama {nama antrian} di {tempat} kira-kira 30 menit lagi dipanggil. Yuk siap-siap jalan ke sana ya, biar gak hangus. Kalau ada kendala, kabarin kami di sini.";
@@ -209,7 +211,17 @@ export function pricePreOrder(menu: QueueMenuItem[], raw: unknown): { lines: Que
   return { lines, total: lines.reduce((s, l) => s + l.lineTotal, 0) };
 }
 
+export function preOrderTax(preOrderTotal: number, restaurantId: string | null | undefined, restaurant: Partial<Pick<Restaurant, "tax">> | null | undefined, rounding?: TaxRounding): OrderTax | null {
+  if (!restaurantId || preOrderTotal <= 0) return null;
+  return orderTaxes([{ restaurantId, price: preOrderTotal, qty: 1 }], new Map([[restaurantId, restaurant ?? {}]]), rounding)[0] ?? null;
+}
+
+export function queueTotal(fee: number, preOrderTotal: number, tax: OrderTax | null) {
+  return fee + preOrderTotal + (tax?.taxAmount ?? 0);
+}
+
 export const CUSTOM_PLACE_ID = "custom";
+
 export const CUSTOM_PLACE_BADGE = "Resto custom";
 
 export function parseCustomPlace(raw: unknown): QueueCustomPlace | { error: string } {

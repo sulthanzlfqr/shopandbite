@@ -64,7 +64,24 @@ export function priceDiffTotal(order: Items) {
   }, 0);
 }
 
-export function cheaperRefundTotal(order: Items, status?: "pending" | "refunded") {
+export function priceDiffParts(order: Items) {
+  const out = { product: 0, tax: 0, fee: 0 };
+  for (const i of order.items) {
+    for (const adj of [adjustmentOf(i), shortageAdjustment(i)]) {
+      if (!adj) continue;
+      const signed = adj.type === "pricier" ? adj.amount : -adj.amount;
+      const tax = adj.tax ?? 0;
+      const fee = adj.fee ?? 0;
+      out.tax += tax;
+      out.fee += fee;
+      out.product += signed - tax - fee;
+    }
+  }
+  return out;
+}
+
+export function cheaperRefundTotal(
+order: Items, status?: "pending" | "refunded") {
   return order.items.reduce((s, i) => {
     const adj = cheaperOf(i);
     if (!adj || adj.resolution !== "refund") return s;

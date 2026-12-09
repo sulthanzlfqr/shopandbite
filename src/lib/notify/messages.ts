@@ -24,6 +24,7 @@ export type OrderNotifyEvent = {
   orderId: string;
   customerName: string;
   total: number;
+  tax?: number;
   restaurants: { name: string; qty: number }[];
   delivery: DeliveryMethod;
   batch: string;
@@ -34,6 +35,7 @@ export type DadakanNotifyEvent = {
   orderId: string;
   customerName: string;
   total: number;
+  tax?: number;
   requestedDate: string;
   confirmBy: string;
   restaurants: { name: string; items: { name: string; qty: number }[] }[];
@@ -45,6 +47,7 @@ export type PrioritasNotifyEvent = {
   orderId: string;
   customerName: string;
   total: number;
+  tax?: number;
   deliverBy: string;
   confirmBy: string;
   priorityFee: number;
@@ -63,6 +66,7 @@ export type AntriNotifyEvent = {
   arrivalTime: string;
   people: number;
   total: number;
+  tax?: number;
   confirmBy: string;
   preOrder: { name: string; qty: number; modifiers: string }[];
 };
@@ -224,6 +228,10 @@ function lines(...parts: (string | null | undefined | false)[]) {
   return parts.filter((p): p is string => typeof p === "string").join("\n");
 }
 
+function taxNote(tax: number | undefined) {
+  return tax ? ` (termasuk PPN ${rupiah(tax)})` : "";
+}
+
 export function formatNotifyMessage(event: NotifyEvent, baseUrl?: string) {
   const e = escapeHtml;
   switch (event.type) {
@@ -232,7 +240,7 @@ export function formatNotifyMessage(event: NotifyEvent, baseUrl?: string) {
       return lines(
         `🛍️ <b>Order baru #${e(event.orderId)}</b>`,
         `Nama: ${e(event.customerName)}`,
-        `Total: <b>${rupiah(event.total)}</b>`,
+        `Total: <b>${rupiah(event.total)}</b>${taxNote(event.tax)}`,
         items.length ? `Item:\n${items.join("\n")}` : null,
         `Metode: ${event.delivery === "courier" ? "Diantar" : "Ambil sendiri"}`,
         `Batch: ${e(event.batch)}`,
@@ -245,7 +253,7 @@ export function formatNotifyMessage(event: NotifyEvent, baseUrl?: string) {
         `⚡ <b>Order dadakan #${e(event.orderId)}</b>`,
         `Nama: ${e(event.customerName)}`,
         `Tanggal diminta: <b>${e(formatDay(event.requestedDate))}</b>`,
-        `Total: <b>${rupiah(event.total)}</b>`,
+        `Total: <b>${rupiah(event.total)}</b>${taxNote(event.tax)}`,
         groups.length ? `Item:\n${groups.join("\n")}` : null,
         `Metode: ${event.delivery === "courier" ? "Diantar" : "Ambil sendiri"}`,
         `Konfirmasi sebelum: <b>${e(formatDateTime(event.confirmBy))}</b>`,
@@ -258,7 +266,7 @@ export function formatNotifyMessage(event: NotifyEvent, baseUrl?: string) {
         `🚀 <b>Order prioritas #${e(event.orderId)}</b>`,
         `Nama: ${e(event.customerName)}`,
         `Sampai paling lambat: <b>${e(formatDateTime(event.deliverBy))}</b>`,
-        `Total: <b>${rupiah(event.total)}</b> (termasuk biaya prioritas ${rupiah(event.priorityFee)})`,
+        `Total: <b>${rupiah(event.total)}</b> (termasuk biaya prioritas ${rupiah(event.priorityFee)}${event.tax ? `, PPN ${rupiah(event.tax)}` : ""})`,
         groups.length ? `Item:\n${groups.join("\n")}` : null,
         event.hoursUnknown.length ? `⚠️ Jam buka belum diisi: ${e(event.hoursUnknown.join(", "))}. Cek dulu restonya buka.` : null,
         `Metode: ${event.delivery === "courier" ? "Diantar" : "Ambil sendiri"}`,
@@ -277,7 +285,7 @@ export function formatNotifyMessage(event: NotifyEvent, baseUrl?: string) {
         `Jam datang: <b>${e(event.arrivalTime)}</b>`,
         `Jumlah orang: ${event.people}`,
         pre.length ? `Pre-order:\n${pre.join("\n")}` : "Pre-order: -",
-        `Total: <b>${rupiah(event.total)}</b>`,
+        `Total: <b>${rupiah(event.total)}</b>${taxNote(event.tax)}`,
         `Konfirmasi sebelum: <b>${e(formatDateTime(event.confirmBy))}</b>`,
         link(baseUrl, orderPath(event.orderId)),
       );

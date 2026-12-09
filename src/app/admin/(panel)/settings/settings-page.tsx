@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/admin/admin-shell";
 import { NotificationSettings } from "@/components/admin/notification-settings";
+import { PricingSettingsPanel } from "@/components/admin/pricing-settings";
+
 import { AntriSettingsPanel } from "@/components/admin/antri-settings";
 import { OrderCompleteSettingsPanel } from "@/components/admin/order-complete-settings";
 import { DadakanSettingsPanel, PrioritasSettingsPanel } from "@/components/admin/dadakan-settings";
@@ -68,6 +70,7 @@ export default function SettingsPage() {
       </section>
       <DadakanSettingsPanel />
       <PrioritasSettingsPanel />
+      <PricingSettingsPanel />
       <OrderCompleteSettingsPanel />
       <AntriSettingsPanel />
       <NotificationSettings />

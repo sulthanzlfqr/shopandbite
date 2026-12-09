@@ -11,6 +11,9 @@ import { TermsModal } from "@/components/terms-modal";
 import { EmptyState, SummaryRow } from "@/components/ui";
 import { cartIssues } from "@/lib/cart-check";
 import { formatFee } from "@/lib/fees";
+import { selectionExtra } from "@/lib/modifiers";
+import { groupHint, groupRateText, orderTotal } from "@/lib/pricing";
+import { ratePercent } from "@/lib/tax";
 import { SHIPPING_NOTE } from "@/lib/config";
 import { cn, formatDateTime, formatDay, normalizePhone, rupiah } from "@/lib/format";
 import { joinBatchText } from "@/lib/batch-status";
@@ -107,7 +110,7 @@ export default function CheckoutPage() {
   const priorityFee = orderType === "prioritas" ? prioritasSettings.fee : 0;
   const voucherItems = cartLines.map((l) => ({ productId: l.productId, qty: l.qty }));
   const activeVoucher = voucher && voucher.key === voucherKey(batchId, voucherItems) ? voucher : null;
-  const total = cartTotals.total - (activeVoucher?.discount ?? 0) + priorityFee;
+  const total = orderTotal({ subtotal: cartTotals.subtotal, jastip: cartTotals.jastip, tax: cartTotals.tax, priorityFee, voucherDiscount: activeVoucher?.discount ?? 0 });
   const payment = paymentChoice && paymentMethodAllowed(paymentChoice, paymentSettings) ? paymentChoice : defaultPaymentMethod(paymentSettings);
 
   const groups = Array.from(
@@ -377,24 +380,42 @@ export default function CheckoutPage() {
                     <p key={r.kind} className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-red-700"><AlertCircle className="size-3.5 shrink-0" /> {r.message}</p>
                   ))}
                   <ul className="mt-1.5 space-y-1.5">
-                    {lines.map((l) => (
-                      <li key={l.productId} className="flex justify-between gap-3 text-sm">
-                        <span className="min-w-0">
-                          <span className="block truncate font-semibold">{l.product.name}</span>
-                          <span className="text-xs text-ink/60">{l.qty} × ({rupiah(l.product.price)} + fee {formatFee(l.product.jastipFee, l.product.feeUnit)})</span>
-                        </span>
-                        <span className="shrink-0 font-semibold tabular-nums">{rupiah((l.product.price + l.product.jastipFee) * l.qty)}</span>
-                      </li>
-                    ))}
+                    {lines.map((l) => {
+                      const unit = l.product.price + selectionExtra(l.product.modifiers, l.modifiers);
+                      const fee = cartTotals.fees[l.productId] ?? { amount: l.product.jastipFee, unit: l.product.feeUnit };
+                      return (
+                        <li key={l.productId} className="flex justify-between gap-3 text-sm">
+                          <span className="min-w-0">
+                            <span className="block truncate font-semibold">{l.product.name}</span>
+                            <span className="text-xs text-ink/60">{l.qty} × ({rupiah(unit)} + fee {formatFee(fee.amount, fee.unit)})</span>
+                          </span>
+                          <span className="shrink-0 font-semibold tabular-nums">{rupiah((unit + fee.amount) * l.qty)}</span>
+                        </li>
+                      );
+                    })}
                   </ul>
+                  {cartTotals.groups.filter((g) => g.restaurantId === rid).map((g) => (
+                    <div key={g.groupId} data-testid="fee-group-hint" className="mt-1.5 text-xs">
+                      <p className="font-semibold">{groupRateText(g)}</p>
+                      {groupHint(g) && <p className="font-semibold text-pink-deep">{groupHint(g)}</p>}
+                    </div>
+                  ))}
+                  {cartTotals.taxes.filter((t) => t.restaurantId === rid && !t.pricesIncludeTax && t.taxAmount > 0).map((t) => (
+                    <p key={t.restaurantId} data-testid="tax-row" className="mt-1.5 flex justify-between gap-3 text-sm">
+                      <span className="min-w-0">PPN {ratePercent(t.taxRate)} ({lines[0].restaurant?.name})</span>
+                      <span className="shrink-0 tabular-nums">{rupiah(t.taxAmount)}</span>
+                    </p>
+                  ))}
                 </div>
               ))}
             </div>
             <div className="my-4 border-t-2 border-dashed border-ink" />
             <div className="space-y-2.5">
               <SummaryRow label="Subtotal produk" value={rupiah(cartTotals.subtotal)} />
+              {cartTotals.tax > 0 && <SummaryRow label="PPN" value={rupiah(cartTotals.tax)} />}
               <SummaryRow label="Total biaya jasa" value={rupiah(cartTotals.jastip)} />
-              {activeVoucher && <SummaryRow label={`Voucher ${activeVoucher.code}`} value={`−${rupiah(activeVoucher.discount)}`} />}
+              {activeVoucher
+ && <SummaryRow label={`Voucher ${activeVoucher.code}`} value={`−${rupiah(activeVoucher.discount)}`} />}
               {priorityFee > 0 && <SummaryRow label="Biaya prioritas (gak kena voucher)" value={rupiah(priorityFee)} />}
             </div>
             <div className="mt-4">

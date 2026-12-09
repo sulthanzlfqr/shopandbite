@@ -50,7 +50,7 @@ describe("fee per resto", () => {
     assert.deepEqual(resolveFee(p, resto("r-puln")), { amount: 35000, unit: "box", source: "restaurant" });
   });
 
-  it("semua minuman di semua resto Rp5.000/cup dan ikut batch", () => {
+  it("minuman tanpa grup biaya jasa pakai default Rp5.000/cup dan ikut batch", () => {
     const drinks = PRODUCTS.filter((p) => p.isDrink);
     assert.ok(drinks.length > 30);
     for (const restaurantId of ["r-roti-merak", "r-tji-laki-9", "r-tahu-priangan", "r-brownies-tjihapit"]) {
@@ -61,6 +61,15 @@ describe("fee per resto", () => {
       assert.equal(`${f.amount}/${f.unit}`, "5000/cup", d.name);
     }
   });
+
+  it("minuman ikut biaya minuman dari settings, dan grup biaya jasa menang dari aturan minuman", () => {
+    const d = product("r-tji-laki-9", "Matcha Susu");
+    assert.equal(resolveFee(d, resto("r-tji-laki-9"), { drinkFee: 8000 }).amount, 8000);
+    const r: Restaurant = { ...resto("r-tji-laki-9"), feeGroups: [{ id: "cup", name: "Cup", unit: "cup", tiers: [{ minQty: 1, amount: 15000 }, { minQty: 4, amount: 10000 }] }] };
+    assert.equal(resolveFee({ ...d, feeGroupId: "cup" }, r).amount, 15000);
+    assert.equal(resolveFee({ ...d, feeGroupId: "cup" }, r, { groupQty: 4 }).amount, 10000);
+  });
+
 
   it("override produk menang dari minuman, bundling, dan resto", () => {
     const bundle = { ...product("r-roti-macan", "Choco Quake"), feeOverride: { amount: 12000, unit: "box" as const } };

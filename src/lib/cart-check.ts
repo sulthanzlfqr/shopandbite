@@ -1,8 +1,10 @@
 import { canAddToCart, productOrderOption } from "./batch-availability";
 import { boxEligible } from "./fees";
 import { selectionExtra } from "./modifiers";
+import { priceLines, type FeeGroupUsage, type PricingInput } from "./pricing";
+import type { ResolvedFee } from "./fees";
 import type { CartLine } from "./store";
-import type { Batch, Restaurant } from "./types";
+import type { Batch, OrderTax, Restaurant } from "./types";
 
 export type RuleLine = { restaurantId: string; qty: number; isDrink?: boolean };
 
@@ -78,8 +80,26 @@ export function cartRuleIssues(lines: RuleCartLine[], boxRestaurantIds: string[]
   );
 }
 
-export function cartTotals(lines: (Pick<CartLine, "qty" | "product"> & { modifiers?: CartLine["modifiers"] })[]) {
-  return sumTotals(lines.map((l) => ({ price: l.product.price + selectionExtra(l.product.modifiers, l.modifiers), jastipFee: l.product.jastipFee, qty: l.qty })));
+export type CartTotals = {
+  subtotal: number;
+  jastip: number;
+  tax: number;
+  total: number;
+  fees: Record<string, ResolvedFee>;
+  taxes: OrderTax[];
+  groups: FeeGroupUsage[];
+};
+
+export const EMPTY_CART_TOTALS: CartTotals = { subtotal: 0, jastip: 0, tax: 0, total: 0, fees: {}, taxes: [], groups: [] };
+
+export function cartTotals(lines: (Pick<CartLine, "qty" | "product"> & { modifiers?: CartLine["modifiers"]; restaurant?: Restaurant })[], pricing: PricingInput = {}): CartTotals {
+  const priced = priceLines(
+    lines.map((l) => ({ product: l.product, restaurant: l.restaurant, qty: l.qty, extra: selectionExtra(l.product.modifiers, l.modifiers) })),
+    pricing,
+  );
+  const fees: Record<string, ResolvedFee> = {};
+  lines.forEach((l, i) => (fees[l.product.id] = priced.fees[i]));
+  return { subtotal: priced.subtotal, jastip: priced.jastip, tax: priced.tax, total: priced.total, fees, taxes: priced.taxes, groups: priced.groups };
 }
 
 export function cartIssues(lines: CartLine[], batches: Batch[], boxRestaurantIds: string[] = [], acceptDadakan = false) {

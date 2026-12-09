@@ -12,7 +12,9 @@ import { EmptyState, QtyStepper, SummaryRow } from "@/components/ui";
 import { orderOptionLabel } from "@/lib/availability";
 import { productOrderOption } from "@/lib/batch-availability";
 import { cartIssues } from "@/lib/cart-check";
-import { boxEligible, feeLabel } from "@/lib/fees";
+import { boxEligible, formatFee } from "@/lib/fees";
+import { groupHint, groupRateText } from "@/lib/pricing";
+import { ratePercent } from "@/lib/tax";
 import { SHIPPING_NOTE } from "@/lib/config";
 import { rupiah } from "@/lib/format";
 import { useStore } from "@/lib/store";
@@ -26,6 +28,7 @@ export default function CartPage() {
   const { unavailable, rules } = cartIssues(cartLines, batches, boxRestaurantIds, acceptDadakan);
   const blocked = unavailable.length > 0 || rules.length > 0 || missingModifiers.length > 0;
   const grand = cartTotals.total;
+  const feeOf = (productId: string) => cartTotals.fees[productId]?.amount ?? 0;
 
   const groups = Array.from(
     cartLines.reduce((map, l) => {
@@ -33,12 +36,17 @@ export default function CartPage() {
       map.set(key, [...(map.get(key) ?? []), l]);
       return map;
     }, new Map<string, typeof cartLines>()),
-  ).map(([id, lines]) => ({
-    id,
-    restaurant: lines[0].restaurant,
-    lines,
-    subtotal: lines.reduce((s, l) => s + (l.product.price + l.product.jastipFee) * l.qty, 0),
-  }));
+  ).map(([id, lines]) => {
+    const tax = cartTotals.taxes.find((t) => t.restaurantId === id && !t.pricesIncludeTax && t.taxAmount > 0) ?? null;
+    return {
+      id,
+      restaurant: lines[0].restaurant,
+      lines,
+      tax,
+      feeGroups: cartTotals.groups.filter((x) => x.restaurantId === id),
+      subtotal: lines.reduce((s, l) => s + (l.product.price + selectionExtra(l.product.modifiers, l.modifiers) + feeOf(l.productId)) * l.qty, 0) + (tax?.taxAmount ?? 0),
+    };
+  });
 
   if (!hydrated) return <div className="h-[70vh]" />;
 
@@ -116,8 +124,8 @@ export default function CartPage() {
                           <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-3">
                             <QtyStepper value={l.qty} onChange={(v) => setQty(l.productId, v)} size="sm" />
                             <div className="text-right text-xs text-ink/60">
-                              <p>{rupiah(l.product.price + selectionExtra(l.product.modifiers, l.modifiers))} + {feeLabel(l.product)}</p>
-                              <p className="font-display text-base font-bold text-ink tabular-nums">{rupiah((l.product.price + selectionExtra(l.product.modifiers, l.modifiers) + l.product.jastipFee) * l.qty)}</p>
+                              <p>{rupiah(l.product.price + selectionExtra(l.product.modifiers, l.modifiers))} + Biaya jasa {formatFee(feeOf(l.productId), cartTotals.fees[l.productId]?.unit ?? l.product.feeUnit)}</p>
+                              <p className="font-display text-base font-bold text-ink tabular-nums">{rupiah((l.product.price + selectionExtra(l.product.modifiers, l.modifiers) + feeOf(l.productId)) * l.qty)}</p>
                             </div>
                           </div>
                         </div>
@@ -125,6 +133,18 @@ export default function CartPage() {
                     );
                   })}
                 </ul>
+                {g.feeGroups.map((fg) => (
+                  <div key={fg.groupId} data-testid="fee-group-hint" className="border-t-2 border-ink/15 px-4 py-2 text-xs">
+                    <p className="font-semibold">{groupRateText(fg)}</p>
+                    {groupHint(fg) && <p className="mt-0.5 font-semibold text-pink-deep">{groupHint(fg)}</p>}
+                  </div>
+                ))}
+                {g.tax && (
+                  <div data-testid="tax-row" className="flex items-center justify-between gap-3 border-t-2 border-ink/15 px-4 py-2 text-sm">
+                    <span className="min-w-0">PPN {ratePercent(g.tax.taxRate)} ({g.restaurant?.name})</span>
+                    <span className="shrink-0 tabular-nums">{rupiah(g.tax.taxAmount)}</span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between border-t-2 border-dashed border-ink px-4 py-3 text-sm">
                   <span>Subtotal {g.restaurant?.name}</span>
                   <strong className="font-display text-base tabular-nums">{rupiah(g.subtotal)}</strong>
@@ -147,8 +167,10 @@ export default function CartPage() {
               <div className="my-4 border-t-2 border-dashed border-ink" />
               <div className="space-y-2.5">
                 <SummaryRow label="Subtotal produk" value={rupiah(cartTotals.subtotal)} />
+                {cartTotals.tax > 0 && <SummaryRow label="PPN" value={rupiah(cartTotals.tax)} />}
                 <SummaryRow label="Total biaya jasa" value={rupiah(cartTotals.jastip)} />
               </div>
+
               <div className="my-4 border-t-2 border-dashed border-ink" />
               <SummaryRow label="Total" value={rupiah(grand)} strong />
               <p className="mt-2 text-xs text-ink/60">{SHIPPING_NOTE}</p>

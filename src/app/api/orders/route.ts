@@ -4,6 +4,7 @@ import { adminDb } from "@/lib/firebase/admin";
 import { jsonError, readJson, verifyRequest } from "@/lib/server/auth";
 import { HttpError, loadPaymentSettings, orderCode, parseCreateOrder } from "@/lib/server/orders";
 import { priceOrder } from "@/lib/order-pricing";
+import { orderTotal } from "@/lib/pricing";
 import { paymentMethodAllowed } from "@/lib/payment-settings";
 import { toLocalIso } from "@/lib/data/convert";
 import { voucherReads, voucherWrites } from "@/lib/server/vouchers";
@@ -104,11 +105,11 @@ export async function POST(request: Request) {
     };
   }
 
-  const priced = priceOrder(input.items, new Map(products.map((p) => [p.id, p])), restaurants, input.boxRestaurantIds);
+  const priced = priceOrder(input.items, new Map(products.map((p) => [p.id, p])), restaurants, input.boxRestaurantIds, settings.pricing);
   if ("error" in priced) return jsonError(400, priced.error);
-  const { items, subtotal, jastipTotal, boxRestaurantIds, deliveryFee } = priced;
+  const { items, subtotal, jastipTotal, taxTotal, taxes, boxRestaurantIds, deliveryFee } = priced;
   const priorityFee = prioritas ? settings.prioritas.fee : 0;
-  const total = priced.total + priorityFee;
+  const total = orderTotal({ subtotal, jastip: jastipTotal, tax: taxTotal, priorityFee });
   const confirmBy = dadakan ? confirmationExpiresAt(settings.dadakan, now) : prioritas ? prioritasConfirmExpiresAt(settings.prioritas, now, input.deliverBy) : null;
 
   const data = {
@@ -134,6 +135,8 @@ export async function POST(request: Request) {
     proofUploaded: false,
     subtotal,
     jastipTotal,
+    taxTotal,
+    taxes,
     deliveryFee,
     total,
     termsAcceptedAt: FieldValue.serverTimestamp(),
@@ -179,13 +182,15 @@ export async function POST(request: Request) {
       after(() =>
         notifyAdmin(
           batch
-            ? { type: "order", orderId: id, customerName: input.customerName, total: finalTotal, restaurants: restaurantQty(items), delivery: input.delivery, batch: batchLabel(batch) }
+            ? { type: "order", orderId: id, customerName: input.customerName, total: finalTotal,
+                tax: taxTotal || undefined, restaurants: restaurantQty(items), delivery: input.delivery, batch: batchLabel(batch) }
             : prioritas
             ? {
                 type: "prioritas",
                 orderId: id,
                 customerName: input.customerName,
                 total: finalTotal,
+                tax: taxTotal || undefined,
                 deliverBy: input.deliverBy ?? "",
                 confirmBy: confirmBy ?? "",
                 priorityFee,
@@ -198,6 +203,7 @@ export async function POST(request: Request) {
                 orderId: id,
                 customerName: input.customerName,
                 total: finalTotal,
+                tax: taxTotal || undefined,
                 requestedDate: input.requestedDate ?? "",
                 confirmBy: confirmBy ?? "",
                 restaurants: restaurantItems(items),

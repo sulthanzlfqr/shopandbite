@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { FEE_UNITS } from "../fees";
+import { FEE_UNITS, MAX_FEE_GROUPS, MAX_FEE_TIERS } from "../fees";
+import { MAX_TAX_RATE } from "../tax";
 import { FOOD_CATEGORIES } from "../food-categories";
 import { MAX_MODIFIER_GROUPS, MAX_MODIFIER_OPTIONS } from "../modifiers";
 import { DAY_KEYS } from "../opening-hours";
@@ -31,6 +32,19 @@ const restaurantFeeSchema = z.object({
 
 const productFeeSchema = z.object({ amount: money, unit: feeUnit });
 
+const taxSchema = z.object({
+  pricesIncludeTax: z.boolean(),
+  rate: z.number().min(0).max(MAX_TAX_RATE).nullish(),
+});
+
+const feeTierSchema = z.object({ minQty: z.number().int().min(1).max(1000), amount: money });
+
+const feeGroupSchema = z.object({
+  name: text(40).min(1),
+  unit: feeUnit,
+  tiers: z.array(feeTierSchema).min(1).max(MAX_FEE_TIERS),
+});
+
 const optionSchema = z.object({
   name: text(40).min(1),
   price: z.number().int().min(0).max(1_000_000).nullish(),
@@ -53,6 +67,7 @@ const productSchema = z.object({
   isDrink: z.boolean().nullish(),
   isBundle: z.boolean().nullish(),
   feeOverride: productFeeSchema.nullish(),
+  feeGroup: text(40).nullish(),
   modifiers: z.array(modifierSchema).max(MAX_MODIFIER_GROUPS).nullish(),
   needsReview: z.boolean().nullish(),
 });
@@ -66,6 +81,8 @@ const restaurantSchema = z.object({
   description: text(500).nullish(),
   openingHours: openingHoursSchema.nullish(),
   fee: restaurantFeeSchema.nullish(),
+  tax: taxSchema.nullish(),
+  feeGroups: z.array(feeGroupSchema).max(MAX_FEE_GROUPS).nullish(),
 });
 
 export const menuImportSchema = z.object({
@@ -83,10 +100,13 @@ export type ParseResult = { ok: true; data: MenuImport; warnings: ImportIssue[] 
 
 const KNOWN = {
   root: ["schemaVersion", "mode", "restaurant", "products"],
-  restaurant: ["name", "slug", "instagram", "category", "address", "description", "openingHours", "fee"],
+  restaurant: ["name", "slug", "instagram", "category", "address", "description", "openingHours", "fee", "tax", "feeGroups"],
   fee: ["amount", "unit", "minQty", "boxMultiple", "bundleAmount"],
+  tax: ["pricesIncludeTax", "rate"],
+  feeGroup: ["name", "unit", "tiers"],
+  feeTier: ["minQty", "amount"],
   hours: [...DAY_KEYS],
-  product: ["name", "price", "category", "section", "description", "isDrink", "isBundle", "feeOverride", "modifiers", "needsReview"],
+  product: ["name", "price", "category", "section", "description", "isDrink", "isBundle", "feeOverride", "feeGroup", "modifiers", "needsReview"],
   productFee: ["amount", "unit"],
   modifier: ["name", "required", "multiple", "showIf", "options"],
   option: ["name", "price"],
@@ -205,6 +225,25 @@ function prepare(raw: Obj, warnings: ImportIssue[]) {
       price(r.fee, "bundleAmount", "restaurant.fee");
       if (typeof r.fee.unit === "string") r.fee.unit = r.fee.unit.trim().toLowerCase();
     }
+    if (isObj(r.tax)) {
+      unknown(r.tax, KNOWN.tax, "restaurant.tax");
+      if (typeof r.tax.rate === "number" && r.tax.rate > 1 && r.tax.rate <= MAX_TAX_RATE * 100) {
+        warnings.push({ path: "restaurant.tax.rate", message: `${r.tax.rate} dibaca jadi ${r.tax.rate / 100} (${r.tax.rate}%)` });
+        r.tax.rate = r.tax.rate / 100;
+      }
+    }
+    if (Array.isArray(r.feeGroups)) {
+      r.feeGroups.forEach((g, i) => {
+        const gPath = `restaurant.feeGroups[${i}]`;
+        if (!isObj(g)) return;
+        unknown(g, KNOWN.feeGroup, gPath);
+        if (typeof g.unit === "string") g.unit = g.unit.trim().toLowerCase();
+        if (Array.isArray(g.tiers)) g.tiers.forEach((t, j) => {
+          unknown(t, KNOWN.feeTier, `${gPath}.tiers[${j}]`);
+          price(t, "amount", `${gPath}.tiers[${j}]`);
+        });
+      });
+    }
     if (isObj(r.openingHours)) {
       unknown(r.openingHours, KNOWN.hours, "restaurant.openingHours");
       for (const key of DAY_KEYS) if (key in r.openingHours) r.openingHours[key] = normalizeHours(r.openingHours[key]);
@@ -218,6 +257,8 @@ function prepare(raw: Obj, warnings: ImportIssue[]) {
       unknown(p, KNOWN.product, path);
       price(p, "price", path);
       category(p, path);
+      if (typeof p.feeGroup === "string" && !p.feeGroup.trim()) p.feeGroup = null;
+
       if (isObj(p.feeOverride)) {
         unknown(p.feeOverride, KNOWN.productFee, `${path}.feeOverride`);
         price(p.feeOverride, "amount", `${path}.feeOverride`);
@@ -296,6 +337,23 @@ function issueMessage(issue: z.core.$ZodIssue, data: unknown) {
 
 function crossCheck(data: MenuImport) {
   const errors: ImportIssue[] = [];
+  const groupNames = new Map<string, number>();
+  (data.restaurant.feeGroups ?? []).forEach((g, i) => {
+    const key = normalizeName(g.name);
+    const path = `restaurant.feeGroups[${i}]`;
+    if (groupNames.has(key)) errors.push({ path: `${path}.name`, message: `dobel dengan feeGroups[${groupNames.get(key)}]` });
+    else groupNames.set(key, i);
+    if (g.tiers[0]?.minQty !== 1) errors.push({ path: `${path}.tiers[0].minQty`, message: "tingkatan pertama harus 1" });
+    for (let j = 1; j < g.tiers.length; j++) {
+      if (g.tiers[j].minQty <= g.tiers[j - 1].minQty) errors.push({ path: `${path}.tiers[${j}].minQty`, message: "harus unik dan lebih besar dari tingkatan sebelumnya" });
+    }
+  });
+  if (data.restaurant.feeGroups) {
+    data.products.forEach((p, i) => {
+      if (p.feeGroup && !groupNames.has(normalizeName(p.feeGroup))) errors.push({ path: `products[${i}].feeGroup`, message: `grup "${p.feeGroup}" gak ada di restaurant.feeGroups` });
+    });
+  }
+
   const seen = new Map<string, number>();
   data.products.forEach((p, i) => {
     const key = normalizeName(p.name);

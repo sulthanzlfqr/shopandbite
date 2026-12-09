@@ -10,7 +10,8 @@ import { InstagramIcon } from "@/components/brand";
 import { FoodImage } from "@/components/food-image";
 import { AvailabilityBadge } from "@/components/ui";
 import { getAvailability, isPurchasable, productAvailabilityView } from "@/lib/availability";
-import { feeLabel } from "@/lib/fees";
+import { productFeeLabel } from "@/lib/fees";
+import { taxBadge } from "@/lib/tax";
 import { restaurantBatchLabel } from "@/lib/batch-status";
 import { useBatchState } from "@/components/shop/batch-deadline";
 import { cn, initials, rupiah } from "@/lib/format";
@@ -106,7 +107,7 @@ export function RestaurantCard({ restaurant, compact }: { restaurant: Restaurant
               {preview.map((p) => (
                 <li key={p.id} className="flex items-baseline justify-between gap-3 text-sm">
                   <span className="truncate">{p.name}</span>
-                  <span className="shrink-0 font-semibold tabular-nums">{rupiah(p.price)}</span>
+                  <span className="shrink-0 font-semibold tabular-nums">{rupiah(p.price)}{taxBadge(restaurant) && <span className="ml-1 text-[10px] font-semibold text-ink/55">+PPN</span>}</span>
                 </li>
               ))}
             </ul>
@@ -183,8 +184,10 @@ export function MenuItemCard({ product, restaurant }: { product: Product; restau
         <p className="mt-1 line-clamp-2 text-sm text-ink/65">{product.description}</p>
         <p className="mt-2 flex flex-wrap items-baseline gap-x-2">
           <span className="font-display text-lg font-bold tabular-nums">{rupiah(product.price)}</span>
-          <span className="text-xs text-ink/60">{feeLabel(product)}{product.unit ? ` · ${product.unit}` : ""}</span>
+          {taxBadge(restaurant) && <span data-testid="tax-badge" className="text-[11px] font-semibold text-ink/60">{taxBadge(restaurant)}</span>}
+          <span className="text-xs text-ink/60">{productFeeLabel(product, restaurant)}{product.unit ? ` · ${product.unit}` : ""}</span>
         </p>
+
         {hint}
         {modifierNote}
         {picker}

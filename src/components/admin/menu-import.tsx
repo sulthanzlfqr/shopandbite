@@ -6,14 +6,16 @@ import { AlertTriangle, ArrowLeft, Check, ClipboardCopy, FileUp, RotateCcw, Uplo
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { NumberInput } from "@/components/number-input";
 import { apiFetch, errorMessage } from "@/lib/api";
-import { formatFee } from "@/lib/fees";
+import { formatFee, groupTierText } from "@/lib/fees";
+import { ratePercent } from "@/lib/tax";
 import { cn, rupiah } from "@/lib/format";
 import { MENU_IMPORT_EXAMPLE_TEXT, MENU_IMPORT_PROMPT } from "@/lib/menu-import/docs";
 import { previewImport, summaryText, type FieldChange, type ImportSummary, type ProductRow, type ProductStatus } from "@/lib/menu-import/plan";
 import { IMPORT_CATEGORIES, issueText, parseMenuImport, type ImportIssue, type MenuImport } from "@/lib/menu-import/schema";
 import { summarizeHours, type OpeningHours } from "@/lib/opening-hours";
 import { useStore } from "@/lib/store";
-import type { FeeRule, FoodCategory, ModifierGroup } from "@/lib/types";
+import type { FeeGroup, FeeRule, FoodCategory, ModifierGroup, RestaurantTax } from "@/lib/types";
+
 
 const STATUS_LABEL: Record<ProductStatus, string> = { new: "Baru", price: "Harga berubah", other: "Berubah lainnya", same: "Sama" };
 const STATUS_TONE: Record<ProductStatus, string> = { new: "bg-green", price: "bg-pink", other: "bg-pink-soft", same: "bg-paper" };
@@ -32,6 +34,11 @@ function show(field: string, value: unknown): string {
     return `${formatFee(f.amount, f.unit)}${extra ? ` (${extra})` : ""}`;
   }
   if (field === "openingHours") return summarizeHours(value as OpeningHours);
+  if (field === "tax") {
+    const t = value as RestaurantTax;
+    return t.pricesIncludeTax ? "harga sudah termasuk PPN" : `belum termasuk PPN ${ratePercent(t.rate)}`;
+  }
+  if (field === "feeGroups") return (value as FeeGroup[]).map((g) => `${g.name}: ${groupTierText(g)}`).join("; ") || "kosong";
   if (field === "modifiers") return (value as ModifierGroup[]).map((g) => `${g.name}: ${g.options.map((o) => o.name).join("/")}`).join("; ") || "kosong";
   if (typeof value === "boolean") return value ? "ya" : "tidak";
   if (Array.isArray(value)) return value.join(", ") || "kosong";

@@ -48,8 +48,8 @@ async function main() {
   const restaurantIds = RESTAURANTS.map((r) => r.id);
   const plan = planTjiLakiAntri(RESTAURANTS, PRODUCTS, []);
   const writes: Write[] = [
-    ...RESTAURANTS.map((r, position) => ({ collection: "restaurants", id: r.id, data: { ...r, position } })),
-    ...PRODUCTS.map((p, position) => ({ collection: "products", id: p.id, data: { ...p, position } })),
+    ...RESTAURANTS.map((r, position) => ({ collection: "restaurants", id: r.id, data: r.id === E2E.taxResto.id ? { ...r, position, tax: { pricesIncludeTax: false, rate: 0.11 }, feeGroups: [E2E.cupGroup] } : { ...r, position } })),
+    ...PRODUCTS.map((p, position) => ({ collection: "products", id: p.id, data: p.restaurantId === E2E.taxResto.id && p.name === E2E.taxResto.drink ? { ...p, position, feeGroupId: E2E.cupGroup.id } : { ...p, position } })),
     { collection: "batches", id: E2E.batchId, data: { number: 99, name: "Batch E2E", shoppingDate, deadline, status: "open", capacity: 500, restaurantIds, orderCount: 0, position: 0 } },
     {
       collection: "settings",

@@ -14,7 +14,8 @@ export function ReorderModal({ order, onClose }: { order: Order; onClose: () => 
   const router = useRouter();
   const { products, restaurants, batches, addManyToCart, catalogReady, paymentSettings } = useStore();
   const acceptDadakan = flexibleOrdering(paymentSettings);
-  const plan = useMemo(() => planReorder(order, { products, restaurants, batches }, { acceptDadakan }), [order, products, restaurants, batches, acceptDadakan]);
+  const drinkFee = paymentSettings.pricing.drinkFee;
+  const plan = useMemo(() => planReorder(order, { products, restaurants, batches }, { acceptDadakan, drinkFee }), [order, products, restaurants, batches, acceptDadakan, drinkFee]);
   const batch = batches.find((b) => b.id === plan.batchId);
 
   const add = () => {

@@ -5,7 +5,7 @@ import { toLocalIso } from "@/lib/data/convert";
 import { deleteObject, headObject, IMAGE_TYPES, presignPut, privateBucket } from "@/lib/r2";
 import { privateFileResponse } from "@/lib/server/private-file";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
-import { HttpError, normalizeOrderId } from "@/lib/server/orders";
+import { HttpError, loadReplacePricing, normalizeOrderId } from "@/lib/server/orders";
 import { matchesKey, PACKING_STATUS, parseActualTotal, planFinish, planStart, planStockOut, shoppingExpense, type KeyMatch } from "@/lib/shopping";
 import { combinedDateOf, combinedLabel, combinedMembers } from "@/lib/shopping-hub";
 import { flexKeyInfo, isFlexKey, shoppingKeyOf } from "@/lib/dadakan";
@@ -162,11 +162,12 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/shopp
         const snap = await db.collection("products").doc(body.replacementId).get();
         replacement = snap.exists ? { ...(snap.data() as Product), id: snap.id } : undefined;
       }
+      const pricing = replacement ? await loadReplacePricing(db, replacement.restaurantId) : undefined;
       const result = await db.runTransaction(async (tx) => {
         const refs = (ids as string[]).map((id) => db.collection("orders").doc(id));
         const snaps = await tx.getAll(...refs);
         const orders = snaps.filter((s) => s.exists && matchesKey(match, shoppingKeyOf(s.data() as Order))).map((s) => ({ ...(s.data() as Order), id: s.id }));
-        const plan = planStockOut(orders, { productId: body.productId, orderIds: ids, action: body.stockAction, replacement, resolution: body.resolution, note: body.note, newChargeId: () => newChargeId(() => randomInt(0, 1_000_000_000) / 1_000_000_000) }, by, now);
+        const plan = planStockOut(orders, { productId: body.productId, orderIds: ids, action: body.stockAction, replacement, resolution: body.resolution, note: body.note, newChargeId: () => newChargeId(() => randomInt(0, 1_000_000_000) / 1_000_000_000), pricing }, by, now);
         if ("error" in plan) throw new HttpError(plan.status, plan.error);
         for (const u of plan.updates) tx.update(db.collection("orders").doc(u.orderId), { ...u.patch, updatedAt: FieldValue.serverTimestamp() });
         return { updated: plan.updates.length };
@@ -185,10 +186,13 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/shopp
       if (subIds.some((id) => !ID.test(id))) return jsonError(400, "Produk pengganti gak valid.");
       const subSnaps = subIds.length ? await db.getAll(...subIds.map((id) => db.collection("products").doc(id))) : [];
       const replacements = new Map(subSnaps.filter((s) => s.exists).map((s) => [s.id, { ...(s.data() as Product), id: s.id }]));
+      const firstSub = replacements.values().next().value;
+      const pricing = firstSub ? await loadReplacePricing(db, firstSub.restaurantId) : undefined;
       const result = await db.runTransaction(async (tx) => {
         const all = (await loadOrders(tx)).filter((o) => o.status === "shopping" && matchesKey(match, shoppingKeyOf(o)));
         await tx.get(shoppingRef);
-        const plan = planShortage(all, { productId, bought: body.bought, allocations, replacements, newChargeId: () => newChargeId(() => randomInt(0, 1_000_000_000) / 1_000_000_000) }, by, now);
+        const plan = planShortage(all, { productId, bought: body.bought, allocations, replacements, pricing, newChargeId: () => newChargeId(() => randomInt(0, 1_000_000_000) / 1_000_000_000) }, by, now);
+
         if ("error" in plan) throw new HttpError(plan.status, plan.error);
         for (const u of plan.updates) tx.update(db.collection("orders").doc(u.orderId), { ...u.patch, updatedAt: FieldValue.serverTimestamp() });
         tx.set(shoppingRef, { batchId, items: { [productId]: { bought: plan.bought, done: true, allocated: true, updatedBy: by } }, updatedAt: FieldValue.serverTimestamp() }, { merge: true });

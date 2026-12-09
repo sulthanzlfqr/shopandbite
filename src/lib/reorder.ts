@@ -1,5 +1,5 @@
 import { batchJoinable, productListedInBatch } from "./batch-availability";
-import { resolveFee } from "./fees";
+import { groupKey, groupQuantities, resolveFee } from "./fees";
 import { NO_BATCH_FOR_MENU } from "./availability";
 import type { Batch, Order, Product, Restaurant } from "./types";
 
@@ -27,8 +27,9 @@ export function canReorder(order: Pick<Order, "status">) {
   return (REORDER_STATUSES as readonly string[]).includes(order.status);
 }
 
-export function planReorder(order: Pick<Order, "items">, catalog: { products: Product[]; restaurants: Restaurant[]; batches: Batch[] }, options: { acceptDadakan?: boolean } = {}): ReorderPlan {
+export function planReorder(order: Pick<Order, "items">, catalog: { products: Product[]; restaurants: Restaurant[]; batches: Batch[] }, options: { acceptDadakan?: boolean; drinkFee?: number } = {}): ReorderPlan {
   const acceptDadakan = options.acceptDadakan === true;
+  const drinkFee = options.drinkFee;
   const products = new Map(catalog.products.map((p) => [p.id, p]));
   const restaurants = new Map(catalog.restaurants.map((r) => [r.id, r]));
   const open = catalog.batches.filter((b) => b.status === "open" && batchJoinable(b));
@@ -71,12 +72,16 @@ export function planReorder(order: Pick<Order, "items">, catalog: { products: Pr
   const dadakan = acceptDadakan && !batch;
 
   const available: ReorderLine[] = [];
-  for (const { line, product, restaurant } of candidates) {
+  const kept = candidates.filter(({ product, restaurant }) => {
     if (!dadakan && (!batch || !productListedInBatch(product, batch))) {
       unavailable.push({ name: product.name, restaurantName: restaurant.name, reason: "Gak ada di batch yang sama dengan menu lainnya" });
-      continue;
+      return false;
     }
-    const fee = resolveFee(product, restaurant);
+    return true;
+  });
+  const quantities = groupQuantities(kept.map((c) => ({ product: c.product, qty: Math.min(c.line.qty, 20) })));
+  for (const { line, product, restaurant } of kept) {
+    const fee = resolveFee(product, restaurant, { drinkFee, groupQty: product.feeGroupId ? quantities.get(groupKey(product.restaurantId, product.feeGroupId)) : undefined });
     available.push({
       productId: product.id,
       name: product.name,

@@ -1,5 +1,6 @@
 "use client";
 
+import { TaxRows } from "@/components/tax-rows";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -571,7 +572,8 @@ function OrderDrawer({
                 <div className="min-w-0">
                   <p className={cn("font-semibold", i.stockOut?.action === "refund" && "line-through")}>{i.name} <span className="text-ink/50">×{i.qty}</span></p>
                   {i.modifiers?.length ? <p className="text-xs font-semibold">{modifierLabel(i.modifiers)}</p> : null}
-                  <p className="text-xs text-ink/50">{i.restaurantName}{order.boxRestaurantIds?.includes(i.restaurantId) ? " (pakai box)" : ""} · {rupiah(i.price)} + biaya jasa {i.feeUnit ? formatFee(i.jastipFee, i.feeUnit) : rupiah(i.jastipFee)}</p>
+                  <p className="text-xs text-ink/50">{i.restaurantName}{order.boxRestaurantIds?.includes(i.restaurantId) ? " (pakai box)" : ""} · {rupiah(i.price)} + biaya jasa {i.feeUnit ? formatFee(i.jastipFee, i.feeUnit) : rupiah(i.jastipFee)}{i.feeGroupName ? ` · grup ${i.feeGroupName}${i.feeTierMinQty && i.feeTierMinQty > 1 ? ` (tarif mulai ${i.feeTierMinQty} ${i.feeUnit ?? "pcs"})` : ""}` : ""}</p>
+
                   <ItemStockOutControls order={order} item={i} />
                 </div>
                 <p className="tabular-nums">{rupiah((i.price + i.jastipFee) * i.qty)}</p>
@@ -580,6 +582,7 @@ function OrderDrawer({
           </ul>
           <div className="mt-3 space-y-1.5 border-t-2 border-dashed border-ink pt-3">
             {orderTypeOf(order) !== "antri" && <SummaryRow label="Product cost" value={rupiah(order.subtotal)} />}
+            <TaxRows order={order} fallbackName={order.queue?.placeName} />
             {orderTypeOf(order) !== "antri" && <SummaryRow label="Biaya jasa" value={rupiah(order.jastipTotal)} />}
             {!!order.priorityFee && <SummaryRow label="Biaya prioritas" value={rupiah(order.priorityFee)} />}
             {order.queue && <SummaryRow label={`Jasa antri (${order.queue.weekend ? "weekend/tanggal merah" : "weekday"}, ${order.queue.people} orang)`} value={rupiah(order.queueFee ?? 0)} />}

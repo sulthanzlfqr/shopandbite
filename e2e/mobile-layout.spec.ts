@@ -37,7 +37,7 @@ async function overflow(page: Page) {
 async function check(page: Page, name: string, width: number) {
   await page.waitForLoadState("load");
   await page.waitForTimeout(800);
-  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name.replaceAll("/", "-")}-${width}.png`), fullPage: true });
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name.replace(/[/?=&]/g, "-")}-${width}.png`), fullPage: true });
   const res = await overflow(page);
   expect.soft(res, `${name} @${width}px`).toEqual({ scroll: 0, offenders: [] });
 }

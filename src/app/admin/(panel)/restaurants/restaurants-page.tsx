@@ -13,7 +13,9 @@ import { numberError } from "@/lib/number-input";
 import { RestaurantCover, RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { EmptyState } from "@/components/ui";
 import { FOOD_CATEGORIES } from "@/lib/food-categories";
-import { DEFAULT_FEE_RULE, DRINK_FEE, FEE_UNITS, feeRuleSummary, formatFee } from "@/lib/fees";
+import { DEFAULT_FEE_RULE, FEE_UNITS, feeRuleSummary, formatFee } from "@/lib/fees";
+import { FeeGroupsEditor, fromDrafts, TaxFields, toDrafts } from "@/components/admin/fee-groups-editor";
+import { DEFAULT_TAX_RATE, ratePercent, restaurantTax } from "@/lib/tax";
 import { cn, slugify } from "@/lib/format";
 import { restaurantImageUrls } from "@/lib/image-crop";
 import { newId, useStore } from "@/lib/store";
@@ -42,7 +44,7 @@ const blank: Restaurant = {
 };
 
 export default function RestaurantsAdminPage() {
-  const { restaurants, products, saveRestaurant, deleteRestaurant, notify } = useStore();
+  const { restaurants, products, saveRestaurant, deleteRestaurant, notify, paymentSettings } = useStore();
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Restaurant | null>(null);
   const [confirm, setConfirm] = useState<Restaurant | null>(null);
@@ -96,7 +98,9 @@ export default function RestaurantsAdminPage() {
                   </div>
                   <p className="mt-2 line-clamp-2 text-sm text-ink/70">{r.description}</p>
                   <p className="mt-2 text-xs text-ink/60">{menuCount} menu · kategori: {r.menuCategories.join(", ")}</p>
-                  <p className="mt-1 text-xs font-semibold text-pink-deep">{feeRuleSummary(r, { hasDrinks: products.some((p) => p.restaurantId === r.id && p.isDrink) }) || "Biaya jasa belum diatur"}</p>
+                  <p className="mt-1 text-xs font-semibold text-pink-deep">{feeRuleSummary(r, { hasDrinks: products.some((p) => p.restaurantId === r.id && p.isDrink && !p.feeGroupId), drinkFee: paymentSettings.pricing.drinkFee }) || "Biaya jasa belum diatur"}</p>
+                  {!restaurantTax(r).pricesIncludeTax && <p className="mt-0.5 text-xs font-semibold text-ink/60">Harga belum termasuk PPN {ratePercent(restaurantTax(r).rate)}</p>}
+
                   <div className="mt-auto flex flex-wrap gap-2 pt-4">
                     <Link href={`/admin/menu?restaurant=${r.id}`} className="btn-dark btn-sm min-h-11"><UtensilsCrossed className="size-4" /> Kelola menu</Link>
                     <button type="button" onClick={() => setEditing(r)} className="btn-ghost btn-sm min-h-11"><Pencil className="size-4" /> Edit</button>
@@ -148,7 +152,11 @@ export default function RestaurantsAdminPage() {
 }
 
 function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onClose: () => void; onSave: (r: Restaurant, discard: string[]) => void }) {
-  const { discardImages } = useStore();
+  const { discardImages, paymentSettings } = useStore();
+  const initialTax = restaurantTax(initial);
+  const [taxExcluded, setTaxExcluded] = useState(!initialTax.pricesIncludeTax);
+  const [taxPct, setTaxPct] = useState<number | null>(Math.round(initialTax.rate * 10000) / 100);
+  const [feeGroups, setFeeGroups] = useState(toDrafts(initial.feeGroups));
   const images = useImageSession(restaurantImageUrls(initial));
   const [form, setForm] = useState<Restaurant>({
     ...initial,
@@ -183,14 +191,19 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
     if (boxError) e.boxMultiple = boxError;
     const bundleError = bundleOn ? numberError(bundleAmount, { min: 1 }, true) : null;
     if (bundleError) e.bundleFee = bundleError;
+    const taxError = taxExcluded ? numberError(taxPct, { min: 0, max: 50 }) : null;
+    if (taxError) e.tax = taxError;
+    const groups = fromDrafts(feeGroups);
+    if ("error" in groups) e.feeGroups = groups.error;
     const info = applyRestaurantInfo(form, { instagram, openingHours });
     if ("errors" in info) Object.assign(e, info.errors);
     setErrors(e);
-    if (Object.keys(e).length || "errors" in info) return;
+    if (Object.keys(e).length || "errors" in info || "error" in groups) return;
+    const tax = { pricesIncludeTax: !taxExcluded, rate: taxExcluded && taxPct !== null ? Math.round(taxPct * 100) / 10000 : initialTax.rate ?? DEFAULT_TAX_RATE };
     const feeRule: FeeRule = { amount: feeAmount ?? 0, unit: form.feeRule.unit };
     if (minQty && minQty > 1) feeRule.minQty = minQty;
     if (boxMultiple && boxMultiple > 1) feeRule.boxMultiple = boxMultiple;
-    const next = { ...info.restaurant, name: form.name.trim(), description: form.description.trim(), location: form.location.trim(), menuCategories, feeRule, bundleFee: bundleOn ? bundleAmount : null };
+    const next = { ...info.restaurant, name: form.name.trim(), description: form.description.trim(), location: form.location.trim(), menuCategories, feeRule, bundleFee: bundleOn ? bundleAmount : null, tax, feeGroups: groups };
     onSave(next, images.staleAfter(restaurantImageUrls(next)));
   };
   const cancel = () => {
@@ -300,9 +313,13 @@ function RestaurantForm({ initial, onClose, onSave }: { initial: Restaurant; onC
               <NumberInput currency min={1} aria-label="Nominal biaya jasa bundling per bundling" value={bundleAmount} onValueChange={setBundleAmount} error={errors.bundleFee} />
             )}
           </div>
-          <p className="mt-1 text-xs text-ink/55">Biaya jasa bundling dipakai produk yang ditandai bundling, satuannya per bundling. Minuman selalu {formatFee(DRINK_FEE.amount, DRINK_FEE.unit)}.</p>
+          <p className="mt-1 text-xs text-ink/55">Biaya jasa bundling dipakai produk yang ditandai bundling, satuannya per bundling. Minuman tanpa grup {formatFee(paymentSettings.pricing.drinkFee, "cup")} (atur di Settings).</p>
           {err("fee")}
+          <div className="mt-4 border-t-2 border-dashed border-ink/30 pt-4">
+            <FeeGroupsEditor value={feeGroups} onChange={setFeeGroups} error={errors.feeGroups} />
+          </div>
         </fieldset>
+        <TaxFields excluded={taxExcluded} ratePct={taxPct} onExcludedChange={setTaxExcluded} onRateChange={setTaxPct} error={errors.tax} />
         <div>
           <label className="label" htmlFor="rf-cats">Kategori menu (pisahkan koma)</label>
           <input id="rf-cats" className="input" value={cats} onChange={(e) => setCats(e.target.value)} placeholder="Best Seller, Roti, Pastry" />

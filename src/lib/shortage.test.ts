@@ -72,7 +72,7 @@ describe("alokasi stok", () => {
     assert.equal(fulfilledQtyOf(y.items[0]), 0);
     assert.equal(pendingItemRefunds(x).length, 1);
     assert.equal(moneySummary(x).refunds, 50000);
-    assert.deepEqual(effectiveTotals(x), { subtotal: 20000, jastip: 5000 });
+    assert.deepEqual(effectiveTotals(x), { subtotal: 20000, jastip: 5000, tax: 0 });
   });
 
   it("menolak kalau udah dibagi atau ada pesanan yang kelewat", () => {

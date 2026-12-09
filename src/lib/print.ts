@@ -1,3 +1,4 @@
+import { taxRowsFor } from "./tax";
 import { itemRefundTotal } from "./order-rules";
 import { chargesOf, chargeTotals, cheaperOf, priceDiffTotal, shortageOf, shortageRefundAmount } from "./price-adjust";
 import { deliveredLines } from "./shortage";
@@ -72,7 +73,7 @@ export function labelGroups(order: Pick<Order, "items">, products: Pick<Product,
   return Array.from(groups.entries()).map(([restaurant, items]) => ({ restaurant, items }));
 }
 
-export function notaLines(order: Pick<Order, "items" | "subtotal" | "jastipTotal" | "total" | "deliveryFee"> & Partial<Pick<Order, "voucher" | "extraCharges">>) {
+export function notaLines(order: Pick<Order, "items" | "subtotal" | "jastipTotal" | "total" | "deliveryFee"> & Partial<Pick<Order, "voucher" | "extraCharges" | "taxes" | "taxTotal">>) {
   const refunds = order.items.filter((i): i is OrderItem & { stockOut: { action: "refund"; amount: number } } => i.stockOut?.action === "refund");
   const cheaper = order.items.flatMap((i) => {
     const adj = cheaperOf(i);
@@ -92,7 +93,9 @@ export function notaLines(order: Pick<Order, "items" | "subtotal" | "jastipTotal
     ),
     subtotal: order.subtotal,
     jastip: order.jastipTotal,
-    voucher: order.voucher ? { code: order.voucher.code, discount: order.voucher.discount } : null,
+    taxes: taxRowsFor(order).map((t) => ({ restaurantId: t.restaurantId, label: `${t.label} (${t.restaurantName})`, amount: t.taxAmount })),
+    voucher:
+ order.voucher ? { code: order.voucher.code, discount: order.voucher.discount } : null,
     legacyDelivery: order.deliveryFee,
     total: order.total,
     refunds: [...refunds.map((i) => ({ productId: i.productId, name: i.name, amount: i.stockOut.amount })), ...cheaper, ...shortages],

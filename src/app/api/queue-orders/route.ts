@@ -5,7 +5,7 @@ import { jsonError, readJson, verifyRequest } from "@/lib/server/auth";
 import { HttpError, loadPaymentSettings, orderCode } from "@/lib/server/orders";
 import { paymentMethodAllowed, paymentMethodShape } from "@/lib/payment-settings";
 import { toLocalIso } from "@/lib/data/convert";
-import { ANTRI_CLOSED_MESSAGE, antriOrderId, customQueuePlace, newQueue, parseQueueInput, placeMenu, pricePreOrder, queueBookingError, queuePrice } from "@/lib/antri";
+import { ANTRI_CLOSED_MESSAGE, antriOrderId, customQueuePlace, newQueue, parseQueueInput, placeMenu, preOrderTax, pricePreOrder, queueBookingError, queuePrice, queueTotal } from "@/lib/antri";
 import { pendingConfirmation } from "@/lib/dadakan";
 import { modifierLabel } from "@/lib/modifiers";
 import { queuePlaceFromDoc, safeModifiers } from "@/lib/queue-place-doc";
@@ -13,7 +13,8 @@ import { finalizeExpiredAmong } from "@/lib/server/dadakan";
 import { notifyAdmin } from "@/lib/server/notify";
 import { takeRateSlot } from "@/lib/rate/slot";
 import { ACTIVE_ORDER_SCAN, ACTIVE_UNPAID_MESSAGE, activeUnpaidCount, MAX_ACTIVE_UNPAID, ORDER_RATE, ORDER_RATE_MESSAGE, retryAfterSeconds } from "@/lib/rate/rules";
-import type { Product } from "@/lib/types";
+import type { Product, Restaurant } from "@/lib/types";
+
 
 export async function POST(request: Request) {
   const token = await verifyRequest(request);
@@ -52,7 +53,9 @@ export async function POST(request: Request) {
   const bookingError = queueBookingError(place, input, preOrder.lines.length, nowIso);
   if (bookingError) return jsonError(409, bookingError);
   const price = queuePrice(settings.antri, input.date, input.people);
-  const total = price.fee + preOrder.total;
+  const taxRestaurant = place.restaurantId && preOrder.total > 0 ? await db.collection("restaurants").doc(place.restaurantId).get() : null;
+  const tax = preOrderTax(preOrder.total, place.restaurantId, taxRestaurant?.exists ? (taxRestaurant.data() as Pick<Restaurant, "tax">) : null, settings.pricing.taxRounding);
+  const total = queueTotal(price.fee, preOrder.total, tax);
   const confirmBy = toLocalIso(new Date(now.getTime() + settings.antri.confirmHours * 3600 * 1000));
   const queue = newQueue(input, place, price.weekend, preOrder);
 
@@ -78,6 +81,8 @@ export async function POST(request: Request) {
     proofUploaded: false,
     subtotal: preOrder.total,
     jastipTotal: 0,
+    taxTotal: tax?.taxAmount ?? 0,
+    taxes: tax ? [tax] : [],
     deliveryFee: 0,
     total,
     voucher: null,
@@ -117,6 +122,7 @@ export async function POST(request: Request) {
           arrivalTime: input.arrivalTime,
           people: input.people,
           total,
+          tax: tax?.taxAmount || undefined,
           confirmBy,
           preOrder: preOrder.lines.map((l) => ({ name: l.name, qty: l.qty, modifiers: modifierLabel(l.modifiers) })),
         }),
