@@ -86,7 +86,8 @@ export function MenuImportPage() {
   const [undoing, setUndoing] = useState(false);
 
   const plan = useMemo(() => (data ? previewImport(data, { restaurants, products: rawProducts, batches, targetRestaurantId: target || null }) : null), [data, restaurants, rawProducts, batches, target]);
-  const restaurantId = result?.restaurantId ?? plan?.restaurant.id ?? (target || null);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const restaurantId = result?.restaurantId ?? plan?.restaurant.id ?? (target || focusId);
   const openBatches = batches.filter((b) => b.status === "open" && Array.isArray(b.restaurantIds));
 
   const loadLast = useCallback(async (id: string | null) => {
@@ -150,6 +151,7 @@ export function MenuImportPage() {
       const deactivateIds = plan.missing.filter((m) => isDeactivated(m.id)).map((m) => m.id);
       const res = await apiFetch<ApplyResult>("/api/admin/menu-import", "POST", { data: recheck.data, targetRestaurantId: target || null, deactivateIds, addToBatches });
       setResult(res);
+      setFocusId(res.restaurantId);
       setData(null);
       setText("");
       setWarnings([]);
@@ -169,6 +171,7 @@ export function MenuImportPage() {
       const res = await apiFetch<{ restored: number }>("/api/admin/menu-import/undo", "POST", { restaurantId });
       notify(`Import terakhir dibatalkan (${res.restored} menu dikembalikan).`);
       setConfirmUndo(false);
+      setFocusId(restaurantId);
       setResult(null);
       await loadLast(restaurantId);
     } catch (err) {
@@ -239,7 +242,7 @@ export function MenuImportPage() {
       </section>
 
       {result && (
-        <section role="status" className="mb-5 rounded-xl border-2 border-ink bg-green p-4">
+        <section role="status" data-testid="import-result" className="mb-5 rounded-xl border-2 border-ink bg-green p-4">
           <p className="font-bold">Import {result.restaurantName} selesai</p>
           <p className="text-sm">{summaryText(result.summary)}{result.summary.feeUpdated ? `, biaya jasa ${result.summary.feeUpdated} menu lain ikut disesuaikan` : ""}.</p>
           <Link href={`/admin/menu?restaurant=${result.restaurantId}`} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline">Lihat menu resto</Link>
@@ -293,7 +296,7 @@ export function MenuImportPage() {
               <p className="mb-3 text-xs text-ink/60">{plan.mode === "replace" ? "Mode replace: menu yang dicentang dinonaktifkan (gak dihapus). Hapus centang kalau mau tetap aktif." : "Mode merge: menu ini dibiarkan, kecuali kamu centang buat dinonaktifkan."}</p>
               <ul className="grid gap-2 sm:grid-cols-2">
                 {plan.missing.map((m) => (
-                  <li key={m.id}>
+                  <li key={m.id} data-testid="import-missing">
                     <label className="flex min-h-11 items-center gap-2 rounded-md border-2 border-ink bg-paper px-3 text-sm">
                       <input type="checkbox" className="size-4 accent-ink" checked={isDeactivated(m.id)} onChange={(e) => setDeactivate((s) => ({ ...s, [m.id]: e.target.checked }))} />
                       <span className="min-w-0 flex-1 truncate">{m.name}</span>
@@ -313,7 +316,7 @@ export function MenuImportPage() {
       )}
 
       {last && last.restaurantId === restaurantId && (
-        <section className="panel mb-5 p-4">
+        <section data-testid="import-last" className="panel mb-5 p-4">
           <h2 className="font-bold">Import terakhir {last.restaurantName}</h2>
           <p className="text-sm text-ink/70">{last.at} · {last.by} · mode {last.mode} · {summaryText(last.summary)}</p>
           {last.undone ? (
@@ -344,7 +347,7 @@ export function MenuImportPage() {
 function ProductCard({ row, product, onEdit }: { row: ProductRow; product: MenuImport["products"][number]; onEdit: (patch: Partial<MenuImport["products"][number]>) => void }) {
   const id = `mi-${row.index}`;
   return (
-    <li data-testid="import-row" className={cn("rounded-xl border-2 border-ink p-3", row.needsReview ? "bg-yellow/60" : "bg-paper")}>
+    <li data-testid="import-row" data-name={product.name} data-status={row.status} data-review={row.needsReview ? "1" : "0"} className={cn("rounded-xl border-2 border-ink p-3", row.needsReview ? "bg-yellow/60" : "bg-paper")}>
       <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
         <span className={cn("rounded-full border-2 border-ink px-2 py-0.5 font-bold", STATUS_TONE[row.status])}>{STATUS_LABEL[row.status]}</span>
         {row.needsReview && <span className="rounded-full border-2 border-ink bg-yellow px-2 py-0.5 font-bold">Perlu dicek</span>}
