@@ -239,6 +239,55 @@ test("resto baru dari file .json masuk batch aktif, replace cuma menonaktifkan, 
   }
 });
 
+test("import 100 menu: tombol dikunci dengan progres, klik dobel cuma satu import, lalu batalkan", async ({ browser, viewport }) => {
+  const tag = test.info().project.name;
+  const name = `Resto Massal E2E ${tag}`;
+  const admin = await ownerPage(browser, viewport);
+  let restaurantId: string | null = null;
+  let posts = 0;
+  await admin.route("**/api/admin/menu-import", async (route) => {
+    if (route.request().method() === "POST") {
+      posts++;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+    await route.continue();
+  });
+  try {
+    await admin.goto("/admin/menu/import");
+    const products = Array.from({ length: 100 }, (_, i) => ({ name: `Kue Massal ${i + 1}`, price: 10000 + i * 100, category: "Snack" }));
+    await preview(admin, { schemaVersion: 1, mode: "merge", restaurant: { name, category: "Snack", fee: { amount: 10000, unit: "pcs" } }, products });
+    await expect(admin.getByTestId("import-row")).toHaveCount(100);
+    const button = admin.getByTestId("import-apply");
+    const started = Date.now();
+    await button.dblclick();
+    await expect(button).toHaveText(/Menyimpan 100 menu/);
+    await expect(button).toBeDisabled();
+    await expect(admin.getByTestId("import-result")).toContainText("100 baru, 0 diperbarui, 0 dinonaktifkan", { timeout: 30_000 });
+    test.info().annotations.push({ type: "import-100-ms", description: String(Date.now() - started - 1500) });
+    expect(posts).toBe(1);
+    const created = await restaurantByName(name);
+    restaurantId = created.id;
+    const logs = await db().collection("adminAudit").where("restaurantId", "==", created.id).where("action", "==", "menu-import").get();
+    expect(logs.size).toBe(1);
+    expect(logs.docs[0].data()).toMatchObject({ status: "done", appliedProducts: 100, totalProducts: 100 });
+    expect((await db().collection("products").where("restaurantId", "==", created.id).get()).size).toBe(100);
+    await expect(admin.getByTestId("import-last")).toContainText("100 baru");
+    await undo(admin);
+    const after = await db().collection("products").where("restaurantId", "==", created.id).where("isAvailable", "==", true).get();
+    expect(after.size).toBe(0);
+  } finally {
+    if (restaurantId) {
+      const owned = await db().collection("products").where("restaurantId", "==", restaurantId).get();
+      const batch = db().batch();
+      owned.docs.forEach((d) => batch.delete(d.ref));
+      batch.delete(db().collection("restaurants").doc(restaurantId));
+      batch.update(db().collection("batches").doc(E2E.batchId), { restaurantIds: FieldValue.arrayRemove(restaurantId) });
+      await batch.commit();
+    }
+    await admin.context().close();
+  }
+});
+
 function readClipboard(page: Page) {
   return page.evaluate(() => navigator.clipboard.readText()).then((t) => t.replace(/\r\n/g, "\n"));
 }
