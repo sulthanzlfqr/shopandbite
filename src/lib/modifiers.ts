@@ -7,7 +7,7 @@ const ID = /^[a-z0-9-]{1,40}$/;
 
 export type ModifierSelection = Record<string, string[]>;
 
-function slug(value: string) {
+export function modifierSlug(value: string) {
   return value
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -92,7 +92,7 @@ export function validateModifierGroups(raw: unknown): ModifierGroup[] | { error:
     const g = item && typeof item === "object" ? (item as Record<string, unknown>) : {};
     const name = typeof g.name === "string" ? g.name.trim() : "";
     if (name.length < 1 || name.length > 40) return { error: "Nama grup varian 1–40 karakter." };
-    const id = typeof g.id === "string" && ID.test(g.id) ? g.id : slug(name) || `grup-${groups.length + 1}`;
+    const id = typeof g.id === "string" && ID.test(g.id) ? g.id : modifierSlug(name) || `grup-${groups.length + 1}`;
     if (groups.some((x) => x.id === id)) return { error: `Grup varian ${name} dobel.` };
     if (!Array.isArray(g.options) || g.options.length === 0) return { error: `Grup ${name} butuh minimal satu pilihan.` };
     if (g.options.length > MAX_MODIFIER_OPTIONS) return { error: `Grup ${name} maksimal ${MAX_MODIFIER_OPTIONS} pilihan.` };
@@ -103,7 +103,7 @@ export function validateModifierGroups(raw: unknown): ModifierGroup[] | { error:
       if (optName.length < 1 || optName.length > 40) return { error: `Nama pilihan di ${name} 1–40 karakter.` };
       const price = opt.price === undefined || opt.price === null ? 0 : opt.price;
       if (typeof price !== "number" || !Number.isInteger(price) || price < 0 || price > 1_000_000) return { error: `Harga tambahan ${optName} harus 0–1.000.000.` };
-      const optId = typeof opt.id === "string" && ID.test(opt.id) ? opt.id : slug(optName) || `opsi-${options.length + 1}`;
+      const optId = typeof opt.id === "string" && ID.test(opt.id) ? opt.id : modifierSlug(optName) || `opsi-${options.length + 1}`;
       if (options.some((x) => x.id === optId)) return { error: `Pilihan ${optName} di ${name} dobel.` };
       options.push({ id: optId, name: optName, price });
     }

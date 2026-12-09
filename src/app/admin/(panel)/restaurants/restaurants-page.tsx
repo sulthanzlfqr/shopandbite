@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ExternalLink, Pencil, Plus, Search, Trash2, UtensilsCrossed } from "lucide-react";
+import { ExternalLink, FileJson, Pencil, Plus, Search, Trash2, UtensilsCrossed } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { ImageCropUpload, useImageSession } from "@/components/admin/image-crop-upload";
 import { NumberInput } from "@/components/number-input";
@@ -54,9 +54,14 @@ export default function RestaurantsAdminPage() {
         kicker="Restaurant management"
         title="Restaurants"
         actions={
-          <button type="button" className="btn-primary btn-sm min-h-11" onClick={() => setEditing({ ...blank })}>
-            <Plus className="size-4" /> Add restaurant
-          </button>
+          <>
+            <Link href="/admin/menu/import" className="btn-ghost btn-sm min-h-11">
+              <FileJson className="size-4" /> Import menu (JSON)
+            </Link>
+            <button type="button" className="btn-primary btn-sm min-h-11" onClick={() => setEditing({ ...blank })}>
+              <Plus className="size-4" /> Add restaurant
+            </button>
+          </>
         }
       />
       <div className="panel mb-5 p-4">
