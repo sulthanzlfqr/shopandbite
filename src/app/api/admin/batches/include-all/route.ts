@@ -3,7 +3,8 @@ import { adminDb } from "@/lib/firebase/admin";
 import { isDocId } from "@/lib/batch-input";
 import { planIncludeAll } from "@/lib/batch-include";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
-import { expireTags } from "@/lib/server/revalidate";
+import { catalogChanged } from "@/lib/server/catalog-changes";
+import { loadSnapshot } from "@/lib/server/catalog-snapshot";
 
 const CHUNK = 400;
 
@@ -19,11 +20,11 @@ export async function POST(request: Request) {
   const batchRef = db.collection("batches").doc(batchId);
   const batchSnap = await batchRef.get();
   if (!batchSnap.exists) return jsonError(404, "Batch gak ketemu.");
-  const [restaurants, products] = await Promise.all([db.collection("restaurants").get(), db.collection("products").get()]);
+  const { restaurants, products } = await loadSnapshot(db, "public");
   const plan = planIncludeAll(
     batchId,
-    restaurants.docs.map((d) => ({ id: d.id, isAvailable: d.data().isAvailable })),
-    products.docs.map((d) => ({ id: d.id, restaurantId: d.data().restaurantId, isAvailable: d.data().isAvailable, excludedBatchIds: d.data().excludedBatchIds })),
+    restaurants.map((r) => ({ id: r.id, isAvailable: r.isAvailable })),
+    products.map((p) => ({ id: p.id, restaurantId: p.restaurantId, isAvailable: p.isAvailable, excludedBatchIds: p.excludedBatchIds })),
   );
 
   try {
@@ -38,6 +39,6 @@ export async function POST(request: Request) {
   } catch {
     return jsonError(500, "Gagal memasukkan semua resto dan menu. Coba lagi ya.");
   }
-  expireTags("catalog");
+  await catalogChanged({ batches: [batchId], products: plan.unexclude });
   return Response.json({ ok: true, restaurantCount: plan.restaurantCount, productCount: plan.productCount, unexcluded: plan.unexclude.length, name: batchSnap.data()?.name ?? "" });
 }

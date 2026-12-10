@@ -3,7 +3,7 @@ import { adminDb } from "@/lib/firebase/admin";
 import { mergeVotes, REQUEST_STATUS_LABEL } from "@/lib/requests";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { HttpError } from "@/lib/server/orders";
-import { expireTags } from "@/lib/server/revalidate";
+import { requestsChanged } from "@/lib/server/catalog-changes";
 import { REQUEST_ID_PATTERN } from "@/lib/server/requests";
 import type { RequestStatus } from "@/lib/types";
 
@@ -35,7 +35,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/reque
         if (!(await tx.get(ref)).exists) throw new HttpError(404, "Request gak ketemu.");
         tx.update(ref, { status, ...restaurant, updatedBy: by, updatedAt: FieldValue.serverTimestamp() });
       });
-      expireTags("requests");
+      await requestsChanged([id]);
       return Response.json({ ok: true });
     }
 
@@ -56,7 +56,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/reque
         tx.delete(ref);
         return merged.total;
       });
-      expireTags("requests");
+      await requestsChanged([id, body.targetId]);
       return Response.json({ ok: true, voteCount: total });
     }
 
@@ -64,7 +64,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/reque
       const snap = await ref.get();
       if (!snap.exists) return jsonError(404, "Request gak ketemu.");
       await db.recursiveDelete(ref);
-      expireTags("requests");
+      await requestsChanged([id]);
       return Response.json({ ok: true });
     }
   } catch (err) {

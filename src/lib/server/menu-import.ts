@@ -24,7 +24,8 @@ function withDeletes(set: DocumentData, unset: string[]) {
 }
 
 export type ApplyInput = { data: unknown; targetRestaurantId: string | null; decisions: ImportDecisions };
-export type ApplyResult = { restaurantId: string; restaurantName: string; summary: ImportSummary; logId: string };
+export type ImportChanges = { restaurants: string[]; products: string[]; batches: string[] };
+export type ApplyResult = { restaurantId: string; restaurantName: string; summary: ImportSummary; logId: string; changes: ImportChanges };
 
 export async function applyMenuImport(db: Firestore, input: ApplyInput, by: string): Promise<ApplyResult> {
   const parsed = parseMenuImport(input.data);
@@ -67,7 +68,8 @@ export async function applyMenuImport(db: Firestore, input: ApplyInput, by: stri
       snapshot: snapshotOf(writes),
       undone: false,
     });
-    return { restaurantId: writes.restaurantId, restaurantName: writes.restaurantName, summary: writes.summary, logId: logRef.id };
+    const changes = { restaurants: writes.restaurant ? [writes.restaurantId] : [], products: writes.products.map((p) => p.id), batches: writes.batchIds };
+    return { restaurantId: writes.restaurantId, restaurantName: writes.restaurantName, summary: writes.summary, logId: logRef.id, changes };
   });
 }
 
@@ -122,6 +124,7 @@ export async function undoLastMenuImport(db: Firestore, restaurantId: string, by
     });
     tx.update(logRef, { undone: true, undoneBy: by, undoneAt: toLocalIso(now) });
     tx.set(db.collection(AUDIT_COLLECTION).doc(), { action: UNDO_ACTION, restaurantId: undo.restaurantId, importId: last.id, by, at: toLocalIso(now), atMs: now.getTime(), createdAt: FieldValue.serverTimestamp(), restored });
-    return { restored, restaurantId: undo.restaurantId };
+    const changes = { restaurants: undo.restaurant && restaurantSnap.exists ? [undo.restaurantId] : [], products: undo.products.filter((_, i) => productSnaps[i]?.exists).map((p) => p.id), batches: undo.batchIds.filter((_, i) => batchSnaps[i]?.exists) };
+    return { restored, restaurantId: undo.restaurantId, changes };
   });
 }

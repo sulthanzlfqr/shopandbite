@@ -2,38 +2,47 @@ import "server-only";
 
 import { cacheLife, cacheTag } from "next/cache";
 import { adminDb } from "@/lib/firebase/admin";
-import { plainDoc, type CatalogData } from "@/lib/catalog-data";
+import { EMPTY_CATALOG, type PublicCatalog, type SnapshotKey, type SnapshotPayload } from "@/lib/catalog-snapshot";
 import { parsePaymentSettings } from "@/lib/payment-settings";
-import { byPosition } from "@/lib/positions";
-import { queuePlaceFromDoc } from "@/lib/queue-place-doc";
-import { publicRequest, requestFromDoc, type RequestRow } from "@/lib/request-doc";
-import { PUBLIC_REQUEST_STATUSES } from "@/lib/requests";
-import { reviewFromDoc, statsFromDoc } from "@/lib/review-doc";
-import type { Batch, Product, QueuePlace, Restaurant, Review, ReviewStats } from "@/lib/types";
+import type { RequestRow } from "@/lib/request-doc";
+import type { QueuePlace, Review, ReviewStats } from "@/lib/types";
+import { buildMemo, isBuildPhase } from "@/lib/server/build-memo";
+import { loadSnapshot } from "@/lib/server/catalog-snapshot";
+import { reportFirestoreFailure } from "@/lib/server/quota";
 
 export const CATALOG_TAG = "catalog";
 export const REVIEWS_TAG = "reviews";
 export const REQUESTS_TAG = "requests";
 
-const MAX_PUBLIC_REVIEWS = 1000;
+const NORMAL_LIFE = { stale: 300, revalidate: 3600, expire: 86400 };
+const REVIEWS_LIFE = { stale: 300, revalidate: 21600, expire: 86400 };
+const FALLBACK_LIFE = { stale: 60, revalidate: 60, expire: 3600 };
 
-export async function getCatalog(): Promise<CatalogData> {
+const FALLBACK: { [K in SnapshotKey]: SnapshotPayload[K] } = {
+  public: EMPTY_CATALOG,
+  reviews: { reviews: [], stats: { count: 0, sum: 0, byRating: {} } },
+  requests: { requests: [] },
+};
+
+async function snapshot<K extends SnapshotKey>(key: K, life: typeof NORMAL_LIFE): Promise<SnapshotPayload[K]> {
+  try {
+    const value = await buildMemo(`snapshot-${key}`, () => loadSnapshot(adminDb(), key));
+    cacheLife(life);
+    return value;
+  } catch (err) {
+    reportFirestoreFailure(err);
+    if (!isBuildPhase()) throw err;
+    console.error(JSON.stringify({ event: "snapshot-build-fallback", key, error: err instanceof Error ? err.message : String(err) }));
+    cacheLife(FALLBACK_LIFE);
+    return FALLBACK[key];
+  }
+}
+
+export async function getCatalog(): Promise<PublicCatalog> {
   "use cache";
   cacheTag(CATALOG_TAG);
-  cacheLife({ stale: 300, revalidate: 3600, expire: 86400 });
-  const db = adminDb();
-  const [restaurants, products, batches, settings] = await Promise.all([
-    db.collection("restaurants").get(),
-    db.collection("products").get(),
-    db.collection("batches").get(),
-    db.collection("settings").doc("public").get(),
-  ]);
-  return {
-    restaurants: restaurants.docs.map((d) => plainDoc<Restaurant>(d.id, d.data())).sort(byPosition),
-    products: products.docs.map((d) => plainDoc<Product>(d.id, d.data())).sort(byPosition),
-    batches: batches.docs.map((d) => plainDoc<Batch>(d.id, d.data())).sort(byPosition),
-    paymentSettings: parsePaymentSettings(settings.data()),
-  };
+  const catalog = await snapshot("public", NORMAL_LIFE);
+  return { ...catalog, paymentSettings: parsePaymentSettings(catalog.paymentSettings), queuePlaces: catalog.queuePlaces ?? [] };
 }
 
 export async function getShopShell() {
@@ -42,29 +51,17 @@ export async function getShopShell() {
 }
 
 export async function getQueuePlaces(): Promise<QueuePlace[]> {
-  "use cache";
-  cacheTag(CATALOG_TAG);
-  cacheLife({ stale: 300, revalidate: 3600, expire: 86400 });
-  const snap = await adminDb().collection("queuePlaces").where("active", "==", true).get();
-  return snap.docs.map((d) => queuePlaceFromDoc(d.id, d.data())).sort((a, b) => a.name.localeCompare(b.name));
+  return (await getCatalog()).queuePlaces;
 }
 
 export async function getPublishedReviews(): Promise<{ reviews: Review[]; stats: ReviewStats }> {
   "use cache";
   cacheTag(REVIEWS_TAG);
-  cacheLife({ stale: 300, revalidate: 21600, expire: 86400 });
-  const db = adminDb();
-  const [snap, stats] = await Promise.all([
-    db.collection("reviews").where("status", "==", "published").orderBy("publishedAt", "desc").limit(MAX_PUBLIC_REVIEWS).get(),
-    db.collection("stats").doc("reviews").get(),
-  ]);
-  return { reviews: snap.docs.map((d) => reviewFromDoc(d.id, d.data())), stats: statsFromDoc(stats.data()) };
+  return snapshot("reviews", REVIEWS_LIFE);
 }
 
 export async function getPublicRequests(): Promise<RequestRow[]> {
   "use cache";
   cacheTag(REQUESTS_TAG);
-  cacheLife({ stale: 300, revalidate: 3600, expire: 86400 });
-  const snap = await adminDb().collection("restaurantRequests").where("status", "in", PUBLIC_REQUEST_STATUSES).get();
-  return snap.docs.map((d) => publicRequest(requestFromDoc(d.id, d.data())));
+  return (await snapshot("requests", NORMAL_LIFE)).requests;
 }

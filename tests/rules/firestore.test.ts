@@ -44,6 +44,7 @@ beforeEach(async () => {
     await setDoc(doc(db, "inviteClaims/alice"), { inviteId: "inv1" });
     await setDoc(doc(db, "settings/public"), { acceptDadakan: true });
     await setDoc(doc(db, "settings/private"), { secret: true });
+    await setDoc(doc(db, "catalog/public"), { schema: 1, version: 1, index: 0, parts: 1, data: "{}" });
     await setDoc(doc(db, "queuePlaces/open"), { active: true, name: "Tji Laki 9" });
     await setDoc(doc(db, "queuePlaces/closed"), { active: false, name: "Tutup" });
     await setDoc(doc(db, "vouchers/HEMAT2K"), { active: true });
@@ -158,6 +159,16 @@ describe("settings", () => {
     await assertFails(getDoc(doc(asUser(), "settings/private")));
     await assertFails(getDoc(doc(asGuest(), "settings/private")));
     await assertSucceeds(getDoc(doc(asAdmin(), "settings/private")));
+  });
+});
+
+describe("catalog snapshot", () => {
+  it("snapshot katalog cuma dibaca admin dan gak bisa ditulis dari client", async () => {
+    await assertSucceeds(getDoc(doc(asAdmin(), "catalog/public")));
+    await assertFails(getDoc(doc(asUser(), "catalog/public")));
+    await assertFails(getDoc(doc(asGuest(), "catalog/public")));
+    await assertFails(setDoc(doc(asAdmin(), "catalog/public"), { version: 2 }));
+    await assertFails(setDoc(doc(asAdmin(), "catalog/public~1"), { version: 2 }));
   });
 });
 

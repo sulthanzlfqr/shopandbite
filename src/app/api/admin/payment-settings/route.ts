@@ -8,7 +8,7 @@ import { validatePickupInfo, validateWaTemplates } from "@/lib/wa-templates";
 import { validateAutoCompleteDays } from "@/lib/order-complete";
 import { deleteObject, IMAGE_TYPES, presignPut, publicBucket, publicUrlFor } from "@/lib/r2";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
-import { expireTags } from "@/lib/server/revalidate";
+import { catalogChanged } from "@/lib/server/catalog-changes";
 
 const MAX_SIZE = 3 * 1024 * 1024;
 const QRIS_KEY = /^settings\/qris-\d{13}\.(jpg|png|webp)$/;
@@ -100,6 +100,6 @@ export async function PATCH(request: Request) {
     const oldKey = qrisKeyFromUrl(before);
     if (oldKey) await deleteObject(publicBucket(), oldKey);
   }
-  expireTags("catalog");
+  await catalogChanged({ settings: true });
   return Response.json({ ok: true });
 }

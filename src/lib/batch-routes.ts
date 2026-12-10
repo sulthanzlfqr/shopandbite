@@ -8,7 +8,7 @@ export type BatchRouteDeps = {
   newId: () => string;
   save: (id: string, data: BatchInput["data"], isNew: boolean) => Promise<void>;
   remove: (id: string) => Promise<void>;
-  expireCatalog: () => void;
+  expireCatalog: (id: string) => unknown;
 };
 
 function json(status: number, body: unknown) {
@@ -42,7 +42,7 @@ export function createBatchHandlers(deps: BatchRouteDeps) {
     } catch {
       return json(500, { error: "Gagal menyimpan batch. Coba lagi ya." });
     }
-    deps.expireCatalog();
+    await deps.expireCatalog(id);
     return json(200, { ok: true, id });
   }
 
@@ -57,7 +57,7 @@ export function createBatchHandlers(deps: BatchRouteDeps) {
     } catch {
       return json(500, { error: "Gagal menghapus batch. Coba lagi ya." });
     }
-    deps.expireCatalog();
+    await deps.expireCatalog(id);
     return json(200, { ok: true });
   }
 

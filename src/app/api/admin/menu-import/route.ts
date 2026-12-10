@@ -4,7 +4,7 @@ import { summaryText } from "@/lib/menu-import/plan";
 import { applyMenuImport, lastMenuImport } from "@/lib/server/menu-import";
 import { HttpError } from "@/lib/server/orders";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
-import { expireTags } from "@/lib/server/revalidate";
+import { catalogChanged } from "@/lib/server/catalog-changes";
 
 const MAX_DEACTIVATE = 400;
 
@@ -34,8 +34,9 @@ export async function POST(request: Request) {
   if (body.addToBatches !== undefined && typeof body.addToBatches !== "boolean") return jsonError(400, "Pilihan batch gak valid.");
   try {
     const result = await applyMenuImport(adminDb(), { data: body.data, targetRestaurantId: target, decisions: { deactivateIds: ids, addToBatches: body.addToBatches !== false } }, token.email ?? token.uid);
-    expireTags("catalog");
-    return Response.json({ ok: true, ...result, message: summaryText(result.summary) });
+    const { changes, ...rest } = result;
+    await catalogChanged(changes);
+    return Response.json({ ok: true, ...rest, message: summaryText(result.summary) });
   } catch (err) {
     if (err instanceof HttpError) return jsonError(err.status, err.message);
     return jsonError(500, "Gagal menerapkan import. Gak ada yang berubah, coba lagi ya.");
