@@ -36,7 +36,7 @@ async function postHandler(request: Request) {
   try {
     const result = await applyMenuImport(adminDb(), { data: body.data, targetRestaurantId: target, decisions: { deactivateIds: ids, addToBatches: body.addToBatches !== false } }, token.email ?? token.uid);
     const { changes, ...rest } = result;
-    await catalogChanged(changes);
+    await catalogChanged(changes, { route: "/api/admin/menu-import" });
     return Response.json({ ok: true, ...rest, message: summaryText(result.summary) });
   } catch (err) {
     if (err instanceof HttpError) return jsonError(err.status, err.message);

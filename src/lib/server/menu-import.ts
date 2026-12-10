@@ -4,6 +4,7 @@ import { FieldValue, type DocumentData, type Firestore } from "firebase-admin/fi
 import { toLocalIso } from "@/lib/data/convert";
 import { buildImportWrites, buildUndo, IMPORT_ACTION, latestImport, matchRestaurant, snapshotOf, UNDO_ACTION, type ImportDecisions, type ImportSnapshot, type ImportSummary } from "@/lib/menu-import/plan";
 import { parseMenuImport, issueText } from "@/lib/menu-import/schema";
+import { loadSnapshot } from "@/lib/server/catalog-snapshot";
 import { HttpError } from "@/lib/server/orders";
 import { AUDIT_COLLECTION } from "@/lib/test-orders";
 import type { Batch, Product, Restaurant } from "@/lib/types";
@@ -33,15 +34,21 @@ export async function applyMenuImport(db: Firestore, input: ApplyInput, by: stri
   const data = parsed.data;
   const logRef = db.collection(AUDIT_COLLECTION).doc();
   const now = new Date();
+  const listed = (await loadSnapshot(db, "public", { route: "/api/admin/menu-import" })).restaurants;
   return db.runTransaction(async (tx) => {
-    const [rs, bs, top] = await Promise.all([
-      tx.get(db.collection("restaurants")),
-      tx.get(db.collection("batches").where("status", "==", "open")),
-      tx.get(db.collection("products").orderBy("position", "desc").limit(1)),
-    ]);
-    const restaurants = rs.docs.map((d) => ({ ...d.data(), id: d.id }) as Restaurant);
+    const [bs, top] = await Promise.all([tx.get(db.collection("batches").where("status", "==", "open")), tx.get(db.collection("products").orderBy("position", "desc").limit(1))]);
     const batches = bs.docs.map((d) => ({ ...d.data(), id: d.id }) as Batch);
-    const match = matchRestaurant(data, { restaurants, products: [], batches, targetRestaurantId: input.targetRestaurantId });
+    let restaurants = listed;
+    let match = matchRestaurant(data, { restaurants, products: [], batches, targetRestaurantId: input.targetRestaurantId });
+    const fetched = new Set<string>();
+    while (match.restaurant && !fetched.has(match.restaurant.id) && fetched.size < 3) {
+      const id = match.restaurant.id;
+      fetched.add(id);
+      const fresh = await tx.get(db.collection("restaurants").doc(id));
+      restaurants = fresh.exists ? restaurants.map((r) => (r.id === id ? ({ ...fresh.data(), id } as Restaurant) : r)) : restaurants.filter((r) => r.id !== id);
+      match = matchRestaurant(data, { restaurants, products: [], batches, targetRestaurantId: input.targetRestaurantId });
+    }
+    if (match.restaurant && !fetched.has(match.restaurant.id)) throw new HttpError(409, "Data resto berubah saat import. Coba lagi ya.");
     const owned = match.restaurant ? await tx.get(db.collection("products").where("restaurantId", "==", match.restaurant.id)) : null;
     const byId = new Map<string, Product>();
     for (const d of [...top.docs, ...(owned?.docs ?? [])]) byId.set(d.id, { ...d.data(), id: d.id } as Product);

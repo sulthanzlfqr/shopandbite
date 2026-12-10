@@ -8,6 +8,7 @@ import { loadSnapshot } from "@/lib/server/catalog-snapshot";
 import { withQuota } from "@/lib/server/quota";
 
 const CHUNK = 400;
+const ROUTE = "/api/admin/batches/include-all";
 
 async function postHandler(request: Request) {
   const token = await verifyAdminRequest(request);
@@ -21,7 +22,7 @@ async function postHandler(request: Request) {
   const batchRef = db.collection("batches").doc(batchId);
   const batchSnap = await batchRef.get();
   if (!batchSnap.exists) return jsonError(404, "Batch gak ketemu.");
-  const { restaurants, products } = await loadSnapshot(db, "public");
+  const { restaurants, products } = await loadSnapshot(db, "public", { route: ROUTE });
   const plan = planIncludeAll(
     batchId,
     restaurants.map((r) => ({ id: r.id, isAvailable: r.isAvailable })),
@@ -40,7 +41,7 @@ async function postHandler(request: Request) {
   } catch {
     return jsonError(500, "Gagal memasukkan semua resto dan menu. Coba lagi ya.");
   }
-  await catalogChanged({ batches: [batchId], products: plan.unexclude });
+  await catalogChanged({ batches: [batchId], products: plan.unexclude }, { route: ROUTE });
   return Response.json({ ok: true, restaurantCount: plan.restaurantCount, productCount: plan.productCount, unexcluded: plan.unexclude.length, name: batchSnap.data()?.name ?? "" });
 }
 

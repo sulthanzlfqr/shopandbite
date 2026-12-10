@@ -2,7 +2,7 @@ import path from "node:path";
 import { loadEnvConfig } from "@next/env";
 import { cert, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
-import { SNAPSHOT_KEYS, type SnapshotKey } from "../src/lib/catalog-snapshot";
+import { SNAPSHOT_CHUNK_CHARS, SNAPSHOT_KEYS, type SnapshotKey } from "../src/lib/catalog-snapshot";
 import { previewSnapshot, readSnapshot, rebuildSnapshot } from "../src/lib/catalog-snapshot-store";
 
 loadEnvConfig(path.resolve(__dirname, ".."), true, { info() {}, error: console.error });
@@ -32,6 +32,16 @@ function app() {
 
 const kb = (n: number) => `${(n / 1024).toFixed(1)} KB`;
 
+function legacyBrokenCuts(payload: unknown) {
+  const json = JSON.stringify(payload);
+  const cuts: number[] = [];
+  for (let k = SNAPSHOT_CHUNK_CHARS; k < json.length; k += SNAPSHOT_CHUNK_CHARS) {
+    const c = json.charCodeAt(k - 1);
+    if (c >= 0xd800 && c <= 0xdbff) cuts.push(k);
+  }
+  return { chars: json.length, cuts };
+}
+
 function counts(key: SnapshotKey, payload: unknown) {
   const p = payload as Record<string, unknown[]>;
   if (key === "public") return `resto ${p.restaurants.length}, menu ${p.products.length}, batch ${p.batches.length}, tempat antri ${p.queuePlaces.length}`;
@@ -47,12 +57,14 @@ async function main() {
   console.log(DRY_RUN ? "[dry-run] Gak ada yang ditulis. Tambah --confirm-production buat menulis snapshot." : "Mode tulis: snapshot dibangun ulang.");
   for (const key of keys) {
     const stored = await readSnapshot(db, key);
-    const preview = await previewSnapshot(db, key);
+    const preview = await previewSnapshot(db, key, "scripts/build-catalog-snapshot");
     console.log(`\n${key}: ${counts(key, preview.payload)}`);
     console.log(`  ukuran ${kb(preview.bytes)} dalam ${preview.parts} dokumen`);
-    console.log(`  snapshot sekarang: ${stored ? `versi ${stored.meta.version}, ${stored.meta.parts} dokumen, dibangun ${stored.meta.builtAt}` : "belum ada"}`);
+    const legacy = legacyBrokenCuts(preview.payload);
+    console.log(`  ${legacy.chars} karakter JSON; potongan versi lama ${legacy.cuts.length ? `MEMOTONG EMOJI di posisi ${legacy.cuts.join(", ")} (tulis snapshot versi lama selalu gagal)` : "aman"}`);
+    console.log(`  snapshot sekarang: ${stored ? `versi ${stored.meta.version}, ${stored.meta.parts} dokumen, dibangun ${stored.meta.builtAt}, rebuild penuh terakhir ${stored.meta.fullAt ? new Date(stored.meta.fullAt).toISOString() : "gak diketahui"}` : "belum ada"}`);
     if (DRY_RUN) continue;
-    const result = await rebuildSnapshot(db, key);
+    const result = await rebuildSnapshot(db, key, { reason: "script", route: "scripts/build-catalog-snapshot" });
     console.log(`  ditulis: versi ${result.version}`);
   }
 }

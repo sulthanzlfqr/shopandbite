@@ -30,7 +30,7 @@ const handlers = createBatchHandlers({
   remove: async (id) => {
     await adminDb().collection("batches").doc(id).delete();
   },
-  expireCatalog: (id) => catalogChanged({ batches: [id] }),
+  expireCatalog: (id) => catalogChanged({ batches: [id] }, { route: "/api/admin/batches" }),
 });
 
 function postHandler(request: Request) {
