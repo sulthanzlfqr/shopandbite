@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where, writeBatch } from "firebase/firestore";
 import { isFoodCategory } from "./food-categories";
 import { apiFetch, errorMessage, uploadToSignedUrl } from "./api";
 import { useAdminData } from "./data/admin-data";
-import { useLiveCatalog } from "./data/catalog";
+import { useAdminCatalog, type LocalEdit } from "./data/catalog";
+import type { CatalogChanges } from "./catalog-snapshot";
 import { firestoreErrorMessage } from "./data/convert";
 import { orderFromDoc, type OrderDoc } from "./data/order-doc";
 import { ADMIN_ORDER_WINDOW_DAYS, useAdminOrders } from "./data/orders";
@@ -25,6 +27,12 @@ import { followUpForAction, followUpForProof, followUpForUpdate, type WaTemplate
 import { AdminContext, CatalogContext, OrdersContext, type AdminOrderAction, type AdminValue, type BulkOrderAction, type BulkOrderResult } from "./store-context";
 import type { BankAccount, Batch, Expense, ImageKind, Order, Product, Restaurant } from "./types";
 
+const ACTIVE_ONLY_PAGES = /^\/admin\/(antri|menu|products|restaurants|reviews|requests|vouchers|whatsapp|shopping|shopping-list)(\/|$)/;
+
+export function needsOrderHistory(pathname: string | null) {
+  return !!pathname && pathname.startsWith("/admin") && !ACTIVE_ONLY_PAGES.test(pathname);
+}
+
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const ORDER_ID = /^SNB-\d{1,6}-[A-HJ-NP-Z2-9]{4}$/;
 
@@ -34,12 +42,23 @@ export function revalidatePublic(tags: RevalidateTag[]) {
   return apiFetch("/api/admin/revalidate", "POST", { tags }).catch(() => null);
 }
 
+export async function publishCatalogChange(changes: CatalogChanges) {
+  const res = await apiFetch<{ version?: number | null }>("/api/admin/revalidate", "POST", { changes });
+  return typeof res.version === "number" ? res.version : null;
+}
+
 export function AdminProvider({ children }: { children: React.ReactNode }) {
   const { notify, removeFromCartWhere } = useBaseStore();
-  const live = useLiveCatalog(true, notify);
+  const live = useAdminCatalog(true, notify);
   const { paymentSettings, paymentSettingsReady } = usePaymentSettings();
   const recent = useAdminOrders(true, notify);
   const adminData = useAdminData(true, notify);
+  const pathname = usePathname();
+  const wantHistory = needsOrderHistory(pathname);
+  const { loadHistory, refreshHistory } = recent;
+  useEffect(() => {
+    if (wantHistory) loadHistory();
+  }, [wantHistory, loadHistory]);
   const [extra, setExtra] = useState<Order[]>([]);
 
   const raw = useMemo(() => ({ restaurants: live.restaurants, products: live.products, batches: live.batches, paymentSettings }), [live.restaurants, live.products, live.batches, paymentSettings]);
@@ -79,7 +98,18 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   );
 
   const fail = useCallback((fallback: string) => (err: unknown) => notify(firestoreErrorMessage(err, fallback)), [notify]);
-  const refreshCatalog = useCallback(() => revalidatePublic(["catalog"]), []);
+  const applyLocal = live.applyLocal;
+  const refreshCatalog = useCallback(
+    async (changes: CatalogChanges, settle: (version?: number | null | "discard") => void) => {
+      try {
+        settle(await publishCatalogChange(changes));
+      } catch (err) {
+        settle(null);
+        notify(errorMessage(err, "Perubahan tersimpan, tapi halaman toko belum ke-update. Coba simpan ulang ya."));
+      }
+    },
+    [notify],
+  );
 
   const lookupOrder = useCallback(async (raw: string) => {
     const id = raw.trim().toUpperCase();
@@ -99,12 +129,13 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   }, [extra]);
 
   const refreshExtra = useCallback(async (id: string) => {
+    await refreshHistory(id).catch(() => null);
     if (!extraRef.current.some((o) => o.id === id)) return;
     const snap = await getDoc(doc(firestore(), "orders", id));
     if (!snap.exists()) return;
     const order = orderFromDoc(snap.id, snap.data({ serverTimestamps: "estimate" }) as OrderDoc);
     setExtra((list) => list.map((o) => (o.id === id ? order : o)));
-  }, []);
+  }, [refreshHistory]);
 
   const updateOrder = useCallback(
     (id: string, patch: Partial<Order>, options?: { confirmOutstanding?: boolean }) => {
@@ -268,6 +299,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         .filter((p) => p.restaurantId === restaurant.id)
         .map((p) => ({ p, fee: resolveFee(p, restaurant) }))
         .filter(({ p, fee }) => p.jastipFee !== fee.amount || p.feeUnit !== fee.unit);
+      const settle = applyLocal([{ name: "restaurants", id: restaurant.id, doc: data }, ...stale.map(({ p, fee }): LocalEdit => ({ name: "products", id: p.id, doc: { id: p.id, jastipFee: fee.amount, feeUnit: fee.unit } as Product }))]);
       (async () => {
         await setDoc(doc(db, "restaurants", restaurant.id), data);
         for (let i = 0; i < stale.length; i += 400) {
@@ -275,11 +307,14 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
           stale.slice(i, i + 400).forEach(({ p, fee }) => batch.update(doc(db, "products", p.id), { jastipFee: fee.amount, feeUnit: fee.unit }));
           await batch.commit();
         }
-        await refreshCatalog();
+        await refreshCatalog({ restaurants: [restaurant.id], products: stale.map(({ p }) => p.id) }, settle);
         if (discard.length) discardImages(discard);
-      })().catch(fail("Gagal menyimpan resto"));
+      })().catch((err) => {
+        settle("discard");
+        fail("Gagal menyimpan resto")(err);
+      });
     },
-    [fail, discardImages, refreshCatalog],
+    [fail, discardImages, refreshCatalog, applyLocal],
   );
 
   const deleteRestaurant = useCallback(
@@ -290,6 +325,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       const restaurant = stateRef.current.restaurants.find((r) => r.id === id);
       const images = [...(restaurant ? restaurantImageUrls(restaurant) : []), ...owned.flatMap(productImageUrls)];
       removeFromCartWhere((c) => productIds.includes(c.productId));
+      const settle = applyLocal([{ name: "restaurants", id, doc: null }, ...productIds.map((pid): LocalEdit => ({ name: "products", id: pid, doc: null }))]);
       (async () => {
         const snap = await getDocs(query(collection(db, "products"), where("restaurantId", "==", id)));
         const refs = [doc(db, "restaurants", id), ...snap.docs.map((d) => d.ref)];
@@ -298,11 +334,14 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
           refs.slice(i, i + 400).forEach((ref) => batch.delete(ref));
           await batch.commit();
         }
-        await refreshCatalog();
+        await refreshCatalog({ restaurants: [id], products: Array.from(new Set([...productIds, ...snap.docs.map((d) => d.id)])) }, settle);
         if (images.length) discardImages(images);
-      })().catch(fail("Gagal menghapus resto"));
+      })().catch((err) => {
+        settle("discard");
+        fail("Gagal menghapus resto")(err);
+      });
     },
-    [fail, discardImages, removeFromCartWhere, refreshCatalog],
+    [fail, discardImages, removeFromCartWhere, refreshCatalog, applyLocal],
   );
 
   const saveProduct = useCallback(
@@ -324,20 +363,30 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         feeUnit: fee.unit,
         position: exists ? product.position : nextPosition(list),
       };
+      const settle = applyLocal([{ name: "products", id: product.id, doc: data }]);
       setDoc(doc(firestore(), "products", product.id), data)
         .then(async () => {
-          await refreshCatalog();
+          await refreshCatalog({ products: [product.id] }, settle);
           if (discard.length) discardImages(discard);
         })
-        .catch(fail("Gagal menyimpan menu"));
+        .catch((err) => {
+          settle("discard");
+          fail("Gagal menyimpan menu")(err);
+        });
     },
-    [fail, discardImages, refreshCatalog],
+    [fail, discardImages, refreshCatalog, applyLocal],
   );
 
   const setProductsFeeGroup = useCallback(
     async (ids: string[], feeGroupId: string | null) => {
       const db = firestore();
       const list = stateRef.current.rawProducts.filter((p) => ids.includes(p.id));
+      const settle = applyLocal(
+        list.map((p): LocalEdit => {
+          const fee = resolveFee({ ...p, feeGroupId }, stateRef.current.restaurants.find((r) => r.id === p.restaurantId));
+          return { name: "products", id: p.id, doc: { id: p.id, feeGroupId: feeGroupId ?? null, jastipFee: fee.amount, feeUnit: fee.unit } as unknown as Product };
+        }),
+      );
       try {
         for (let i = 0; i < list.length; i += 400) {
           const batch = writeBatch(db);
@@ -348,27 +397,32 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
           });
           await batch.commit();
         }
-        await refreshCatalog();
+        await refreshCatalog({ products: list.map((p) => p.id) }, settle);
       } catch (err) {
+        settle("discard");
         fail("Gagal memasang grup biaya jasa")(err);
         throw err;
       }
     },
-    [fail, refreshCatalog],
+    [fail, refreshCatalog, applyLocal],
   );
 
   const deleteProduct = useCallback(
     (id: string) => {
       const product = stateRef.current.products.find((p) => p.id === id);
       removeFromCartWhere((c) => c.productId === id);
+      const settle = applyLocal([{ name: "products", id, doc: null }]);
       deleteDoc(doc(firestore(), "products", id))
         .then(async () => {
-          await refreshCatalog();
+          await refreshCatalog({ products: [id] }, settle);
           if (product) discardImages(productImageUrls(product));
         })
-        .catch(fail("Gagal menghapus menu"));
+        .catch((err) => {
+          settle("discard");
+          fail("Gagal menghapus menu")(err);
+        });
     },
-    [fail, discardImages, removeFromCartWhere, refreshCatalog],
+    [fail, discardImages, removeFromCartWhere, refreshCatalog, applyLocal],
   );
 
   const saveBatch = useCallback(

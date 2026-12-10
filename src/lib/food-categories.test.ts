@@ -118,10 +118,10 @@ describe("data kategori ikut revalidate saat admin simpan", () => {
 
   it("simpan resto dan menu menulis viral/foodCategory lalu memanggil revalidate catalog", () => {
     const provider = read("src/lib/admin-provider.tsx");
-    assert.match(provider, /revalidatePublic\(\["catalog"\]\)/);
+    assert.match(provider, /"\/api\/admin\/revalidate", "POST", \{ changes \}/);
     for (const fn of ["saveRestaurant", "saveProduct", "deleteProduct", "deleteRestaurant"]) {
-      const body = provider.slice(provider.indexOf(`const ${fn} = useCallback`), provider.indexOf(`const ${fn} = useCallback`) + 1800);
-      assert.match(body, /refreshCatalog\(\)/, `${fn} gak revalidate catalog`);
+      const body = provider.slice(provider.indexOf(`const ${fn} = useCallback`), provider.indexOf(`const ${fn} = useCallback`) + 2400);
+      assert.match(body, /refreshCatalog\(\{ (restaurants|products): /, `${fn} gak revalidate catalog`);
     }
     assert.match(provider, /viral: !!restaurant\.viral/);
     assert.match(provider, /foodCategory: isFoodCategory\(product\.foodCategory\) \? product\.foodCategory : null/);
