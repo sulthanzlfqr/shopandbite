@@ -5,6 +5,7 @@ import { apiFetch, errorMessage, uploadToSignedUrl } from "./api";
 import { useSession } from "./data/session";
 import { parsePaymentSettings } from "./payment-settings";
 import { EMPTY_CART_TOTALS } from "./cart-check";
+import { bumpCart } from "./cart-bump";
 import { TERMS_VERSION } from "./terms";
 import { ANTRI_TERMS_VERSION } from "./antri";
 import { isSelection } from "./modifiers";
@@ -93,6 +94,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ? list.map((c) => (c.productId === productId ? { ...c, ...mods, batchId, qty: Math.min(c.qty + qty, MAX_QTY) } : c))
           : [...list, { productId, batchId, qty, ...mods }];
       });
+      bumpCart();
       notify(`${name ?? "Produk"} masuk keranjang`);
     },
     [notify],
@@ -111,6 +113,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
         return next;
       });
+      bumpCart();
       notify(`${lines.length} menu masuk keranjang`);
     },
     [notify],

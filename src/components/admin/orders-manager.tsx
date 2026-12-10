@@ -14,6 +14,7 @@ import { realOrders, visibleOrders } from "@/lib/test-orders";
 import { errorMessage } from "@/lib/api";
 import { CustomPlaceBadge, CustomPlaceInstagram, EmptyState, OrderStatusBadge, PaymentMethodBadge, PaymentStatusBadge, SummaryRow } from "@/components/ui";
 import { batchLabel } from "@/lib/availability";
+import { useArrivals } from "@/lib/motion";
 import { cn, formatDate, formatDateTime, formatDay, ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL, paymentMethodLabel, rupiah } from "@/lib/format";
 import { formatFee } from "@/lib/fees";
 import { toLocalIso } from "@/lib/data/convert";
@@ -162,7 +163,8 @@ const PAYMENT_STATUSES = Object.keys(PAYMENT_STATUS_LABEL) as PaymentStatus[];
 
 export function OrdersManager() {
   const params = useSearchParams();
-  const { orders, batches, updateOrder, notify, paymentSettings, lookupOrder, orderWindowDays, focusProofCheck } = useStore();
+  const { orders, ordersReady, batches, updateOrder, notify, paymentSettings, lookupOrder, orderWindowDays, focusProofCheck } = useStore();
+  const isArrival = useArrivals(orders.map((o) => o.id), ordersReady);
   const banks = paymentSettings.bankAccounts;
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<StatusKey | "all" | "cancel-request" | "unnotified">(() => (params.get("filter") === "belum-dikabari" ? "unnotified" : "all"));
@@ -396,7 +398,7 @@ export function OrdersManager() {
               </thead>
               <tbody className="divide-y divide-ink/15">
                 {filtered.map((o) => (
-                  <tr key={o.id} data-testid="order-row" data-order={o.id} onClick={() => openOrPick(o.id)} className={cn("cursor-pointer transition hover:bg-cream", picked.includes(o.id) && "bg-pink-soft")}>
+                  <tr key={o.id} data-testid="order-row" data-order={o.id} onClick={() => openOrPick(o.id)} className={cn("cursor-pointer transition hover:bg-cream", picked.includes(o.id) && "bg-pink-soft", isArrival(o.id) && "anim-flash")}>
                     <td className="px-4 py-3">
                       <p className="flex items-center gap-2 font-display font-bold">{selecting && <input type="checkbox" readOnly tabIndex={-1} aria-label={`Pilih ${o.id}`} checked={picked.includes(o.id)} className="pointer-events-none size-4 accent-pink-deep" />}{o.id} <TestBadge order={o} /></p>
                       <p className="text-xs text-ink/50">{formatDateTime(o.createdAt)}</p>
@@ -427,7 +429,7 @@ export function OrdersManager() {
           <ul className="space-y-3 md:hidden">
             {filtered.map((o) => (
               <li key={o.id}>
-                <button type="button" data-testid="order-card" data-order={o.id} aria-pressed={selecting ? picked.includes(o.id) : undefined} onClick={() => openOrPick(o.id)} className={cn("panel w-full p-4 text-left active:bg-cream", picked.includes(o.id) && "!bg-pink-soft")}>
+                <button type="button" data-testid="order-card" data-order={o.id} aria-pressed={selecting ? picked.includes(o.id) : undefined} onClick={() => openOrPick(o.id)} className={cn("panel w-full p-4 text-left active:bg-cream", picked.includes(o.id) && "!bg-pink-soft", isArrival(o.id) && "anim-flash")}>
                   <OrderSummary
                     order={o}
                     nowIso={nowIso}

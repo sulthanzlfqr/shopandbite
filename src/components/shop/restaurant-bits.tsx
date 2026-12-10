@@ -2,10 +2,11 @@
 
 import { flexibleOrdering } from "@/lib/payment-settings";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ModifierModal } from "@/components/shop/modifier-modal";
 import { selectionLabel } from "@/lib/modifiers";
-import { ArrowUpRight, Clock, MapPin, Minus, Plus } from "lucide-react";
+import { ArrowUpRight, Check, Clock, MapPin, Minus, Plus } from "lucide-react";
+import { RollingNumber } from "@/components/motion";
 import { InstagramIcon } from "@/components/brand";
 import { FoodImage } from "@/components/food-image";
 import { AvailabilityBadge } from "@/components/ui";
@@ -71,7 +72,7 @@ export function RestaurantCard({ restaurant, compact }: { restaurant: Restaurant
     <Link
       href={`/restaurants/${restaurant.slug}`}
       prefetch={false}
-      className="group flex h-full flex-col overflow-hidden rounded-xl border-2 border-ink bg-paper shadow-hard transition hover:-translate-y-1"
+      className="group card-lift flex h-full flex-col overflow-hidden rounded-xl border-2 border-ink bg-paper shadow-hard"
     >
       <div className="relative">
         <RestaurantCover restaurant={restaurant} className={cn("w-full border-b-2 border-ink", compact ? "aspect-[16/10]" : "aspect-[16/9]")} />
@@ -81,7 +82,7 @@ export function RestaurantCard({ restaurant, compact }: { restaurant: Restaurant
       <div className="flex flex-1 flex-col px-4 pt-8 pb-4">
         <div className="flex items-start justify-between gap-2">
           <h3 className="font-display text-xl leading-tight font-bold">{restaurant.name}</h3>
-          <ArrowUpRight className="size-5 shrink-0 transition group-hover:rotate-45" />
+          <ArrowUpRight className="arrow-corner size-5 shrink-0" />
         </div>
         <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs font-semibold text-ink/60">
           <span className="rounded-full bg-pink-soft px-2 py-0.5 text-ink">{restaurant.category}</span>
@@ -119,15 +120,27 @@ export function RestaurantCard({ restaurant, compact }: { restaurant: Restaurant
   );
 }
 
+const ADDED_MS = 1300;
+
 export function MenuItemCard({ product, restaurant }: { product: Product; restaurant?: Restaurant }) {
   const { batches, addToCart, cart, setQty, removeFromCart, paymentSettings, setCartModifiers } = useStore();
   const [picking, setPicking] = useState<"add" | "edit" | null>(null);
+  const [added, setAdded] = useState(false);
+  useEffect(() => {
+    if (!added) return;
+    const id = setTimeout(() => setAdded(false), ADDED_MS);
+    return () => clearTimeout(id);
+  }, [added]);
   const hasModifiers = (product.modifiers?.length ?? 0) > 0;
   const { availability, option, label: optionLabel, canBuy } = productAvailabilityView(product, restaurant, batches, flexibleOrdering(paymentSettings));
   const targetId = option.kind === "batch" ? option.batch.id : "";
   const hint = canBuy ? <p className="mt-1.5 text-[11px] font-semibold text-pink-deep">{optionLabel}</p> : null;
   const inCart = cart.find((c) => c.productId === product.id);
-  const add = () => (hasModifiers ? setPicking("add") : addToCart(product.id, targetId));
+  const add = () => {
+    if (hasModifiers) return setPicking("add");
+    addToCart(product.id, targetId);
+    setAdded(true);
+  };
   const chosen = inCart && hasModifiers ? selectionLabel(product.modifiers, inCart.modifiers) : "";
   const badge = <AvailabilityBadge value={availability} />;
   const picker = picking && (
@@ -137,8 +150,10 @@ export function MenuItemCard({ product, restaurant }: { product: Product; restau
       confirmLabel={picking === "add" ? "Tambah" : "Simpan"}
       onClose={() => setPicking(null)}
       onConfirm={(sel) => {
-        if (picking === "add") addToCart(product.id, targetId, 1, sel);
-        else setCartModifiers(product.id, sel);
+        if (picking === "add") {
+          addToCart(product.id, targetId, 1, sel);
+          setAdded(true);
+        } else setCartModifiers(product.id, sel);
         setPicking(null);
       }}
     />
@@ -151,12 +166,16 @@ export function MenuItemCard({ product, restaurant }: { product: Product; restau
 
   const control =
     canBuy ? (
-      inCart ? (
+      inCart && added ? (
+        <span role="status" data-testid="added-to-cart" className="anim-pop-in inline-flex h-12 items-center justify-center gap-1 rounded-md border-2 border-ink bg-green px-1.5 text-center font-display text-[11px] leading-tight font-bold uppercase">
+          <Check className="size-4 shrink-0" strokeWidth={3} /> Masuk keranjang
+        </span>
+      ) : inCart ? (
         <div className="inline-flex items-center overflow-hidden rounded-md border-2 border-ink bg-paper">
           <button type="button" aria-label="Kurangi" onClick={() => (inCart.qty <= 1 ? removeFromCart(product.id) : setQty(product.id, inCart.qty - 1))} className="grid size-11 place-items-center hover:bg-pink-soft">
             <Minus className="size-4" />
           </button>
-          <span className="grid min-w-9 place-items-center border-x-2 border-ink font-display font-bold" aria-live="polite">{inCart.qty}</span>
+          <span className="grid min-w-9 place-items-center border-x-2 border-ink font-display font-bold" aria-live="polite"><RollingNumber value={inCart.qty} /></span>
           <button type="button" aria-label="Tambah" onClick={() => setQty(product.id, inCart.qty + 1)} className="grid size-11 place-items-center hover:bg-pink-soft">
             <Plus className="size-4" />
           </button>

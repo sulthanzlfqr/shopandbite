@@ -11,15 +11,22 @@ import { proofCardMode } from "@/lib/order-status";
 import { useStore } from "@/lib/store";
 import type { Order } from "@/lib/types";
 import { useWaLink } from "@/lib/use-wa";
+import { DrawnCheck } from "@/components/motion";
 
 function proofSignature(order: Order) {
   return [order.paymentStatus, order.proofState ?? "", order.proofRejection?.at ?? "", order.proof?.uploadedAt ?? "", order.proofCheck?.status ?? ""].join("|");
 }
 
-export function ProofSentCard({ sentAt, className, title = PROOF_COPY.sent }: { sentAt?: string | null; className?: string; title?: string }) {
+export function ProofSentCard({ sentAt, className, title = PROOF_COPY.sent, fresh }: { sentAt?: string | null; className?: string; title?: string; fresh?: boolean }) {
   return (
-    <div data-testid="proof-card" data-mode="submitted" className={cn("flex items-start gap-3 rounded-xl border-2 border-ink bg-yellow/40 p-4", className)}>
-      <Clock className="mt-0.5 size-5 shrink-0" />
+    <div data-testid="proof-card" data-mode="submitted" className={cn("flex items-start gap-3 rounded-xl border-2 border-ink bg-yellow/40 p-4", fresh && "anim-pop-scale", className)}>
+      {fresh ? (
+        <span data-testid="proof-sent-check" className="anim-pop-in grid size-7 shrink-0 place-items-center rounded-full border-2 border-ink bg-green text-ink">
+          <DrawnCheck className="size-4" />
+        </span>
+      ) : (
+        <Clock className="mt-0.5 size-5 shrink-0" />
+      )}
       <div>
         <p className="font-display text-lg font-bold">{title}</p>
         {sentAt && <p data-testid="proof-sent-at" className="text-sm text-ink/70">{sentAtText(sentAt)}</p>}
@@ -51,7 +58,7 @@ export function ProofUpload({ order, className }: { order: Order; className?: st
       </div>
     );
   }
-  if (justSent || (mode === "submitted" && !limitReached)) return <ProofSentCard sentAt={order.proof?.uploadedAt ?? sent?.at} className={className} />;
+  if (justSent || (mode === "submitted" && !limitReached)) return <ProofSentCard sentAt={order.proof?.uploadedAt ?? sent?.at} className={className} fresh={!!sent} />;
   if (mode === "hidden" && !limitReached) return null;
 
   const signature = proofSignature(order);

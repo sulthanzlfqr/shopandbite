@@ -46,13 +46,13 @@ export function Modal({
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="absolute inset-0 bg-ink/60" onClick={onClose} />
+      <div className="anim-fade-in absolute inset-0 bg-ink/60" onClick={onClose} />
       <div
         className={cn(
-          "relative flex max-h-[92dvh] w-full flex-col overflow-hidden border-2 border-ink bg-cream",
+          "anim-sheet-up relative flex max-h-[92dvh] w-full flex-col overflow-hidden border-2 border-ink bg-cream",
           side
-            ? "rounded-t-2xl sm:fixed sm:inset-y-0 sm:right-0 sm:max-h-none sm:max-w-xl sm:rounded-none sm:border-y-0 sm:border-r-0"
-            : "rounded-t-2xl sm:max-w-2xl sm:rounded-2xl",
+            ? "sm:anim-slide-left rounded-t-2xl sm:fixed sm:inset-y-0 sm:right-0 sm:max-h-none sm:max-w-xl sm:rounded-none sm:border-y-0 sm:border-r-0"
+            : "sm:anim-pop-scale rounded-t-2xl sm:max-w-2xl sm:rounded-2xl",
         )}
       >
         <div className="flex items-center justify-between gap-3 border-b-2 border-ink bg-paper px-5 py-4">

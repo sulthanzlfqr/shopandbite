@@ -9,6 +9,7 @@ import { AlertTriangle, ArrowRight, Info, Trash2 } from "lucide-react";
 import { FoodImage } from "@/components/food-image";
 import { RestaurantLogo } from "@/components/shop/restaurant-bits";
 import { EmptyState, QtyStepper, SummaryRow } from "@/components/ui";
+import { PageSkeleton } from "@/components/motion";
 import { orderOptionLabel } from "@/lib/availability";
 import { productOrderOption } from "@/lib/batch-availability";
 import { cartIssues } from "@/lib/cart-check";
@@ -48,7 +49,7 @@ export default function CartPage() {
     };
   });
 
-  if (!hydrated) return <div className="h-[70vh]" />;
+  if (!hydrated) return <PageSkeleton />;
 
   return (
     <div className="mx-auto max-w-7xl px-4 pt-10 pb-44 sm:px-6 md:pb-20 lg:px-8">

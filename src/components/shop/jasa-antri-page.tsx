@@ -21,6 +21,7 @@ import { defaultPaymentMethod, paymentMethodAllowed } from "@/lib/payment-settin
 import { useStore } from "@/lib/store";
 import { useNowIso } from "@/lib/use-mounted";
 import type { PaymentMethod, QueueMenuItem, QueuePlace } from "@/lib/types";
+import { markCelebrate, sessionStore } from "@/lib/motion-utils";
 
 type Line = { key: string; itemId: string; qty: number; modifiers: ModifierSelection };
 type Errors = Partial<Record<"place" | "customName" | "customIg" | "name" | "whatsapp" | "date" | "time" | "people" | "preOrder" | "payment" | "submit", string>>;
@@ -222,6 +223,7 @@ export function JasaAntriPage({ places }: { places: QueuePlace[] }) {
         preOrder: lines.map((l) => ({ itemId: l.itemId, qty: l.qty, modifiers: l.modifiers })),
         paymentMethod: payment,
       });
+      markCelebrate(sessionStore(), id);
       router.push(`/account/orders/${id}?new=1`);
     } catch (err) {
       setTermsOpen(false);

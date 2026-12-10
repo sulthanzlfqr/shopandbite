@@ -3,7 +3,7 @@
 import { flexibleOrdering } from "@/lib/payment-settings";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -34,6 +34,15 @@ import { useStore } from "@/lib/store";
 import { BATCH_STILL_OPEN, productAvailableInBatch } from "@/lib/batch-availability";
 import { BatchDeadlineText, BatchStateText, useBatchDeadlinePassed, useBatchState } from "@/components/shop/batch-deadline";
 import type { Batch, Review, ReviewStats } from "@/lib/types";
+import { stagger, useLoopPause, useReveal } from "@/lib/motion";
+import { BatchCountdown } from "@/components/shop/batch-countdown";
+import { LiveDot } from "@/components/motion";
+
+const HERO_TAIL = ["apa", "hari", "ini?"];
+
+function delay(ms: number): React.CSSProperties {
+  return { animationDelay: `${ms}ms` };
+}
 
 const steps = [
   { icon: Store, title: "Pilih resto", body: "Jelajahi tempat jajan favorit di Bandung." },
@@ -43,6 +52,22 @@ const steps = [
   { icon: Upload, title: "Upload bukti", body: "Upload bukti bayar di halaman pesanan. WhatsApp buat konfirmasi atau kalau ada kendala." },
   { icon: Truck, title: "Terima pesanan", body: "Kami belanja di hari belanja batch, tanggal dadakan, atau sebelum jam antar prioritas yang dikonfirmasi, packing rapi, terus kirim ke kamu. Kalau ada item habis dan diganti varian beda harga, selisihnya ditagih atau direfund." },
 ];
+
+function StepLink({ i }: { i: number }) {
+  return (
+    <>
+      <span aria-hidden className="reveal-item reveal-line absolute top-full left-9 h-4 w-1 origin-top rounded-full bg-ink sm:hidden" />
+      <span
+        aria-hidden
+        className={cn(
+          "reveal-item reveal-line absolute top-1/2 left-full hidden h-1 w-4 origin-left rounded-full bg-ink",
+          i % 2 === 0 && "sm:block",
+          i % 3 === 2 ? "lg:hidden" : "lg:block",
+        )}
+      />
+    </>
+  );
+}
 
 function DeadlineCell({ batch }: { batch: Batch }) {
   const passed = useBatchDeadlinePassed(batch);
@@ -81,23 +106,36 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
   };
 
   const collage = featuredList.slice(0, 3);
+  const heroRef = useLoopPause<HTMLElement>();
+  const restoRef = useReveal<HTMLElement>();
+  const catRef = useReveal<HTMLElement>();
+  const stepsRef = useReveal<HTMLElement>();
+  const jadwalRef = useReveal<HTMLElement>();
+  const igRef = useReveal<HTMLElement>();
 
   return (
     <>
-      <section className="grid-pink relative overflow-hidden border-b-2 border-ink">
+      <section ref={heroRef} className="grid-pink relative overflow-hidden border-b-2 border-ink">
         <div className="relative mx-auto grid max-w-7xl gap-10 px-4 pt-8 pb-14 sm:px-6 lg:grid-cols-12 lg:gap-8 lg:px-8 lg:pt-14 lg:pb-20">
           <div className="min-w-0 lg:col-span-7">
             <Sticker tone="cream" className="-rotate-2">
               <span className="size-2 rounded-full bg-green" /> Bandung Food Hunting
             </Sticker>
             <h1 className="display mt-6 text-[15vw] sm:text-7xl lg:text-[5.2rem] xl:text-[6rem]">
-              Lagi <span className="outline-ink text-yellow">ngidam</span> apa hari ini?
+              <span className="anim-word inline-block" style={delay(60)}>Lagi</span>{" "}
+              <span className="outline-ink anim-stamp inline-block text-yellow" style={delay(240)}>ngidam</span>{" "}
+              {HERO_TAIL.map((w, i) => (
+                <Fragment key={w}>
+                  <span className="anim-word inline-block" style={delay(560 + i * 70)}>{w}</span>
+                  {i < HERO_TAIL.length - 1 && " "}
+                </Fragment>
+              ))}
             </h1>
             <p className="mt-5 max-w-xl text-lg text-ink/85 sm:text-xl">
               {SITE_INTRO}
             </p>
 
-            <form onSubmit={submit} className="mt-7 flex max-w-xl items-stretch gap-2 rounded-xl border-2 border-ink bg-paper p-1.5 shadow-hard">
+            <form onSubmit={submit} style={delay(760)} className="anim-rise mt-7 flex max-w-xl items-stretch gap-2 rounded-xl border-2 border-ink bg-paper p-1.5 shadow-hard">
               <label htmlFor="home-search" className="sr-only">Cari resto atau makanan</label>
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-ink/50" />
@@ -116,15 +154,15 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
               </button>
             </form>
             <div className="no-scrollbar mt-4 -mr-4 flex gap-2 overflow-x-auto pr-4 sm:mr-0 sm:flex-wrap sm:pr-0">
-              {heroCategories.map((c) => (
-                <Link key={c.name} href={categoryHref(c)} data-testid="hero-category" className="shrink-0 rounded-full border-2 border-ink bg-paper px-3 py-1.5 text-sm font-semibold transition hover:bg-yellow">
+              {heroCategories.map((c, i) => (
+                <Link key={c.name} href={categoryHref(c)} data-testid="hero-category" style={delay(860 + i * 60)} className="anim-pop-in shrink-0 rounded-full border-2 border-ink bg-paper px-3 py-1.5 text-sm font-semibold transition hover:-translate-y-0.5 hover:bg-yellow active:translate-y-0.5">
                   {c.name}
                 </Link>
               ))}
             </div>
 
             {active && (
-              <Link href="/#jadwal" className="group mt-8 flex max-w-xl items-stretch overflow-hidden rounded-lg border-2 border-ink bg-paper shadow-hard transition hover:-translate-y-0.5">
+              <Link href="/#jadwal" style={delay(1000)} className="group anim-rise card-lift mt-8 flex max-w-xl items-stretch overflow-hidden rounded-lg border-2 border-ink bg-paper shadow-hard">
                 <div className="grid w-20 shrink-0 place-items-center border-r-2 border-ink bg-green text-center text-ink sm:w-24">
                   <div>
                     <p className="font-display text-3xl leading-none font-bold">{shortDate(active.shoppingDate).day}</p>
@@ -134,7 +172,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
                 <div className="flex-1 p-4">
                   <div className="flex items-center gap-2">
                     <span className="relative flex size-2.5">
-                      <span className="absolute inline-flex size-full animate-ping rounded-full bg-pink-deep opacity-60 motion-reduce:animate-none" />
+                      <span className="loop loop-ping absolute inline-flex size-full rounded-full bg-pink-deep opacity-60" />
                       <span className="relative inline-flex size-2.5 rounded-full bg-pink-deep" />
                     </span>
                     <p className="kicker text-pink-deep">Batch lagi buka</p>
@@ -153,7 +191,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
               </Link>
             )}
             {!active && (
-              <Link href="/#jadwal" data-testid="hero-batch-status" className="mt-8 flex max-w-xl items-center gap-3 rounded-lg border-2 border-ink bg-paper p-4 shadow-hard-sm transition hover:-translate-y-0.5">
+              <Link href="/#jadwal" data-testid="hero-batch-status" style={delay(1000)} className="anim-rise mt-8 flex max-w-xl items-center gap-3 rounded-lg border-2 border-ink bg-paper p-4 shadow-hard-sm transition hover:-translate-y-0.5">
                 <CalendarDays className="size-5 shrink-0 text-pink-deep" />
                 <BatchStateText className="text-sm font-semibold" />
               </Link>
@@ -167,8 +205,9 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
                   key={r.id}
                   href={`/restaurants/${r.slug}`}
                   prefetch={false}
+                  style={{ "--drop-delay": `${280 + i * 180}ms`, "--float-delay": `${1300 + i * 180}ms`, "--float-dur": `${4.6 + i * 0.7}s` } as React.CSSProperties}
                   className={cn(
-                    "absolute overflow-hidden rounded-2xl border-2 border-ink bg-paper p-2 shadow-hard transition hover:z-10 hover:rotate-0",
+                    "polaroid loop absolute overflow-hidden rounded-2xl border-2 border-ink bg-paper p-2 shadow-hard transition-[rotate,box-shadow] duration-200 hover:z-10 hover:rotate-0 hover:shadow-[6px_8px_0_0_var(--color-ink)]",
                     i === 0 && "top-0 left-0 w-[70%] -rotate-3",
                     i === 1 && "top-[30%] right-0 w-[58%] rotate-[4deg]",
                     i === 2 && "bottom-0 left-[8%] w-[56%] rotate-[-2deg]",
@@ -187,9 +226,10 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
         </div>
       </section>
 
-      <section data-testid="home-restaurants" className="border-b-2 border-ink bg-cream py-16 lg:py-24">
+      <section ref={restoRef} data-testid="home-restaurants" className="border-b-2 border-ink bg-cream py-16 lg:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <SectionHeading
+            className="reveal-item"
             kicker="Tempat favorit"
             title={<>Jelajahi <span className="text-pink-deep">tempat favorit</span></>}
             action={
@@ -199,13 +239,13 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
             }
           />
           <div className="no-scrollbar -mx-4 mt-10 flex snap-x snap-mandatory scroll-pl-4 gap-4 overflow-x-auto px-4 pb-3 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3 xl:grid-cols-5 [&>*]:min-w-0">
-            {featuredList.map((r) => (
-              <div key={r.id} className="w-[78vw] max-w-[320px] shrink-0 snap-start sm:w-auto sm:max-w-none">
+            {featuredList.map((r, i) => (
+              <div key={r.id} style={stagger(i + 1)} className="reveal-item w-[78vw] max-w-[320px] shrink-0 snap-start sm:w-auto sm:max-w-none">
                 <RestaurantCard restaurant={r} compact />
               </div>
             ))}
           </div>
-          <div className="mt-8 flex flex-col items-start gap-3 rounded-xl border-2 border-dashed border-ink bg-paper p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="reveal-item mt-8 flex flex-col items-start gap-3 rounded-xl border-2 border-dashed border-ink bg-paper p-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="font-display text-lg font-bold">Resto favoritmu belum ada?</p>
               <p className="text-sm text-ink/70">Request aja, terus ajak temen vote biar cepet masuk batch.</p>
@@ -217,13 +257,13 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
         </div>
       </section>
 
-      <section data-testid="home-categories" className="border-b-2 border-ink bg-paper py-16 lg:py-24">
+      <section ref={catRef} data-testid="home-categories" className="border-b-2 border-ink bg-paper py-16 lg:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeading kicker="Kategori" title="Mau ngemil apa hari ini?" />
+          <SectionHeading className="reveal-item" kicker="Kategori" title="Mau ngemil apa hari ini?" />
           <div className="mt-10 grid grid-cols-2 border-t-2 border-l-2 border-ink md:grid-cols-3">
-            {visibleCategories(catStats).map((c) => {
+            {visibleCategories(catStats).map((c, i) => {
               const stat = catStats[c.name];
-              const card = "group relative flex min-h-36 min-w-0 flex-col justify-between border-r-2 border-b-2 border-ink p-4 sm:min-h-44 sm:p-6";
+              const card = "reveal-item group relative flex min-h-36 min-w-0 flex-col justify-between border-r-2 border-b-2 border-ink p-4 sm:min-h-44 sm:p-6";
               const body = (
                 <div className="min-w-0">
                   <p className="display text-2xl break-words sm:text-4xl">{c.name}</p>
@@ -233,7 +273,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
               );
               if (stat.restaurants === 0) {
                 return (
-                  <div key={c.name} data-testid="category-card" data-category={c.slug} aria-disabled="true" className={cn(card, c.tone, "cursor-default")}>
+                  <div key={c.name} style={stagger(i + 1)} data-testid="category-card" data-category={c.slug} aria-disabled="true" className={cn(card, c.tone, "cursor-default")}>
                     <div className="flex items-start justify-end">
                       <span className="rounded-full border-2 border-ink bg-paper px-2 py-0.5 text-[10px] font-bold uppercase sm:text-xs">Segera</span>
                     </div>
@@ -242,9 +282,9 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
                 );
               }
               return (
-                <Link key={c.name} href={categoryHref(c)} data-testid="category-card" data-category={c.slug} className={cn(card, c.tone, "transition")}>
+                <Link key={c.name} href={categoryHref(c)} style={stagger(i + 1)} data-testid="category-card" data-category={c.slug} className={cn(card, c.tone, "card-tilt")}>
                   <div className="flex items-start justify-end">
-                    <ArrowUpRight className="size-5 transition group-hover:rotate-45" />
+                    <ArrowUpRight className="arrow-corner size-5" />
                   </div>
                   {body}
                 </Link>
@@ -256,9 +296,9 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
 
       <HomeReviews reviews={reviews} stats={reviewStats} />
 
-      <section id="cara-pesan" className="grid-pink scroll-mt-24 border-b-2 border-ink py-16 lg:py-24">
+      <section ref={stepsRef} id="cara-pesan" className="grid-pink scroll-mt-24 border-b-2 border-ink py-16 lg:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="inline-block rounded-xl border-2 border-ink bg-cream px-5 py-4 shadow-hard">
+          <div className="reveal-item inline-block rounded-xl border-2 border-ink bg-cream px-5 py-4 shadow-hard">
             <p className="kicker mb-2 text-pink-deep">Cara pesan</p>
             <h2 className="display text-4xl sm:text-5xl lg:text-6xl">
               Enam langkah, <span className="text-green-deep">nol antri.</span>
@@ -266,7 +306,8 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
           </div>
           <ol className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {steps.map((s, i) => (
-              <li key={s.title} className={cn("relative flex gap-4 rounded-xl border-2 border-ink p-5 sm:flex-col sm:p-6", i === 3 ? "bg-yellow" : "bg-cream")}>
+              <li key={s.title} data-testid="step" className={cn("reveal-item relative flex gap-4 rounded-xl border-2 border-ink p-5 sm:flex-col sm:p-6", i === 3 ? "bg-yellow" : "bg-cream")}>
+                {i < steps.length - 1 && <StepLink i={i} />}
                 <span className="display text-5xl text-pink-deep sm:text-6xl">{i + 1}</span>
                 <div>
                   <div className="flex items-center gap-2">
@@ -278,14 +319,14 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
               </li>
             ))}
           </ol>
-          <p className="mt-6 max-w-2xl rounded-lg bg-cream/90 px-4 py-3 text-sm text-ink/80">
+          <p className="reveal-item mt-6 max-w-2xl rounded-lg bg-cream/90 px-4 py-3 text-sm text-ink/80">
             Upload bukti bayar di website ya. Status baru jadi <strong>Lunas</strong> setelah admin verifikasi.
           </p>
           <div data-testid="order-choices" className="mt-10">
-            <h3 className="font-display text-2xl font-bold">Pilih cara order</h3>
+            <h3 className="reveal-item font-display text-2xl font-bold">Pilih cara order</h3>
             <ul className="mt-4 grid gap-4 md:grid-cols-3">
               {orderChoices(paymentSettings).map((c) => (
-                <li key={c.key} data-testid="order-choice" data-key={c.key} className="flex flex-col rounded-xl border-2 border-ink bg-paper p-5 shadow-hard-sm">
+                <li key={c.key} data-testid="order-choice" data-key={c.key} className="reveal-item flex flex-col rounded-xl border-2 border-ink bg-paper p-5 shadow-hard-sm">
                   <p className="flex flex-wrap items-center gap-2 font-display text-lg font-bold">
                     {c.title}
                     {!c.open && <span className="rounded-full border-2 border-ink bg-cream px-2 py-0.5 text-[11px] font-bold">Lagi ditutup</span>}
@@ -302,11 +343,11 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
         </div>
       </section>
 
-      <section id="jadwal" className="scroll-mt-24 border-b-2 border-ink bg-yellow-soft py-16 text-ink lg:py-24">
+      <section ref={jadwalRef} id="jadwal" className="scroll-mt-24 border-b-2 border-ink bg-yellow-soft py-16 text-ink lg:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <p className="kicker mb-3 text-pink-deep">Jadwal jastip</p>
+          <p className="reveal-item kicker mb-3 text-pink-deep">Jadwal jastip</p>
           <div className="grid gap-10 lg:grid-cols-12">
-            <div className="lg:col-span-5">
+            <div className="reveal-item lg:col-span-5">
               <h2 className="display text-5xl sm:text-6xl lg:text-7xl">
                 Kapan kami <span className="text-pink-deep">hunting?</span>
               </h2>
@@ -316,11 +357,15 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
             </div>
             <div className="space-y-4 lg:col-span-7">
               {active ? (
-                <div className="rounded-xl border-2 border-cream bg-cream p-5 text-ink sm:p-7">
+                <div className="reveal-item rounded-xl border-2 border-cream bg-cream p-5 text-ink sm:p-7">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="font-display text-2xl font-bold sm:text-3xl">{batchLabel(active)}</p>
+                    <p className="flex items-center gap-2.5 font-display text-2xl font-bold sm:text-3xl">
+                      <LiveDot className="size-3" tone="bg-green-deep" />
+                      {batchLabel(active)}
+                    </p>
                     <BatchStatusBadge value={active.status} />
                   </div>
+                  <BatchCountdown batch={active} className="mt-5" />
                   <dl className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3">
                     <DeadlineCell batch={active} />
                     <div className="rounded-lg border-2 border-ink bg-paper p-3">
@@ -342,7 +387,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
                   </div>
                 </div>
               ) : (
-                <div className="rounded-xl border-2 border-dashed border-ink/50 p-7 text-ink/80">
+                <div className="reveal-item rounded-xl border-2 border-dashed border-ink/50 p-7 text-ink/80">
                   <BatchStateText className="font-semibold text-ink" />
                   {state.kind === "none" && !acceptDadakan && <p className="mt-2 text-sm">Follow @{CONTACT.instagram} biar gak ketinggalan info batch berikutnya.</p>}
                 </div>
@@ -355,15 +400,15 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
 
       <HomeJasaAntri antri={paymentSettings.antri} />
 
-      <section className="py-16 lg:py-24">
+      <section ref={igRef} className="py-16 lg:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeading kicker="Ikutin hunting kami" title="Main ke Instagram" />
+          <SectionHeading className="reveal-item" kicker="Ikutin hunting kami" title="Main ke Instagram" />
           <div className="mt-10 grid gap-4 md:grid-cols-2">
             {[
               { handle: CONTACT.instagram, title: "Shop and Bite", body: "Info batch, menu baru, sama keseruan hunting tiap minggu.", tone: "bg-pink" },
               { handle: CONTACT.ownerInstagram, title: "Owner", body: "Kenalan sama yang tiap batch antri buat kamu.", tone: "bg-yellow" },
-            ].map((ig) => (
-              <a key={ig.handle} href={instagramUrl(ig.handle)} target="_blank" rel="noreferrer" className={cn("group flex items-center gap-4 rounded-xl border-2 border-ink p-5 shadow-hard transition hover:-translate-y-1 sm:p-6", ig.tone)}>
+            ].map((ig, i) => (
+              <a key={ig.handle} href={instagramUrl(ig.handle)} target="_blank" rel="noreferrer" style={stagger(i + 1)} className={cn("reveal-item card-lift group flex items-center gap-4 rounded-xl border-2 border-ink p-5 shadow-hard sm:p-6", ig.tone)}>
                 <span className="grid size-16 shrink-0 place-items-center rounded-full border-2 border-ink bg-cream">
                   <InstagramIcon className="size-7" />
                 </span>
@@ -372,7 +417,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
                   <p className="truncate font-display text-2xl font-bold sm:text-3xl">@{ig.handle}</p>
                   <p className="mt-1 text-sm opacity-80">{ig.body}</p>
                 </div>
-                <ArrowUpRight className="size-6 shrink-0 transition group-hover:rotate-45" />
+                <ArrowUpRight className="arrow-corner size-6 shrink-0" />
               </a>
             ))}
           </div>

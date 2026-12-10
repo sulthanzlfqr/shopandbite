@@ -114,7 +114,7 @@ export function ProofPicker({
             aria-valuenow={progress}
             className="h-2.5 w-full max-w-xs overflow-hidden rounded-full border-2 border-ink bg-cream"
           >
-            <div className="h-full bg-pink-deep transition-all" style={{ width: `${Math.max(4, progress)}%` }} />
+            <div className="h-full origin-left bg-pink-deep transition-transform duration-300 ease-out" style={{ transform: `scaleX(${Math.max(4, progress) / 100})` }} />
           </div>
           <p className="text-xs font-semibold text-ink/70 tabular-nums">{progress}%</p>
         </div>

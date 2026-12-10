@@ -31,6 +31,7 @@ import { apiFetch, ApiError } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/format";
 import { WaQueueResume, WaSheetHost } from "@/components/admin/wa-sheet";
+import { BumpOnIncrease } from "@/components/motion";
 
 const nav = [
   { href: "/admin/dashboard", label: "Overview", icon: LayoutDashboard },
@@ -146,7 +147,7 @@ function AdminChrome({ children }: { children: React.ReactNode }) {
               <Icon className="size-[18px]" />
               <span className="flex-1">{label}</span>
               {href === "/admin/orders" && pending > 0 && (
-                <span aria-label={`${pending} order perlu tindakan`} className={cn("rounded-full px-2 text-[11px] font-bold", active ? "bg-pink text-ink" : "bg-yellow text-ink")}>{pending}</span>
+                <BumpOnIncrease value={pending} label={`${pending} order perlu tindakan`} className={cn("inline-block rounded-full px-2 text-[11px] font-bold", active ? "bg-pink text-ink" : "bg-yellow text-ink")} />
               )}
             </Link>
           </li>
@@ -224,7 +225,7 @@ function AdminChrome({ children }: { children: React.ReactNode }) {
                 <Link href={href} className={cn("relative flex h-full flex-col items-center justify-center gap-0.5 text-[10px] font-bold uppercase", active ? "text-pink-deep" : "text-ink/60")}>
                   <Icon className="size-5" strokeWidth={active ? 2.6 : 2} />
                   {href === "/admin/orders" && pending > 0 && (
-                    <span aria-label={`${pending} order perlu tindakan`} className="absolute top-1.5 left-1/2 ml-1.5 min-w-4 rounded-full border border-ink bg-yellow px-1 text-center text-[10px] leading-4 text-ink">{pending}</span>
+                    <BumpOnIncrease value={pending} label={`${pending} order perlu tindakan`} className="absolute top-1.5 left-1/2 ml-1.5 min-w-4 rounded-full border border-ink bg-yellow px-1 text-center text-[10px] leading-4 text-ink" />
                   )}
                   {label}
                 </Link>

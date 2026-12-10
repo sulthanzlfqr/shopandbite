@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyState } from "@/components/ui";
+import { PageSkeleton } from "@/components/motion";
 import { ReviewForm } from "@/components/shop/review-form";
 import { apiFetch, errorMessage } from "@/lib/api";
 import { inviteTitle, type InviteCheckState } from "@/lib/reviews";
@@ -68,7 +69,7 @@ export function InviteReviewPage({ token, initial }: { token: string | null; ini
     );
   }
 
-  if (!live) return <div className="h-[70vh]" data-testid="invite-loading" />;
+  if (!live) return <PageSkeleton testId="invite-loading" />;
 
   return (
     <div className="mx-auto max-w-2xl px-4 pt-8 pb-28 sm:px-6 md:pb-20" data-testid="invite-state" data-state="active">

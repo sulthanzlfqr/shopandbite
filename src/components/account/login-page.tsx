@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AlertCircle, ArrowLeft, Loader2, MapPin, ReceiptText, ShieldCheck } from "lucide-react";
 import { StampBadge, Wordmark } from "@/components/brand";
+import { Skeleton } from "@/components/motion";
 import { authErrorMessage, authProvider } from "@/lib/auth";
 import { inAppBrowser, safeNext } from "@/lib/login-next";
 import { useStore } from "@/lib/store";
@@ -82,8 +83,9 @@ export function LoginPage() {
           <p className="mt-2 text-ink/70">Satu akun buat simpan alamat, pantau pesanan, dan checkout lebih cepat.</p>
 
           {!hydrated ? (
-            <div className="mt-8 grid min-h-12 place-items-center">
-              <Loader2 className="size-5 animate-spin text-ink/60" />
+            <div role="status" aria-busy="true" className="mt-8">
+              <span className="sr-only">Memuat...</span>
+              <Skeleton className="h-12 w-full rounded-md" />
             </div>
           ) : customer ? (
             <div className="mt-8 rounded-lg border-2 border-ink bg-paper p-4 text-sm">
