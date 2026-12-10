@@ -153,7 +153,9 @@ export type StoredSnapshot<K extends SnapshotKey> = { payload: SnapshotPayload[K
 
 type Inspection<K extends SnapshotKey> = { state: "missing"; version: null } | { state: "invalid"; version: number | null } | { state: "ok"; snap: StoredSnapshot<K> };
 
-async function inspectSnapshot<K extends SnapshotKey>(db: Firestore, key: K, tx?: Transaction): Promise<Inspection<K>> {
+export const READ_ATTEMPTS = 3;
+
+async function inspectOnce<K extends SnapshotKey>(db: Firestore, key: K, tx?: Transaction): Promise<Inspection<K> & { torn?: boolean }> {
   const r = reader(db, tx);
   const main = await r.doc(partRef(db, key, 0));
   if (!main.exists) return { state: "missing", version: null };
@@ -162,8 +164,16 @@ async function inspectSnapshot<K extends SnapshotKey>(db: Firestore, key: K, tx?
   if (!meta) return { state: "invalid", version: null };
   const rest = meta.parts > 1 ? await r.docs(Array.from({ length: meta.parts - 1 }, (_, i) => partRef(db, key, i + 1))) : [];
   const decoded = decodeSnapshot<SnapshotPayload[K]>(data, rest.map((s) => s.data()));
-  if (!decoded) return { state: "invalid", version: meta.version };
-  return { state: "ok", snap: { payload: decoded.payload, meta } };
+  if (decoded) return { state: "ok", snap: { payload: decoded.payload, meta } };
+  const torn = rest.some((s) => !s.exists || s.data()?.version !== meta.version);
+  return { state: "invalid", version: meta.version, torn };
+}
+
+async function inspectSnapshot<K extends SnapshotKey>(db: Firestore, key: K, tx?: Transaction): Promise<Inspection<K>> {
+  let found = await inspectOnce(db, key, tx);
+  for (let i = 1; !tx && i < READ_ATTEMPTS && found.state === "invalid" && found.torn; i++) found = await inspectOnce(db, key);
+  if (found.state === "invalid" && found.torn) console.error(`[catalog-snapshot-torn-read] key=${key} version=${found.version}`);
+  return found.state === "invalid" ? { state: "invalid", version: found.version } : found;
 }
 
 export async function readSnapshot<K extends SnapshotKey>(db: Firestore, key: K, tx?: Transaction): Promise<StoredSnapshot<K> | null> {

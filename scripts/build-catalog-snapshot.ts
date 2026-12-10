@@ -61,7 +61,7 @@ async function main() {
     console.log(`\n${key}: ${counts(key, preview.payload)}`);
     console.log(`  ukuran ${kb(preview.bytes)} dalam ${preview.parts} dokumen`);
     const legacy = legacyBrokenCuts(preview.payload);
-    console.log(`  ${legacy.chars} karakter JSON; potongan versi lama ${legacy.cuts.length ? `MEMOTONG EMOJI di posisi ${legacy.cuts.join(", ")} (tulis snapshot versi lama selalu gagal)` : "aman"}`);
+    console.log(`  ${legacy.chars} karakter JSON; potongan versi lama ${legacy.cuts.length ? `MEMOTONG EMOJI di posisi ${legacy.cuts.join(", ")} (emoji di situ rusak atau tulis ditolak di versi lama)` : "aman"}`);
     console.log(`  snapshot sekarang: ${stored ? `versi ${stored.meta.version}, ${stored.meta.parts} dokumen, dibangun ${stored.meta.builtAt}, rebuild penuh terakhir ${stored.meta.fullAt ? new Date(stored.meta.fullAt).toISOString() : "gak diketahui"}` : "belum ada"}`);
     if (DRY_RUN) continue;
     const result = await rebuildSnapshot(db, key, { reason: "script", route: "scripts/build-catalog-snapshot" });

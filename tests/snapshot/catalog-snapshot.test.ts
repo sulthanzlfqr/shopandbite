@@ -301,7 +301,35 @@ describe("regresi baca penuh katalog", () => {
     assert.equal(await claimScheduledRebuild(db, "public", now + 1000), false);
   });
 
-  it("emoji di batas potongan dokumen gak bikin tulis snapshot gagal", async () => {
+  it("snapshot multi-dokumen yang terbaca di tengah patch dibaca ulang, bukan baca penuh", async () => {
+    await db.doc("products/p1").update({ description: "x".repeat(300_000) });
+    await quiet(() => rebuildSnapshot(db, "public"));
+    assert.ok((await readSnapshot(db, "public"))!.meta.parts >= 2);
+    resetSnapshotState();
+    let raced = false;
+    const racing = new Proxy(db, {
+      get(target, prop) {
+        if (prop === "getAll")
+          return async (...args: Parameters<Firestore["getAll"]>) => {
+            if (!raced) {
+              raced = true;
+              await db.doc("products/p2").update({ price: 21000 });
+              await patchCatalogSnapshot(db, { products: ["p2"] });
+            }
+            return target.getAll(...args);
+          };
+        const v = Reflect.get(target, prop, target);
+        return typeof v === "function" ? v.bind(target) : v;
+      },
+    }) as Firestore;
+    const res = await quiet(() => resolveSnapshot(racing, "public"));
+    assert.equal(raced, true);
+    assert.equal(fullReads(), 0);
+    assert.equal(res.source, "snapshot");
+    assert.equal(res.payload.products.find((p) => p.id === "p2")?.price, 21000);
+  });
+
+  it("emoji di batas potongan dokumen tetap utuh setelah ditulis dan dibaca", async () => {
     for (const pad of [0, 1]) {
       resetSnapshotState();
       const description = "x".repeat(pad) + "\u{1F35C}".repeat(130_000);
