@@ -3,6 +3,7 @@ import { getApps, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { MENU_IMPORT_EXAMPLE_TEXT, MENU_IMPORT_PROMPT } from "../src/lib/menu-import/docs";
 import type { Product, Restaurant } from "../src/lib/types";
+import { resyncCatalog } from "./catalog-sync";
 import { ownerPage } from "./flows";
 import { E2E } from "./env";
 
@@ -97,6 +98,7 @@ test("merge resto yang ada: preview, edit di tabel, terapkan tanpa menyentuh gam
   const reviewName = `Bolen Matcha E2E ${tag}`;
   const drinkName = `Es Kopi Bolen E2E ${tag}`;
   await db().collection("products").doc(BOLEN_KACANG).update({ image: "/favicon.ico" });
+  await resyncCatalog();
   const before = (await productData(BOLEN_KACANG))!;
   const restaurantBefore = (await db().collection("restaurants").doc(BOLEN).get()).data() as Restaurant;
   const admin = await ownerPage(browser, viewport);
@@ -168,6 +170,7 @@ test("merge resto yang ada: preview, edit di tabel, terapkan tanpa menyentuh gam
     expect(restaurantAfter.menuCategories).toEqual(restaurantBefore.menuCategories);
   } finally {
     await db().collection("products").doc(BOLEN_KACANG).update({ image: before.image === "/favicon.ico" ? "" : before.image ?? "" });
+    await resyncCatalog();
     await admin.context().close();
   }
 });
@@ -234,6 +237,7 @@ test("resto baru dari file .json masuk batch aktif, replace cuma menonaktifkan, 
       batch.delete(db().collection("restaurants").doc(restaurantId));
       batch.update(db().collection("batches").doc(E2E.batchId), { restaurantIds: FieldValue.arrayRemove(restaurantId) });
       await batch.commit();
+      await resyncCatalog();
     }
     await admin.context().close();
   }
