@@ -5,13 +5,14 @@ import { privateFileResponse } from "@/lib/server/private-file";
 import { moderateReview } from "@/lib/reviews";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { HttpError } from "@/lib/server/orders";
-import { expireTags } from "@/lib/server/revalidate";
+import { reviewsChanged } from "@/lib/server/catalog-changes";
 import { nextStats, publishPhoto, statsRef, unpublishPhoto } from "@/lib/server/reviews";
 import type { Review } from "@/lib/types";
+import { withQuota } from "@/lib/server/quota";
 
 const ID = /^(order_SNB-\d{1,6}-[A-HJ-NP-Z2-9]{4}|invite_[a-f0-9]{40})$/;
 
-export async function POST(request: Request, ctx: RouteContext<"/api/admin/reviews/[id]">) {
+async function postHandler(request: Request, ctx: RouteContext<"/api/admin/reviews/[id]">) {
   const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
@@ -62,12 +63,12 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/revie
     if (err instanceof HttpError) return jsonError(err.status, err.message);
     return jsonError(500, "Gagal menyimpan moderasi. Coba lagi ya.");
   }
-  expireTags("reviews");
+  await reviewsChanged([id]);
   if (removedKey) await unpublishPhoto(removedKey);
   return Response.json({ ok: true });
 }
 
-export async function GET(request: Request, ctx: RouteContext<"/api/admin/reviews/[id]">) {
+async function getHandler(request: Request, ctx: RouteContext<"/api/admin/reviews/[id]">) {
   const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
@@ -77,3 +78,6 @@ export async function GET(request: Request, ctx: RouteContext<"/api/admin/review
   if (typeof meta?.photoKey !== "string") return jsonError(404, "Ulasan ini gak ada fotonya.");
   return privateFileResponse(request, meta.photoKey);
 }
+
+export const POST = withQuota(postHandler);
+export const GET = withQuota(getHandler);

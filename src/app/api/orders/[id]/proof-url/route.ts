@@ -2,8 +2,9 @@ import { adminDb } from "@/lib/firebase/admin";
 import { privateFileResponse } from "@/lib/server/private-file";
 import { isAdmin, jsonError, verifyAdminRequest } from "@/lib/server/auth";
 import { normalizeOrderId } from "@/lib/server/orders";
+import { withQuota } from "@/lib/server/quota";
 
-export async function GET(request: Request, ctx: RouteContext<"/api/orders/[id]/proof-url">) {
+async function getHandler(request: Request, ctx: RouteContext<"/api/orders/[id]/proof-url">) {
   const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
@@ -14,3 +15,5 @@ export async function GET(request: Request, ctx: RouteContext<"/api/orders/[id]/
   if (!proof?.key) return jsonError(404, "Belum ada bukti bayar yang diupload.");
   return privateFileResponse(request, proof.key);
 }
+
+export const GET = withQuota(getHandler);

@@ -3,6 +3,7 @@ import { adminDb } from "@/lib/firebase/admin";
 import { createImageHandlers } from "@/lib/image-routes";
 import { deleteObject, presignPut, publicBucket, publicUrlFor } from "@/lib/r2";
 import { isAdmin, verifyAdminRequest } from "@/lib/server/auth";
+import { withQuota } from "@/lib/server/quota";
 
 const REFERENCES = [
   ["restaurants", "logo"],
@@ -29,10 +30,13 @@ const handlers = createImageHandlers({
   remove: (key) => deleteObject(publicBucket(), key),
 });
 
-export function POST(request: Request) {
+function postHandler(request: Request) {
   return handlers.POST(request);
 }
 
-export function DELETE(request: Request) {
+function deleteHandler(request: Request) {
   return handlers.DELETE(request);
 }
+
+export const POST = withQuota(postHandler);
+export const DELETE = withQuota(deleteHandler);

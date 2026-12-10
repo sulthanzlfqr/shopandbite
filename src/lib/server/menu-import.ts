@@ -2,7 +2,7 @@ import "server-only";
 
 import { FieldValue, type DocumentData, type Firestore } from "firebase-admin/firestore";
 import { toLocalIso } from "@/lib/data/convert";
-import { buildImportWrites, buildUndo, IMPORT_ACTION, latestImport, snapshotOf, UNDO_ACTION, type ImportDecisions, type ImportSnapshot, type ImportSummary } from "@/lib/menu-import/plan";
+import { buildImportWrites, buildUndo, IMPORT_ACTION, latestImport, matchRestaurant, snapshotOf, UNDO_ACTION, type ImportDecisions, type ImportSnapshot, type ImportSummary } from "@/lib/menu-import/plan";
 import { parseMenuImport, issueText } from "@/lib/menu-import/schema";
 import { HttpError } from "@/lib/server/orders";
 import { AUDIT_COLLECTION } from "@/lib/test-orders";
@@ -24,7 +24,8 @@ function withDeletes(set: DocumentData, unset: string[]) {
 }
 
 export type ApplyInput = { data: unknown; targetRestaurantId: string | null; decisions: ImportDecisions };
-export type ApplyResult = { restaurantId: string; restaurantName: string; summary: ImportSummary; logId: string };
+export type ImportChanges = { restaurants: string[]; products: string[]; batches: string[] };
+export type ApplyResult = { restaurantId: string; restaurantName: string; summary: ImportSummary; logId: string; changes: ImportChanges };
 
 export async function applyMenuImport(db: Firestore, input: ApplyInput, by: string): Promise<ApplyResult> {
   const parsed = parseMenuImport(input.data);
@@ -33,10 +34,18 @@ export async function applyMenuImport(db: Firestore, input: ApplyInput, by: stri
   const logRef = db.collection(AUDIT_COLLECTION).doc();
   const now = new Date();
   return db.runTransaction(async (tx) => {
-    const [rs, ps, bs] = await Promise.all([tx.get(db.collection("restaurants")), tx.get(db.collection("products")), tx.get(db.collection("batches"))]);
+    const [rs, bs, top] = await Promise.all([
+      tx.get(db.collection("restaurants")),
+      tx.get(db.collection("batches").where("status", "==", "open")),
+      tx.get(db.collection("products").orderBy("position", "desc").limit(1)),
+    ]);
     const restaurants = rs.docs.map((d) => ({ ...d.data(), id: d.id }) as Restaurant);
-    const products = ps.docs.map((d) => ({ ...d.data(), id: d.id }) as Product);
     const batches = bs.docs.map((d) => ({ ...d.data(), id: d.id }) as Batch);
+    const match = matchRestaurant(data, { restaurants, products: [], batches, targetRestaurantId: input.targetRestaurantId });
+    const owned = match.restaurant ? await tx.get(db.collection("products").where("restaurantId", "==", match.restaurant.id)) : null;
+    const byId = new Map<string, Product>();
+    for (const d of [...top.docs, ...(owned?.docs ?? [])]) byId.set(d.id, { ...d.data(), id: d.id } as Product);
+    const products = [...byId.values()];
     const built = buildImportWrites(data, { restaurants, products, batches, targetRestaurantId: input.targetRestaurantId }, input.decisions, { newId: randomId, today: toLocalIso(now).slice(0, 10) });
     if ("error" in built) throw new HttpError(400, built.error);
     const { writes } = built;
@@ -67,14 +76,15 @@ export async function applyMenuImport(db: Firestore, input: ApplyInput, by: stri
       snapshot: snapshotOf(writes),
       undone: false,
     });
-    return { restaurantId: writes.restaurantId, restaurantName: writes.restaurantName, summary: writes.summary, logId: logRef.id };
+    const changes = { restaurants: writes.restaurant ? [writes.restaurantId] : [], products: writes.products.map((p) => p.id), batches: writes.batchIds };
+    return { restaurantId: writes.restaurantId, restaurantName: writes.restaurantName, summary: writes.summary, logId: logRef.id, changes };
   });
 }
 
 export type LastImport = { id: string; restaurantId: string; restaurantName: string; at: string; by: string; mode: string; summary: ImportSummary; undone: boolean };
 
 async function importLogs(db: Firestore, restaurantId: string) {
-  const snap = await db.collection(AUDIT_COLLECTION).where("restaurantId", "==", restaurantId).get();
+  const snap = await db.collection(AUDIT_COLLECTION).where("restaurantId", "==", restaurantId).where("action", "==", IMPORT_ACTION).orderBy("atMs", "desc").limit(1).get();
   return snap.docs.map((d) => ({ ...d.data(), id: d.id }) as DocumentData & { id: string });
 }
 
@@ -122,6 +132,7 @@ export async function undoLastMenuImport(db: Firestore, restaurantId: string, by
     });
     tx.update(logRef, { undone: true, undoneBy: by, undoneAt: toLocalIso(now) });
     tx.set(db.collection(AUDIT_COLLECTION).doc(), { action: UNDO_ACTION, restaurantId: undo.restaurantId, importId: last.id, by, at: toLocalIso(now), atMs: now.getTime(), createdAt: FieldValue.serverTimestamp(), restored });
-    return { restored, restaurantId: undo.restaurantId };
+    const changes = { restaurants: undo.restaurant && restaurantSnap.exists ? [undo.restaurantId] : [], products: undo.products.filter((_, i) => productSnaps[i]?.exists).map((p) => p.id), batches: undo.batchIds.filter((_, i) => batchSnaps[i]?.exists) };
+    return { restored, restaurantId: undo.restaurantId, changes };
   });
 }

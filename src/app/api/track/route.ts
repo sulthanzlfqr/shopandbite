@@ -5,6 +5,7 @@ import { jsonError, readJson } from "@/lib/server/auth";
 import { normalizeOrderId } from "@/lib/server/orders";
 import { checkPublicLimit, trackLimiter } from "@/lib/server/public-limit";
 import { clientIp } from "@/lib/rate/public";
+import { withQuota } from "@/lib/server/quota";
 
 function trackExtras(order: OrderDoc) {
   const type = order.orderType;
@@ -22,7 +23,7 @@ function trackExtras(order: OrderDoc) {
 
 const NOT_FOUND = "Order ID atau 4 digit terakhir WhatsApp gak cocok. Cek lagi ya, contoh SNB-14-XXXX.";
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const body = (await readJson<{ orderId?: unknown; digits?: unknown }>(request)) ?? {};
   const id = normalizeOrderId(body.orderId);
   const digits = typeof body.digits === "string" ? body.digits : "";
@@ -49,3 +50,5 @@ export async function POST(request: Request) {
     city: order.delivery === "courier" && order.address ? cityLine(order.address) : undefined,
   });
 }
+
+export const POST = withQuota(postHandler);

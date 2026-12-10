@@ -4,6 +4,7 @@ import { normalizeOrderId } from "@/lib/server/orders";
 import { fieldOps, proofCheckRef, releaseReferenceTx } from "@/lib/server/proof";
 import { reviewWrites } from "@/lib/proof/internal";
 import type { Order } from "@/lib/types";
+import { withQuota } from "@/lib/server/quota";
 
 class HttpError extends Error {
   status: number;
@@ -13,7 +14,7 @@ class HttpError extends Error {
   }
 }
 
-export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]/proof/review">) {
+async function postHandler(request: Request, ctx: RouteContext<"/api/orders/[id]/proof/review">) {
   const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
@@ -47,3 +48,5 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]
   }
   return Response.json({ ok: true });
 }
+
+export const POST = withQuota(postHandler);

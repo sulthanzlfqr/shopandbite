@@ -1,9 +1,10 @@
 import { adminDb } from "@/lib/firebase/admin";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { HttpError, normalizeOrderId } from "@/lib/server/orders";
-import { expireTags } from "@/lib/server/revalidate";
+import { reviewsChanged } from "@/lib/server/catalog-changes";
+import { BULK_MAX, DELETE_MANY_WORD, deleteConfirmOk, reviewIdFor } from "@/lib/test-orders";
 import { hardDeleteOrder, markTestOrder, testOrderIds } from "@/lib/server/test-orders";
-import { BULK_MAX, DELETE_MANY_WORD, deleteConfirmOk } from "@/lib/test-orders";
+import { withQuota } from "@/lib/server/quota";
 
 const ACTIONS = ["mark-test", "unmark-test", "delete", "delete-all-test"] as const;
 type Action = (typeof ACTIONS)[number];
@@ -16,7 +17,7 @@ function parseIds(raw: unknown) {
   return ids.length && ids.length <= BULK_MAX && ids.length === raw.length ? ids : null;
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
@@ -39,22 +40,24 @@ export async function POST(request: Request) {
   }
 
   const results: Outcome[] = [];
-  let reviewsChanged = false;
+  const changedReviews: string[] = [];
   for (const id of ids) {
     try {
       if (action === "mark-test" || action === "unmark-test") {
         const res = await markTestOrder(db, id, action === "mark-test", by);
-        reviewsChanged ||= res.reviewHidden;
+        if (res.reviewHidden) changedReviews.push(reviewIdFor(id));
         results.push({ id, ok: true });
       } else {
         const res = await hardDeleteOrder(db, id, by, { onlyTest: action === "delete-all-test" });
-        reviewsChanged ||= res.reviewDeleted;
+        if (res.reviewDeleted) changedReviews.push(reviewIdFor(id));
         results.push({ id, ok: true, filesRemoved: res.filesRemoved, fileErrors: res.fileErrors });
       }
     } catch (err) {
       results.push({ id, ok: false, error: err instanceof HttpError ? err.message : "Gagal diproses." });
     }
   }
-  if (reviewsChanged) expireTags("reviews");
+  if (changedReviews.length) await reviewsChanged(changedReviews);
   return Response.json({ ok: results.every((r) => r.ok), results });
 }
+
+export const POST = withQuota(postHandler);

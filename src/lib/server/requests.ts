@@ -2,11 +2,12 @@ import "server-only";
 
 import type { Firestore } from "firebase-admin/firestore";
 import { normalizeInstagram } from "@/lib/requests";
+import { loadSnapshot } from "@/lib/server/catalog-snapshot";
 
 export async function restaurantByInstagram(db: Firestore, instagram: string) {
-  const snap = await db.collection("restaurants").select("instagram", "slug", "name").get();
-  const hit = snap.docs.find((d) => normalizeInstagram(d.data().instagram) === instagram);
-  return hit ? { id: hit.id, slug: String(hit.data().slug ?? ""), name: String(hit.data().name ?? "") } : null;
+  const { restaurants } = await loadSnapshot(db, "public");
+  const hit = restaurants.find((r) => normalizeInstagram(r.instagram) === instagram);
+  return hit ? { id: hit.id, slug: String(hit.slug ?? ""), name: String(hit.name ?? "") } : null;
 }
 
 export const REQUEST_ID_PATTERN = /^ig_[a-z0-9_]{1,140}$/;

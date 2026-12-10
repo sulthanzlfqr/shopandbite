@@ -7,8 +7,9 @@ import { jsonError, verifyRequest } from "@/lib/server/auth";
 import { notifyAdmin } from "@/lib/server/notify";
 import { HttpError, loadPaymentSettings, normalizeOrderId } from "@/lib/server/orders";
 import type { Order, QueueRejoinRequest } from "@/lib/types";
+import { withQuota } from "@/lib/server/quota";
 
-export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]/rejoin">) {
+async function postHandler(request: Request, ctx: RouteContext<"/api/orders/[id]/rejoin">) {
   const token = await verifyRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   const id = normalizeOrderId((await ctx.params).id);
@@ -35,3 +36,5 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]
   after(() => notifyAdmin({ type: "rejoin", orderId: id, requestedAt: saved.request.requestedAt, placeName: saved.placeName, queueName: saved.queueName }));
   return Response.json({ ok: true });
 }
+
+export const POST = withQuota(postHandler);

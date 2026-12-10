@@ -5,8 +5,9 @@ import { customerEditGuard } from "@/lib/order-rules";
 import { jsonError, readJson, verifyRequest } from "@/lib/server/auth";
 import { HttpError, normalizeOrderId } from "@/lib/server/orders";
 import type { Address, Order } from "@/lib/types";
+import { withQuota } from "@/lib/server/quota";
 
-export async function PATCH(request: Request, ctx: RouteContext<"/api/orders/[id]">) {
+async function patchHandler(request: Request, ctx: RouteContext<"/api/orders/[id]">) {
   const token = await verifyRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   const id = normalizeOrderId((await ctx.params).id);
@@ -58,3 +59,5 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/orders/[id
   }
   return Response.json({ ok: true });
 }
+
+export const PATCH = withQuota(patchHandler);

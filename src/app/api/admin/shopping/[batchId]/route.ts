@@ -16,6 +16,7 @@ import { shoppingKeyLabel } from "@/lib/dadakan";
 import { notifyAdmin } from "@/lib/server/notify";
 import { after } from "next/server";
 import type { Order, Product } from "@/lib/types";
+import { withQuota } from "@/lib/server/quota";
 
 const ID = /^[A-Za-z0-9_-]{1,100}$/;
 const RECEIPT_MAX = 5 * 1024 * 1024;
@@ -53,7 +54,7 @@ function toOrders(docs: FirebaseFirestore.QueryDocumentSnapshot[]) {
   return docs.map((d) => ({ ...(d.data() as Order), id: d.id }));
 }
 
-export async function GET(request: Request, ctx: RouteContext<"/api/admin/shopping/[batchId]">) {
+async function getHandler(request: Request, ctx: RouteContext<"/api/admin/shopping/[batchId]">) {
   const auth = await authorize(request);
   if ("error" in auth) return auth.error;
   const batchId = (await ctx.params).batchId;
@@ -65,7 +66,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/admin/shoppi
   return privateFileResponse(request, key);
 }
 
-export async function POST(request: Request, ctx: RouteContext<"/api/admin/shopping/[batchId]">) {
+async function postHandler(request: Request, ctx: RouteContext<"/api/admin/shopping/[batchId]">) {
   const auth = await authorize(request);
   if ("error" in auth) return auth.error;
   const { by } = auth;
@@ -249,3 +250,6 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/shopp
     return jsonError(500, "Gagal menyimpan. Coba lagi ya.");
   }
 }
+
+export const GET = withQuota(getHandler);
+export const POST = withQuota(postHandler);

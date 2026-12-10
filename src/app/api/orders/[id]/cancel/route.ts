@@ -10,8 +10,9 @@ import { jsonError, readJson, verifyRequest } from "@/lib/server/auth";
 import { notifyAdmin } from "@/lib/server/notify";
 import { HttpError, normalizeOrderId } from "@/lib/server/orders";
 import type { CancelRequest, Order } from "@/lib/types";
+import { withQuota } from "@/lib/server/quota";
 
-export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]/cancel">) {
+async function postHandler(request: Request, ctx: RouteContext<"/api/orders/[id]/cancel">) {
   const token = await verifyRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   const id = normalizeOrderId((await ctx.params).id);
@@ -47,3 +48,5 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]
   );
   return Response.json({ ok: true });
 }
+
+export const POST = withQuota(postHandler);

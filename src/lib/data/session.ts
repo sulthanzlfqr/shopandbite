@@ -6,6 +6,7 @@ import { collection, deleteField, doc, getDoc, onSnapshot, serverTimestamp, setD
 import { authProvider, toAuthUser, type AuthUser } from "@/lib/auth";
 import { firebaseAuth, firestore } from "@/lib/firebase/client";
 import { firestoreErrorMessage, tsMillis, tsToLocal } from "@/lib/data/convert";
+import { loginSignature, parseLoginStamp, shouldTouchLogin } from "@/lib/login-touch";
 import type { Address, Customer } from "@/lib/types";
 
 type SessionState = { user: AuthUser | null; admin: boolean; authReady: boolean };
@@ -14,10 +15,28 @@ type Keyed<T> = { uid: string; data: T };
 
 const PROFILE_KEYS = ["name", "phone"] as const;
 
+function readStamp(key: string) {
+  try {
+    return parseLoginStamp(window.localStorage.getItem(key));
+  } catch {
+    return null;
+  }
+}
+
+function writeStamp(key: string, value: { at: number; sig: string }) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {}
+}
+
 async function ensureCustomer(u: User) {
+  const user = toAuthUser(u);
+  const key = `snb:login:${u.uid}`;
+  const sig = loginSignature(user.email, user.photoURL);
+  const now = Date.now();
+  if (!shouldTouchLogin(readStamp(key), sig, now)) return;
   const db = firestore();
   const ref = doc(db, "customers", u.uid);
-  const user = toAuthUser(u);
   const snap = await getDoc(ref);
   if (snap.exists()) {
     await setDoc(ref, { email: user.email, photoURL: user.photoURL, lastLoginAt: serverTimestamp() }, { merge: true });
@@ -31,6 +50,7 @@ async function ensureCustomer(u: User) {
       lastLoginAt: serverTimestamp(),
     });
   }
+  writeStamp(key, { at: now, sig });
 }
 
 function addressData(a: Address) {

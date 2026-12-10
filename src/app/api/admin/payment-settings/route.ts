@@ -8,7 +8,8 @@ import { validatePickupInfo, validateWaTemplates } from "@/lib/wa-templates";
 import { validateAutoCompleteDays } from "@/lib/order-complete";
 import { deleteObject, IMAGE_TYPES, presignPut, publicBucket, publicUrlFor } from "@/lib/r2";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
-import { expireTags } from "@/lib/server/revalidate";
+import { catalogChanged } from "@/lib/server/catalog-changes";
+import { withQuota } from "@/lib/server/quota";
 
 const MAX_SIZE = 3 * 1024 * 1024;
 const QRIS_KEY = /^settings\/qris-\d{13}\.(jpg|png|webp)$/;
@@ -27,7 +28,7 @@ async function authorize(request: Request) {
   return null;
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const denied = await authorize(request);
   if (denied) return denied;
   const body = (await readJson<{ contentType?: unknown; size?: unknown }>(request)) ?? {};
@@ -40,7 +41,7 @@ export async function POST(request: Request) {
   return Response.json({ uploadUrl, publicUrl: publicUrlFor(key) });
 }
 
-export async function PATCH(request: Request) {
+async function patchHandler(request: Request) {
   const denied = await authorize(request);
   if (denied) return denied;
   const body = (await readJson<{ bankAccounts?: unknown; qrisImageUrl?: unknown; dadakan?: unknown; prioritas?: unknown; antri?: unknown; autoCompleteDays?: unknown; waTemplates?: unknown; waPickupInfo?: unknown; pricing?: unknown }>(request)) ?? {};
@@ -100,6 +101,9 @@ export async function PATCH(request: Request) {
     const oldKey = qrisKeyFromUrl(before);
     if (oldKey) await deleteObject(publicBucket(), oldKey);
   }
-  expireTags("catalog");
+  await catalogChanged({ settings: true });
   return Response.json({ ok: true });
 }
+
+export const POST = withQuota(postHandler);
+export const PATCH = withQuota(patchHandler);

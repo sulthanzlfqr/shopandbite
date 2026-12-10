@@ -7,6 +7,7 @@ import { parseRequestInput, REQUEST_DAILY_LIMIT, REQUEST_WINDOW_MS, requestIdFor
 import { jsonError, readJson, verifyRequest } from "@/lib/server/auth";
 import { HttpError } from "@/lib/server/orders";
 import { restaurantByInstagram } from "@/lib/server/requests";
+import { withQuota } from "@/lib/server/quota";
 
 class Duplicate extends Error {
   constructor(
@@ -17,7 +18,7 @@ class Duplicate extends Error {
   }
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const token = await verifyRequest(request);
   if (!token) return jsonError(401, "Masuk dulu buat request resto ya.");
   const input = parseRequestInput(await readJson(request));
@@ -69,3 +70,5 @@ export async function POST(request: Request) {
   after(() => notifyAdmin({ type: "request", requestId: id, name: input.name, instagram: input.instagram }));
   return Response.json({ id }, { status: 201 });
 }
+
+export const POST = withQuota(postHandler);

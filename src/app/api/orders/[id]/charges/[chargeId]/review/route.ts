@@ -7,8 +7,9 @@ import { chargeCheckRef, chargeParams } from "@/lib/server/charges";
 import { HttpError } from "@/lib/server/orders";
 import { releaseReferenceTx } from "@/lib/server/proof";
 import type { Order } from "@/lib/types";
+import { withQuota } from "@/lib/server/quota";
 
-export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]/charges/[chargeId]/review">) {
+async function postHandler(request: Request, ctx: RouteContext<"/api/orders/[id]/charges/[chargeId]/review">) {
   const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
@@ -39,3 +40,5 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]
   }
   return Response.json({ ok: true });
 }
+
+export const POST = withQuota(postHandler);

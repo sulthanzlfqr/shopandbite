@@ -50,6 +50,11 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    match /catalog/{snapshotId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     match /customers/{uid} {
       allow read: if isSelf(uid) || isAdmin();
       allow create, update: if (isSelf(uid) && customerFieldsOnly()) || isAdmin();

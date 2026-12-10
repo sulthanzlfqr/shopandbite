@@ -7,6 +7,7 @@ import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/a
 import { HttpError, normalizeOrderId } from "@/lib/server/orders";
 import { fieldOps, proofCheckRef, releaseReferenceTx } from "@/lib/server/proof";
 import type { Order } from "@/lib/types";
+import { withQuota } from "@/lib/server/quota";
 
 async function authorize(request: Request, ctx: RouteContext<"/api/admin/orders/[id]/proof">) {
   const token = await verifyAdminRequest(request);
@@ -17,7 +18,7 @@ async function authorize(request: Request, ctx: RouteContext<"/api/admin/orders/
   return { token, id };
 }
 
-export async function POST(request: Request, ctx: RouteContext<"/api/admin/orders/[id]/proof">) {
+async function postHandler(request: Request, ctx: RouteContext<"/api/admin/orders/[id]/proof">) {
   const auth = await authorize(request, ctx);
   if ("denied" in auth) return auth.denied;
   const body = (await readJson<{ contentType?: unknown; size?: unknown }>(request)) ?? {};
@@ -35,7 +36,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
   return Response.json({ uploadUrl, key });
 }
 
-export async function PUT(request: Request, ctx: RouteContext<"/api/admin/orders/[id]/proof">) {
+async function putHandler(request: Request, ctx: RouteContext<"/api/admin/orders/[id]/proof">) {
   const auth = await authorize(request, ctx);
   if ("denied" in auth) return auth.denied;
   const { token, id } = auth;
@@ -69,3 +70,6 @@ export async function PUT(request: Request, ctx: RouteContext<"/api/admin/orders
   }
   return Response.json({ ok: true });
 }
+
+export const POST = withQuota(postHandler);
+export const PUT = withQuota(putHandler);

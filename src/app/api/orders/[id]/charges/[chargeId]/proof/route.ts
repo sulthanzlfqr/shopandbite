@@ -10,6 +10,7 @@ import { HttpError } from "@/lib/server/orders";
 import { releaseReferenceTx } from "@/lib/server/proof";
 import { toLocalIso } from "@/lib/data/convert";
 import type { Order } from "@/lib/types";
+import { withQuota } from "@/lib/server/quota";
 
 type Ctx = RouteContext<"/api/orders/[id]/charges/[chargeId]/proof">;
 
@@ -25,7 +26,7 @@ function owned(order: Order | undefined, uid: string, admin: boolean) {
   return !!order && (admin || order.customerId === uid);
 }
 
-export async function GET(request: Request, ctx: Ctx) {
+async function getHandler(request: Request, ctx: Ctx) {
   const auth = await authorize(request, ctx);
   if ("denied" in auth) return auth.denied;
   if (!auth.admin) return jsonError(403, "Khusus owner.");
@@ -35,7 +36,7 @@ export async function GET(request: Request, ctx: Ctx) {
   return privateFileResponse(request, charge.proof.key);
 }
 
-export async function POST(request: Request, ctx: Ctx) {
+async function postHandler(request: Request, ctx: Ctx) {
   const auth = await authorize(request, ctx);
   if ("denied" in auth) return auth.denied;
   const body = (await readJson<{ contentType?: unknown; size?: unknown }>(request)) ?? {};
@@ -53,7 +54,7 @@ export async function POST(request: Request, ctx: Ctx) {
   return Response.json({ uploadUrl, key });
 }
 
-export async function PUT(request: Request, ctx: Ctx) {
+async function putHandler(request: Request, ctx: Ctx) {
   const auth = await authorize(request, ctx);
   if ("denied" in auth) return auth.denied;
   const { id, chargeId, token, admin } = auth;
@@ -87,3 +88,7 @@ export async function PUT(request: Request, ctx: Ctx) {
   }
   return Response.json({ ok: true });
 }
+
+export const GET = withQuota(getHandler);
+export const POST = withQuota(postHandler);
+export const PUT = withQuota(putHandler);

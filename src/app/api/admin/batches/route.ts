@@ -3,7 +3,8 @@ import { FieldValue } from "firebase-admin/firestore";
 import { createBatchHandlers } from "@/lib/batch-routes";
 import { adminDb } from "@/lib/firebase/admin";
 import { isAdmin, verifyAdminRequest } from "@/lib/server/auth";
-import { expireTags } from "@/lib/server/revalidate";
+import { catalogChanged } from "@/lib/server/catalog-changes";
+import { withQuota } from "@/lib/server/quota";
 
 const handlers = createBatchHandlers({
   verify: verifyAdminRequest,
@@ -29,13 +30,16 @@ const handlers = createBatchHandlers({
   remove: async (id) => {
     await adminDb().collection("batches").doc(id).delete();
   },
-  expireCatalog: () => expireTags("catalog"),
+  expireCatalog: (id) => catalogChanged({ batches: [id] }),
 });
 
-export function POST(request: Request) {
+function postHandler(request: Request) {
   return handlers.POST(request);
 }
 
-export function DELETE(request: Request) {
+function deleteHandler(request: Request) {
   return handlers.DELETE(request);
 }
+
+export const POST = withQuota(postHandler);
+export const DELETE = withQuota(deleteHandler);

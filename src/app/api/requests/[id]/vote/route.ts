@@ -3,13 +3,14 @@ import { adminDb } from "@/lib/firebase/admin";
 import { toggleVote, VOTABLE_STATUSES } from "@/lib/requests";
 import { jsonError, verifyRequest } from "@/lib/server/auth";
 import { HttpError } from "@/lib/server/orders";
-import { refreshTagsInBackground } from "@/lib/server/revalidate";
+import { requestsChanged } from "@/lib/server/catalog-changes";
 import { REQUEST_ID_PATTERN } from "@/lib/server/requests";
 import type { RequestStatus } from "@/lib/types";
 import { takeRateSlot } from "@/lib/rate/slot";
 import { retryAfterSeconds, VOTE_RATE, VOTE_RATE_MESSAGE } from "@/lib/rate/rules";
+import { withQuota } from "@/lib/server/quota";
 
-export async function POST(request: Request, ctx: RouteContext<"/api/requests/[id]/vote">) {
+async function postHandler(request: Request, ctx: RouteContext<"/api/requests/[id]/vote">) {
   const token = await verifyRequest(request);
   if (!token) return jsonError(401, "Masuk dulu buat kasih vote ya.");
   const id = (await ctx.params).id;
@@ -32,10 +33,12 @@ export async function POST(request: Request, ctx: RouteContext<"/api/requests/[i
       tx.update(ref, { voteCount: FieldValue.increment(next.voted ? 1 : -1), updatedAt: FieldValue.serverTimestamp() });
       return next;
     });
-    refreshTagsInBackground("requests");
+    await requestsChanged([id], { background: true });
     return Response.json(result);
   } catch (err) {
     if (err instanceof HttpError) return jsonError(err.status, err.message);
     return jsonError(500, "Gagal nyimpen vote. Coba lagi ya.");
   }
 }
+
+export const POST = withQuota(postHandler);

@@ -2,7 +2,8 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { validatePlaceBody } from "@/lib/server/queue-places";
-import { expireTags } from "@/lib/server/revalidate";
+import { catalogChanged } from "@/lib/server/catalog-changes";
+import { withQuota } from "@/lib/server/quota";
 
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
 
@@ -15,7 +16,7 @@ async function guard(request: Request, ctx: RouteContext<"/api/admin/queue-place
   return { id };
 }
 
-export async function PUT(request: Request, ctx: RouteContext<"/api/admin/queue-places/[id]">) {
+async function putHandler(request: Request, ctx: RouteContext<"/api/admin/queue-places/[id]">) {
   const g = await guard(request, ctx);
   if ("denied" in g) return g.denied;
   const db = adminDb();
@@ -24,14 +25,17 @@ export async function PUT(request: Request, ctx: RouteContext<"/api/admin/queue-
   const place = await validatePlaceBody(db, await readJson(request));
   if ("error" in place) return jsonError(400, place.error);
   await ref.set({ ...place, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-  expireTags("catalog");
+  await catalogChanged({ queuePlaces: true });
   return Response.json({ ok: true });
 }
 
-export async function DELETE(request: Request, ctx: RouteContext<"/api/admin/queue-places/[id]">) {
+async function deleteHandler(request: Request, ctx: RouteContext<"/api/admin/queue-places/[id]">) {
   const g = await guard(request, ctx);
   if ("denied" in g) return g.denied;
   await adminDb().collection("queuePlaces").doc(g.id).delete();
-  expireTags("catalog");
+  await catalogChanged({ queuePlaces: true });
   return Response.json({ ok: true });
 }
+
+export const PUT = withQuota(putHandler);
+export const DELETE = withQuota(deleteHandler);

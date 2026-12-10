@@ -11,6 +11,7 @@ import { DADAKAN_EXPIRED_MESSAGE, dadakanPaymentBlock } from "@/lib/dadakan";
 import { finalizeExpiredDadakan } from "@/lib/server/dadakan";
 import type { Order } from "@/lib/types";
 import { PRESIGN_LIMIT_MESSAGE, presignAllowed } from "@/lib/rate/rules";
+import { withQuota } from "@/lib/server/quota";
 
 const MAX_SIZE = MAX_PROOF_SIZE;
 
@@ -31,7 +32,7 @@ function checkOrder(order: Order | undefined, uid: string) {
   if (uploadLimitReached(order)) throw new HttpError(429, UPLOAD_LIMIT_MESSAGE);
 }
 
-export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]/proof">) {
+async function postHandler(request: Request, ctx: RouteContext<"/api/orders/[id]/proof">) {
   const token = await verifyRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   const id = normalizeOrderId((await ctx.params).id);
@@ -65,7 +66,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]
   return Response.json({ uploadUrl, key });
 }
 
-export async function PUT(request: Request, ctx: RouteContext<"/api/orders/[id]/proof">) {
+async function putHandler(request: Request, ctx: RouteContext<"/api/orders/[id]/proof">) {
   const token = await verifyRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   const id = normalizeOrderId((await ctx.params).id);
@@ -102,3 +103,6 @@ export async function PUT(request: Request, ctx: RouteContext<"/api/orders/[id]/
   }
   return Response.json({ ok: true });
 }
+
+export const POST = withQuota(postHandler);
+export const PUT = withQuota(putHandler);

@@ -19,6 +19,7 @@ import { notifyAdmin } from "@/lib/server/notify";
 import { takeRateSlot } from "@/lib/rate/slot";
 import { ACTIVE_ORDER_SCAN, ACTIVE_UNPAID_MESSAGE, activeUnpaidCount, MAX_ACTIVE_UNPAID, ORDER_RATE, ORDER_RATE_MESSAGE, retryAfterSeconds } from "@/lib/rate/rules";
 import type { Address, Batch, OrderAddressSnapshot, OrderItem, Product, Restaurant } from "@/lib/types";
+import { withQuota } from "@/lib/server/quota";
 
 function restaurantItems(items: OrderItem[]) {
   const map = new Map<string, { name: string; items: { name: string; qty: number }[] }>();
@@ -40,7 +41,7 @@ function restaurantQty(items: OrderItem[]) {
   return Array.from(map.values());
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const token = await verifyRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   const input = parseCreateOrder(await readJson(request));
@@ -221,3 +222,5 @@ export async function POST(request: Request) {
   }
   return jsonError(500, "Gagal bikin pesanan. Coba lagi ya.");
 }
+
+export const POST = withQuota(postHandler);

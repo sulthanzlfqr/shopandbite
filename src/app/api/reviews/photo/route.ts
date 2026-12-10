@@ -4,8 +4,9 @@ import { presignPut, privateBucket } from "@/lib/r2";
 import { PHOTO_MAX, PHOTO_TYPES } from "@/lib/reviews";
 import { jsonError, readJson, verifyRequest } from "@/lib/server/auth";
 import { takeRateSlot } from "@/lib/rate/slot";
+import { withQuota } from "@/lib/server/quota";
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const token = await verifyRequest(request);
   if (!token) return jsonError(401, "Masuk dulu ya.");
   const body = (await readJson<{ contentType?: unknown; size?: unknown }>(request)) ?? {};
@@ -19,3 +20,5 @@ export async function POST(request: Request) {
   const uploadUrl = await presignPut(privateBucket(), key, body.contentType as string, body.size, 300);
   return Response.json({ uploadUrl, key });
 }
+
+export const POST = withQuota(postHandler);

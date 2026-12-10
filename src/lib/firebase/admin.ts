@@ -3,6 +3,8 @@ import "server-only";
 import { cert, getApp, getApps, initializeApp, type App } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
+import { installFailFast } from "@/lib/firestore-quota";
+import { markQuotaExhausted } from "@/lib/server/quota";
 
 const APP_NAME = "shopandbite-admin";
 
@@ -43,6 +45,7 @@ export function adminDb() {
     try {
       db.settings({ ignoreUndefinedProperties: true });
     } catch {}
+    installFailFast(db, { onQuota: markQuotaExhausted });
     settingsApplied = true;
   }
   return db;

@@ -21,10 +21,11 @@ import { adminCompletePatch, handoverPatch } from "@/lib/order-complete";
 import { decideRejoin, queueNotifyUpdate, queueStatusUpdate } from "@/lib/antri";
 import { adminStatusChangeError, antriPaymentPatch } from "@/lib/order-status";
 import { confirmationRef } from "@/lib/server/dadakan";
-import { expireTags } from "@/lib/server/revalidate";
+import { reviewsChanged } from "@/lib/server/catalog-changes";
+import { deleteConfirmOk, reviewIdFor } from "@/lib/test-orders";
 import { hardDeleteOrder, markTestOrder } from "@/lib/server/test-orders";
-import { deleteConfirmOk } from "@/lib/test-orders";
 import type { Order, OrderStatus, PaymentStatus, Product } from "@/lib/types";
+import { withQuota } from "@/lib/server/quota";
 
 const ACTIONS = ["approve-cancel", "reject-cancel", "mark-refunded", "replace-item", "refund-item", "mark-item-refunded", "reset-proof-uploads", "accept-dadakan", "reject-dadakan", "waive-extra-charge", "queue-status", "queue-notify", "rejoin-decision", "wa-log", "wa-manual", "mark-test", "update"] as const;
 type Action = (typeof ACTIONS)[number];
@@ -110,7 +111,7 @@ function parseUpdate(body: Body): { patch: Record<string, unknown>; status?: Ord
   return { patch, status };
 }
 
-export async function POST(request: Request, ctx: RouteContext<"/api/admin/orders/[id]">) {
+async function postHandler(request: Request, ctx: RouteContext<"/api/admin/orders/[id]">) {
   const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
@@ -136,7 +137,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
   if (action === "mark-test") {
     try {
       const res = await markTestOrder(db, id, body.isTest, by);
-      if (res.reviewHidden) expireTags("reviews");
+      if (res.reviewHidden) await reviewsChanged([reviewIdFor(id)]);
       return Response.json({ ok: true });
     } catch (err) {
       if (err instanceof HttpError) return jsonError(err.status, err.message);
@@ -266,7 +267,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/order
   return Response.json({ ok: true });
 }
 
-export async function DELETE(request: Request, ctx: RouteContext<"/api/admin/orders/[id]">) {
+async function deleteHandler(request: Request, ctx: RouteContext<"/api/admin/orders/[id]">) {
   const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
@@ -276,10 +277,13 @@ export async function DELETE(request: Request, ctx: RouteContext<"/api/admin/ord
   if (!deleteConfirmOk([id], body.confirm)) return jsonError(400, "Ketik ID pesanan persis buat konfirmasi hapus permanen.");
   try {
     const result = await hardDeleteOrder(adminDb(), id, token.email ?? token.uid);
-    if (result.reviewDeleted) expireTags("reviews");
+    if (result.reviewDeleted) await reviewsChanged([reviewIdFor(id)]);
     return Response.json({ ok: true, ...result });
   } catch (err) {
     if (err instanceof HttpError) return jsonError(err.status, err.message);
     return jsonError(500, "Gagal menghapus pesanan. Coba lagi ya.");
   }
 }
+
+export const POST = withQuota(postHandler);
+export const DELETE = withQuota(deleteHandler);
