@@ -1,4 +1,5 @@
 import type { Timestamp } from "firebase/firestore";
+import { QUOTA_MESSAGE } from "../firestore-quota";
 
 const jakarta = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Jakarta",
@@ -39,5 +40,6 @@ export function firestoreErrorMessage(err: unknown, fallback: string) {
   const code = typeof err === "object" && err && "code" in err ? String((err as { code: unknown }).code) : "";
   if (code === "permission-denied") return "Kamu gak punya akses buat aksi ini.";
   if (code === "unavailable") return "Koneksi ke server terputus. Coba lagi sebentar ya.";
+  if (code === "resource-exhausted") return QUOTA_MESSAGE;
   return fallback;
 }
