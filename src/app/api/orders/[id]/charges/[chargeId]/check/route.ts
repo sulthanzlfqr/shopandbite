@@ -15,10 +15,11 @@ import { notifyAdmin } from "@/lib/server/notify";
 import { loadPaymentSettings } from "@/lib/server/orders";
 import { firestoreClaimStore, geminiExtractor, geminiModel, recipientNames, takeCheckSlot } from "@/lib/server/proof";
 import type { Order, ProofCheckStatus } from "@/lib/types";
+import { withQuota } from "@/lib/server/quota";
 
 export const maxDuration = 60;
 
-export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]/charges/[chargeId]/check">) {
+async function postHandler(request: Request, ctx: RouteContext<"/api/orders/[id]/charges/[chargeId]/check">) {
   const token = await verifyRequest(request, true);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   const params = await chargeParams(ctx);
@@ -83,3 +84,5 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]
   notify({ status: result.status, reasons: result.reasons });
   return Response.json(admin ? { ok: true, status: result.status } : { ok: true });
 }
+
+export const POST = withQuota(postHandler);

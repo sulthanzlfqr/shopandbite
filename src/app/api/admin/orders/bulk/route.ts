@@ -4,6 +4,7 @@ import { HttpError, normalizeOrderId } from "@/lib/server/orders";
 import { reviewsChanged } from "@/lib/server/catalog-changes";
 import { BULK_MAX, DELETE_MANY_WORD, deleteConfirmOk, reviewIdFor } from "@/lib/test-orders";
 import { hardDeleteOrder, markTestOrder, testOrderIds } from "@/lib/server/test-orders";
+import { withQuota } from "@/lib/server/quota";
 
 const ACTIONS = ["mark-test", "unmark-test", "delete", "delete-all-test"] as const;
 type Action = (typeof ACTIONS)[number];
@@ -16,7 +17,7 @@ function parseIds(raw: unknown) {
   return ids.length && ids.length <= BULK_MAX && ids.length === raw.length ? ids : null;
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
@@ -58,3 +59,5 @@ export async function POST(request: Request) {
   if (changedReviews.length) await reviewsChanged(changedReviews);
   return Response.json({ ok: results.every((r) => r.ok), results });
 }
+
+export const POST = withQuota(postHandler);

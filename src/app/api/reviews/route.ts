@@ -10,10 +10,11 @@ import { jsonError, readJson, verifyRequest } from "@/lib/server/auth";
 import { HttpError, normalizeOrderId } from "@/lib/server/orders";
 import { inviteDocFrom } from "@/lib/server/reviews";
 import type { Order } from "@/lib/types";
+import { withQuota } from "@/lib/server/quota";
 
 type Body = { source?: unknown; orderId?: unknown; token?: unknown };
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const token = await verifyRequest(request);
   if (!token) return jsonError(401, "Masuk pakai Google dulu buat kasih ulasan ya.");
   if (token.firebase?.sign_in_provider !== "google.com") return jsonError(403, "Ulasan cuma bisa dikirim pakai akun Google.");
@@ -112,3 +113,5 @@ export async function POST(request: Request) {
   after(() => notifyAdmin({ type: "review", reviewId: id, rating: input.rating, text: input.text ?? "" }));
   return Response.json({ id }, { status: 201 });
 }
+
+export const POST = withQuota(postHandler);

@@ -8,8 +8,9 @@ import { REQUEST_ID_PATTERN } from "@/lib/server/requests";
 import type { RequestStatus } from "@/lib/types";
 import { takeRateSlot } from "@/lib/rate/slot";
 import { retryAfterSeconds, VOTE_RATE, VOTE_RATE_MESSAGE } from "@/lib/rate/rules";
+import { withQuota } from "@/lib/server/quota";
 
-export async function POST(request: Request, ctx: RouteContext<"/api/requests/[id]/vote">) {
+async function postHandler(request: Request, ctx: RouteContext<"/api/requests/[id]/vote">) {
   const token = await verifyRequest(request);
   if (!token) return jsonError(401, "Masuk dulu buat kasih vote ya.");
   const id = (await ctx.params).id;
@@ -39,3 +40,5 @@ export async function POST(request: Request, ctx: RouteContext<"/api/requests/[i
     return jsonError(500, "Gagal nyimpen vote. Coba lagi ya.");
   }
 }
+
+export const POST = withQuota(postHandler);

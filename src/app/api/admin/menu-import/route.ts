@@ -5,10 +5,11 @@ import { applyMenuImport, lastMenuImport } from "@/lib/server/menu-import";
 import { HttpError } from "@/lib/server/orders";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { catalogChanged } from "@/lib/server/catalog-changes";
+import { withQuota } from "@/lib/server/quota";
 
 const MAX_DEACTIVATE = 400;
 
-export async function GET(request: Request) {
+async function getHandler(request: Request) {
   const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
@@ -21,7 +22,7 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
@@ -42,3 +43,6 @@ export async function POST(request: Request) {
     return jsonError(500, "Gagal menerapkan import. Gak ada yang berubah, coba lagi ya.");
   }
 }
+
+export const GET = withQuota(getHandler);
+export const POST = withQuota(postHandler);

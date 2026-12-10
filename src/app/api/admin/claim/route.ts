@@ -1,8 +1,9 @@
 import { adminAuth } from "@/lib/firebase/admin";
 import { claimDecision, withoutAdminClaim } from "@/lib/admin-check";
 import { jsonError, ownerEmails, verifyAdminRequest } from "@/lib/server/auth";
+import { withQuota } from "@/lib/server/quota";
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   const decision = claimDecision(token, ownerEmails());
@@ -19,3 +20,5 @@ export async function POST(request: Request) {
   }
   return Response.json({ admin: true });
 }
+
+export const POST = withQuota(postHandler);

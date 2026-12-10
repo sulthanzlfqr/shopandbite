@@ -1,10 +1,10 @@
 import { normalizeChanges } from "@/lib/catalog-snapshot";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { catalogChanged, listChanged, type ChangeOutcome } from "@/lib/server/catalog-changes";
-import { failure } from "@/lib/server/quota";
+import { failure, withQuota } from "@/lib/server/quota";
 import { isPublicTag } from "@/lib/server/revalidate";
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
@@ -27,3 +27,5 @@ function respond(outcome: ChangeOutcome, tag: string) {
   if (!outcome.ok) return failure(outcome.error, 500, "Gagal memperbarui katalog publik.");
   return Response.json({ ok: true, tags: [tag], version: outcome.snapshot?.version ?? null });
 }
+
+export const POST = withQuota(postHandler);

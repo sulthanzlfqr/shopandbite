@@ -16,12 +16,13 @@ import { loadPaymentSettings, normalizeOrderId } from "@/lib/server/orders";
 import { fieldOps, firestoreClaimStore, geminiExtractor, geminiModel, proofCheckRef, recipientNames, takeCheckSlot } from "@/lib/server/proof";
 import { CHECKABLE, checkWrites, previousReference } from "@/lib/proof/internal";
 import type { Order } from "@/lib/types";
+import { withQuota } from "@/lib/server/quota";
 
 export const maxDuration = 60;
 
 type OrderDoc = Pick<Order, "customerId" | "status" | "paymentStatus" | "total" | "proofCheck" | "paymentMethod"> & Partial<Pick<Order, "orderType" | "queue" | "confirmation">> & { proof?: { key?: string } | null; createdAt?: unknown };
 
-export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]/proof/check">) {
+async function postHandler(request: Request, ctx: RouteContext<"/api/orders/[id]/proof/check">) {
   const started = Date.now();
   const token = await verifyRequest(request, true);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
@@ -86,3 +87,5 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]
   console.info(JSON.stringify({ event: "proof-check", orderId: id, status: result.status, ms: Date.now() - started }));
   return Response.json(admin ? { ok: true, status: result.status } : { ok: true, reupload: result.status === "unreadable" && result.unclear });
 }
+
+export const POST = withQuota(postHandler);

@@ -5,10 +5,11 @@ import { planIncludeAll } from "@/lib/batch-include";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { catalogChanged } from "@/lib/server/catalog-changes";
 import { loadSnapshot } from "@/lib/server/catalog-snapshot";
+import { withQuota } from "@/lib/server/quota";
 
 const CHUNK = 400;
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
@@ -42,3 +43,5 @@ export async function POST(request: Request) {
   await catalogChanged({ batches: [batchId], products: plan.unexclude });
   return Response.json({ ok: true, restaurantCount: plan.restaurantCount, productCount: plan.productCount, unexcluded: plan.unexclude.length, name: batchSnap.data()?.name ?? "" });
 }
+
+export const POST = withQuota(postHandler);

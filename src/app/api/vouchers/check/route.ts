@@ -10,10 +10,11 @@ import { describeVoucher, normalizeCode } from "@/lib/vouchers";
 import { finalizeExpiredAmong } from "@/lib/server/dadakan";
 import { ACTIVE_ORDER_SCAN } from "@/lib/rate/rules";
 import type { Product, Restaurant } from "@/lib/types";
+import { withQuota } from "@/lib/server/quota";
 
 type Body = { code?: unknown; batchId?: unknown; items?: unknown };
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const token = await verifyRequest(request);
   if (!token) return jsonError(401, "Masuk dulu buat pakai voucher ya.");
   const body = (await readJson<Body>(request)) ?? {};
@@ -59,3 +60,5 @@ export async function POST(request: Request) {
   if ("error" in result) return jsonError(409, result.error);
   return Response.json({ code: result.code, discount: result.discount, label: describeVoucher(result.snapshot) });
 }
+
+export const POST = withQuota(postHandler);

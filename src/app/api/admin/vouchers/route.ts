@@ -3,10 +3,11 @@ import { adminDb } from "@/lib/firebase/admin";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { HttpError } from "@/lib/server/orders";
 import { normalizeCode, parseVoucherInput } from "@/lib/vouchers";
+import { withQuota } from "@/lib/server/quota";
 
 type Body = { action?: unknown; voucher?: unknown; code?: unknown; active?: unknown };
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
@@ -50,3 +51,5 @@ export async function POST(request: Request) {
   }
   return jsonError(400, "Aksi gak valid.");
 }
+
+export const POST = withQuota(postHandler);

@@ -8,8 +8,9 @@ import { toLocalIso } from "@/lib/data/convert";
 import { DADAKAN_EXPIRED_MESSAGE, dadakanPaymentBlock } from "@/lib/dadakan";
 import { finalizeExpiredDadakan } from "@/lib/server/dadakan";
 import type { Order } from "@/lib/types";
+import { withQuota } from "@/lib/server/quota";
 
-export async function PATCH(request: Request, ctx: RouteContext<"/api/orders/[id]/payment">) {
+async function patchHandler(request: Request, ctx: RouteContext<"/api/orders/[id]/payment">) {
   const token = await verifyRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   const id = normalizeOrderId((await ctx.params).id);
@@ -43,3 +44,5 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/orders/[id
   }
   return Response.json({ ok: true });
 }
+
+export const PATCH = withQuota(patchHandler);

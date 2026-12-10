@@ -6,10 +6,11 @@ import { HttpError } from "@/lib/server/orders";
 import { requestsChanged } from "@/lib/server/catalog-changes";
 import { REQUEST_ID_PATTERN } from "@/lib/server/requests";
 import type { RequestStatus } from "@/lib/types";
+import { withQuota } from "@/lib/server/quota";
 
 type Body = { action?: unknown; status?: unknown; restaurantId?: unknown; targetId?: unknown };
 
-export async function POST(request: Request, ctx: RouteContext<"/api/admin/requests/[id]">) {
+async function postHandler(request: Request, ctx: RouteContext<"/api/admin/requests/[id]">) {
   const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
@@ -73,3 +74,5 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/reque
   }
   return jsonError(400, "Aksi gak valid.");
 }
+
+export const POST = withQuota(postHandler);

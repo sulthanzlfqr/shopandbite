@@ -1,5 +1,6 @@
 import { localGet, localPut, localSecret, localStorageDir } from "@/lib/storage/local";
 import { localSignatureValid, safeStorageKey } from "@/lib/storage/local-sign";
+import { withQuota } from "@/lib/server/quota";
 
 const MAX_BYTES = 6 * 1024 * 1024;
 const notFound = () => new Response("Not found", { status: 404 });
@@ -13,7 +14,7 @@ async function target(ctx: RouteContext<"/api/dev-storage/[...path]">) {
   return { bucket, key };
 }
 
-export async function GET(request: Request, ctx: RouteContext<"/api/dev-storage/[...path]">) {
+async function getHandler(request: Request, ctx: RouteContext<"/api/dev-storage/[...path]">) {
   const t = await target(ctx);
   if (!t) return notFound();
   if (t.bucket !== "public") {
@@ -26,7 +27,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/dev-storage/
   return new Response(new Uint8Array(file.body), { headers: { "Content-Type": file.contentType, "Cache-Control": "no-store" } });
 }
 
-export async function PUT(request: Request, ctx: RouteContext<"/api/dev-storage/[...path]">) {
+async function putHandler(request: Request, ctx: RouteContext<"/api/dev-storage/[...path]">) {
   const t = await target(ctx);
   if (!t) return notFound();
   const url = new URL(request.url);
@@ -38,3 +39,6 @@ export async function PUT(request: Request, ctx: RouteContext<"/api/dev-storage/
   await localPut(t.bucket, t.key, body, contentType);
   return new Response(null, { status: 200 });
 }
+
+export const GET = withQuota(getHandler);
+export const PUT = withQuota(putHandler);

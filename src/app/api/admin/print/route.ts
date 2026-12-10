@@ -2,10 +2,11 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { normalizeOrderId } from "@/lib/server/orders";
+import { withQuota } from "@/lib/server/quota";
 
 const MAX = 300;
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
@@ -25,3 +26,5 @@ export async function POST(request: Request) {
   }
   return Response.json({ marked: existing.length });
 }
+
+export const POST = withQuota(postHandler);

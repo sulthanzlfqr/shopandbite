@@ -4,8 +4,9 @@ import { undoLastMenuImport } from "@/lib/server/menu-import";
 import { HttpError } from "@/lib/server/orders";
 import { isAdmin, jsonError, readJson, verifyAdminRequest } from "@/lib/server/auth";
 import { catalogChanged } from "@/lib/server/catalog-changes";
+import { withQuota } from "@/lib/server/quota";
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const token = await verifyAdminRequest(request);
   if (!token) return jsonError(401, "Kamu perlu masuk dulu.");
   if (!isAdmin(token)) return jsonError(403, "Khusus owner.");
@@ -21,3 +22,5 @@ export async function POST(request: Request) {
     return jsonError(500, "Gagal membatalkan import. Coba lagi ya.");
   }
 }
+
+export const POST = withQuota(postHandler);
