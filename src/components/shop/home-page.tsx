@@ -166,6 +166,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
                 <Link
                   key={r.id}
                   href={`/restaurants/${r.slug}`}
+                  prefetch={false}
                   className={cn(
                     "absolute overflow-hidden rounded-2xl border-2 border-ink bg-paper p-2 shadow-hard transition hover:z-10 hover:rotate-0",
                     i === 0 && "top-0 left-0 w-[70%] -rotate-3",

@@ -70,6 +70,7 @@ export function RestaurantCard({ restaurant, compact }: { restaurant: Restaurant
   return (
     <Link
       href={`/restaurants/${restaurant.slug}`}
+      prefetch={false}
       className="group flex h-full flex-col overflow-hidden rounded-xl border-2 border-ink bg-paper shadow-hard transition hover:-translate-y-1"
     >
       <div className="relative">
