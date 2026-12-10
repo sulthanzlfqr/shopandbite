@@ -17,6 +17,7 @@ import { modifierLabel } from "@/lib/modifiers";
 import { useStore } from "@/lib/store";
 import type { PaymentMethod } from "@/lib/types";
 import { useWaLink } from "@/lib/use-wa";
+import { Celebrate, PageSkeleton } from "@/components/motion";
 
 function steps(m: PaymentMethod, provider?: string) {
   if (m.type === "qris") {
@@ -42,7 +43,7 @@ export function PaymentPage() {
   const isNew = params.get("new") === "1";
   const order = orders.find((o) => o.id === id);
 
-  if (!hydrated || !ordersReady) return <div className="h-[70vh]" />;
+  if (!hydrated || !ordersReady) return <PageSkeleton />;
 
   if (!customer) {
     return (
@@ -103,6 +104,7 @@ export function PaymentPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 pt-8 pb-28 sm:px-6 md:pb-20 lg:px-8">
+      <Celebrate orderId={order.id} />
       {isNew ? (
         <div className="grid-pink flex items-start gap-4 rounded-2xl border-2 border-ink p-5 shadow-hard sm:p-7">
           <span className="grid size-12 shrink-0 place-items-center rounded-full border-2 border-ink bg-yellow">

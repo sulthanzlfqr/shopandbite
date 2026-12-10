@@ -8,6 +8,7 @@ import { BatchStatusBadge } from "@/components/ui";
 import { OrderSummary } from "@/components/admin/order-summary";
 import { useNowIso } from "@/lib/use-mounted";
 import { batchLabel, openBatches } from "@/lib/availability";
+import { useArrivals } from "@/lib/motion";
 import { cn, compactRupiah, formatDate, formatDateTime, formatDay, ORDER_STATUS_LABEL } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import { realOrders } from "@/lib/test-orders";
@@ -26,7 +27,8 @@ const statusColor: Record<OrderStatus, string> = {
 };
 
 export default function DashboardPage() {
-  const { orders: allOrders, batches, statsStartDate } = useStore();
+  const { orders: allOrders, ordersReady, batches, statsStartDate } = useStore();
+  const isArrival = useArrivals(allOrders.map((o) => o.id), ordersReady);
   const nowIso = useNowIso();
   const real = realOrders(allOrders);
   const orders = statsOrders(allOrders, statsStartDate);
@@ -144,7 +146,7 @@ export default function DashboardPage() {
           <ul className="divide-y divide-ink/15">
             {recent.map((o) => (
               <li key={o.id}>
-                <Link href={`/admin/orders?open=${o.id}`} data-testid="recent-order" className="block px-4 py-3.5 transition hover:bg-cream sm:px-5">
+                <Link href={`/admin/orders?open=${o.id}`} data-testid="recent-order" className={cn("block px-4 py-3.5 transition hover:bg-cream sm:px-5", isArrival(o.id) && "anim-flash")}>
                   <OrderSummary order={o} nowIso={nowIso} meta={formatDateTime(o.createdAt)} />
                 </Link>
               </li>

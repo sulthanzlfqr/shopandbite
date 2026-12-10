@@ -28,6 +28,8 @@ import { orderChoice, orderChoiceSummary } from "@/lib/order-choices";
 import { useNowIso } from "@/lib/use-mounted";
 import { BatchDeadlineText } from "@/components/shop/batch-deadline";
 import type { Address, DeliveryMethod, OrderType, PaymentMethod } from "@/lib/types";
+import { markCelebrate, sessionStore } from "@/lib/motion-utils";
+import { PageSkeleton } from "@/components/motion";
 
 type Errors = Partial<Record<"name" | "whatsapp" | "address" | "batch" | "cart" | "payment", string>>;
 
@@ -51,7 +53,7 @@ export default function CheckoutPage() {
   const [editing, setEditing] = useState<Address | null>(null);
   const [voucher, setVoucher] = useState<AppliedVoucher | null>(null);
 
-  if (!hydrated) return <div className="h-[70vh]" />;
+  if (!hydrated) return <PageSkeleton />;
 
   if (submitting) {
     return (
@@ -173,6 +175,7 @@ export default function CheckoutPage() {
         termsAccepted: true,
         voucherCode: activeVoucher?.code,
       });
+      markCelebrate(sessionStore(), id);
       router.push(orderType !== "batch" ? `/account/orders/${id}?new=1` : `/payment?order=${id}&new=1`);
     } catch (err) {
       setSubmitting(false);

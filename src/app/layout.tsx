@@ -4,6 +4,7 @@ import "@fontsource-variable/plus-jakarta-sans";
 import "./globals.css";
 import { StoreProvider } from "@/lib/store";
 import { Toast } from "@/components/toast";
+import { MotionRoot } from "@/components/motion-root";
 import { siteUrl } from "@/lib/site-url";
 import { SITE_INTRO } from "@/lib/config";
 
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <StoreProvider>
           {children}
           <Toast />
+          <MotionRoot />
         </StoreProvider>
       </body>
     </html>

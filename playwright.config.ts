@@ -13,6 +13,7 @@ export default defineConfig({
     baseURL: E2E.baseURL,
     locale: "id-ID",
     timezoneId: "Asia/Jakarta",
+    reducedMotion: "reduce",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },

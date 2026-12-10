@@ -1,4 +1,5 @@
 import { Minus, Plus } from "lucide-react";
+import { RollingNumber } from "@/components/motion";
 import { AVAILABILITY_LABEL } from "@/lib/availability";
 import { cn, PAYMENT_STATUS_ID, paymentMethodLabel } from "@/lib/format";
 import { CUSTOM_PLACE_BADGE } from "@/lib/antri";
@@ -158,7 +159,7 @@ export function QtyStepper({
           size === "sm" ? "text-sm" : "text-lg",
         )}
       >
-        {value}
+        <RollingNumber value={value} />
       </span>
       <button
         type="button"

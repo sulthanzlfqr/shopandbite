@@ -11,6 +11,7 @@ import { cn, initials, INSTAGRAM_URL } from "@/lib/format";
 import { BatchStateText } from "@/components/shop/batch-deadline";
 import { SHIPPING_BADGE } from "@/lib/config";
 import { HEADER_NAV, menuNumber, NAV } from "@/lib/navigation";
+import { useCartBump, useLoopPause } from "@/lib/motion";
 
 const links = HEADER_NAV;
 
@@ -31,6 +32,8 @@ export function Avatar({ name, className }: { name: string; className?: string }
 export function Navbar() {
   const pathname = usePathname();
   const { cartCount, customer } = useStore();
+  const bump = useCartBump();
+  const marqueeRef = useLoopPause<HTMLDivElement>();
   const [open, setOpen] = useState(false);
   const [lastPath, setLastPath] = useState(pathname);
   if (lastPath !== pathname) {
@@ -47,8 +50,8 @@ export function Navbar() {
 
   return (
     <>
-      <div className="overflow-hidden border-b-2 border-ink bg-pink py-2 text-ink">
-        <div className="marquee flex w-max gap-8 font-display text-xs font-bold tracking-[0.18em] whitespace-nowrap uppercase">
+      <div ref={marqueeRef} className="marquee-wrap overflow-hidden border-b-2 border-ink bg-pink py-2 text-ink">
+        <div className="marquee loop flex w-max gap-8 font-display text-xs font-bold tracking-[0.18em] whitespace-nowrap uppercase">
           {Array.from({ length: 2 }).map((_, k) => (
             <div key={k} className="flex gap-8" aria-hidden={k === 1 || undefined}>
               <span className="font-extrabold">● <BatchStateText /></span>
@@ -106,9 +109,11 @@ export function Navbar() {
               aria-label={`Keranjang, ${cartCount} item`}
               className="relative grid size-11 place-items-center rounded-md border-2 border-ink bg-paper shadow-hard-sm transition hover:bg-yellow"
             >
-              <ShoppingBag className="size-5" />
+              <span key={bump} data-testid="cart-icon" className={cn("inline-block", bump > 0 && "anim-wiggle")}>
+                <ShoppingBag className="size-5" />
+              </span>
               {cartCount > 0 && (
-                <span className="absolute -top-2 -right-2 grid min-w-6 place-items-center rounded-full border-2 border-ink bg-yellow px-1 font-display text-[11px] leading-5 font-bold text-ink">
+                <span key={`b${bump}`} className="anim-badge-pop absolute -top-2 -right-2 grid min-w-6 place-items-center rounded-full border-2 border-ink bg-yellow px-1 font-display text-[11px] leading-5 font-bold text-ink">
                   {cartCount}
                 </span>
               )}
@@ -125,7 +130,7 @@ export function Navbar() {
           </div>
         </nav>
       </header>
-      <div className={cn("fixed inset-0 z-50 flex flex-col bg-cream transition-all duration-200 lg:hidden", open ? "visible opacity-100" : "invisible -translate-y-2 opacity-0")}>
+      <div className={cn("fixed inset-0 z-50 flex flex-col bg-cream lg:hidden", open ? "visible opacity-100 [transition:opacity_200ms,translate_200ms,visibility_0s]" : "invisible -translate-y-2 opacity-0 [transition:opacity_200ms,translate_200ms,visibility_0s_200ms]")}>
         <div className="flex h-16 items-center justify-between border-b-2 border-ink px-4">
           <Wordmark className="text-2xl" />
           <button type="button" onClick={() => setOpen(false)} aria-label="Tutup menu" className="grid size-11 place-items-center rounded-md border-2 border-ink bg-pink text-ink">
@@ -172,6 +177,7 @@ export function Navbar() {
 export function MobileTabBar() {
   const pathname = usePathname();
   const { cartCount, customer } = useStore();
+  const bump = useCartBump();
   const tabs = [
     { href: NAV.home.href, label: NAV.home.short, icon: Home, match: (p: string) => p === "/" },
     { href: NAV.restaurants.href, label: NAV.restaurants.short, icon: Store, match: (p: string) => p.startsWith("/restaurants") },
@@ -189,9 +195,11 @@ export function MobileTabBar() {
               <Link href={href} className={cn("relative flex h-full flex-col items-center justify-center gap-0.5 text-[10px] font-bold uppercase", active ? "text-pink-deep" : "text-ink/70")}>
                 {active && <span className="absolute inset-x-5 top-0 h-1 rounded-b bg-pink-deep" />}
                 <span className="relative">
-                  <Icon className="size-5" strokeWidth={active ? 2.6 : 2} />
+                  <span key={href === "/cart" ? bump : 0} className={cn("inline-block", href === "/cart" && bump > 0 && "anim-wiggle")}>
+                    <Icon className="size-5" strokeWidth={active ? 2.6 : 2} />
+                  </span>
                   {href === "/cart" && cartCount > 0 && (
-                    <span className="absolute -top-1.5 -right-2.5 grid min-w-4 place-items-center rounded-full border border-ink bg-yellow px-1 text-[10px] leading-4 text-ink">{cartCount}</span>
+                    <span key={`b${bump}`} className="anim-badge-pop absolute -top-1.5 -right-2.5 grid min-w-4 place-items-center rounded-full border border-ink bg-yellow px-1 text-[10px] leading-4 text-ink">{cartCount}</span>
                   )}
                 </span>
                 {label}

@@ -1,4 +1,11 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { Ban, Check, Clock, RotateCcw, X } from "lucide-react";
+import { DrawnCheck } from "@/components/motion";
+import { useLoopPause } from "@/lib/motion";
+import { localStore, newlyDone, readSeenSteps, writeSeenSteps } from "@/lib/motion-utils";
+import { useMounted } from "@/lib/use-mounted";
 import { cn, formatDate, formatDateTime, rupiah } from "@/lib/format";
 import { orderProgress, type EndKind } from "@/lib/order-progress";
 import type { Batch, Order } from "@/lib/types";
@@ -40,24 +47,33 @@ const END_STYLE: Record<EndKind, { dot: string; box: string; icon: typeof X }> =
   forfeited: { dot: "bg-red-600 text-white", box: "bg-red-50", icon: X },
 };
 
-export function OrderTimeline({ order, batch, nowIso, proofAnchor, compact }: { order: Order; batch?: Pick<Batch, "shoppingDate">; nowIso?: string | null; proofAnchor?: string; compact?: boolean }) {
+export function OrderTimeline({ order, batch, nowIso, proofAnchor, compact, animated }: { order: Order; batch?: Pick<Batch, "shoppingDate">; nowIso?: string | null; proofAnchor?: string; compact?: boolean; animated?: boolean }) {
   const progress = orderProgress(order, { shoppingDate: batch?.shoppingDate, nowIso });
   const { steps, end } = progress;
   const total = steps.length + (end ? 1 : 0);
+  const mounted = useMounted();
+  const loopRef = useLoopPause<HTMLOListElement>();
+  const [seen] = useState(() => (animated ? readSeenSteps(localStore(), order.id) : null));
+  const doneKey = steps.filter((s) => s.state === "done").map((s) => s.key).join(",");
+  useEffect(() => {
+    if (animated) writeSeenSteps(localStore(), order.id, doneKey ? doneKey.split(",") : []);
+  }, [animated, order.id, doneKey]);
+  const fresh = animated && mounted ? newlyDone(seen, doneKey ? doneKey.split(",") : []) : new Set<string>();
   return (
-    <ol data-testid="order-timeline" data-current={progress.current ?? ""} data-end={end?.kind ?? ""} className="relative">
+    <ol ref={loopRef} data-testid="order-timeline" data-current={progress.current ?? ""} data-end={end?.kind ?? ""} className="relative">
       {steps.map((s, i) => (
         <li key={s.key} data-testid="timeline-step" data-step={s.key} data-state={s.state} className={cn("relative flex gap-4", compact ? "pb-4" : "pb-6", i === total - 1 && "!pb-0")}>
-          {i < total - 1 && <span className={cn("absolute top-8 left-[15px] h-[calc(100%-2rem)] w-0.5", s.state === "done" ? "bg-ink" : "bg-ink/20")} />}
+          {i < total - 1 && <span className={cn("absolute top-8 left-[15px] h-[calc(100%-2rem)] w-0.5", s.state === "done" ? "bg-ink" : "bg-ink/20", fresh.has(s.key) && "anim-draw-y")} />}
           <span
             className={cn(
               "relative z-10 grid size-8 shrink-0 place-items-center rounded-full border-2 font-display text-xs font-bold",
               s.state === "done" && "border-ink bg-green text-ink",
               s.state === "current" && "border-ink bg-pink-strong text-ink shadow-hard-sm",
+              s.state === "current" && animated && "loop loop-pulse",
               s.state === "todo" && "border-ink/25 bg-cream text-ink/40",
             )}
           >
-            {s.state === "done" ? <Check className="size-4" strokeWidth={3} /> : i + 1}
+            {s.state === "done" ? fresh.has(s.key) ? <DrawnCheck className="size-4" /> : <Check className="size-4" strokeWidth={3} /> : i + 1}
           </span>
           <div className={cn("min-w-0 pt-1", s.state === "todo" && "text-ink/40")}>
             <p className="font-display font-bold">{s.title}</p>

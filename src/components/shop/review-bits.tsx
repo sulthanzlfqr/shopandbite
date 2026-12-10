@@ -4,9 +4,22 @@ import Image from "next/image";
 import { BadgeCheck, Star } from "lucide-react";
 import { cn, formatDate } from "@/lib/format";
 import { averageRating, REVIEW_BADGE } from "@/lib/reviews";
+import { CountUp } from "@/components/motion";
 import type { Review, ReviewStats } from "@/lib/types";
 
-export function Stars({ value, className }: { value: number; className?: string }) {
+export function Stars({ value, className, animate }: { value: number; className?: string; animate?: boolean }) {
+  if (animate) {
+    return (
+      <span className={cn("inline-flex gap-0.5", className)} role="img" aria-label={`${value} dari 5 bintang`}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <span key={n} className="relative inline-grid">
+            <Star className="size-4 text-ink/25" />
+            {n <= Math.round(value) && <Star className="reveal-item reveal-star absolute inset-0 size-4 fill-yellow text-ink" />}
+          </span>
+        ))}
+      </span>
+    );
+  }
   return (
     <span className={cn("inline-flex gap-0.5", className)} aria-label={`${value} dari 5 bintang`}>
       {[1, 2, 3, 4, 5].map((n) => (
@@ -44,14 +57,14 @@ export function ReviewCard({ review }: { review: Review }) {
   );
 }
 
-export function RatingSummary({ stats }: { stats: ReviewStats }) {
+export function RatingSummary({ stats, animate }: { stats: ReviewStats; animate?: boolean }) {
   const avg = averageRating(stats);
   return (
     <div className="flex items-center gap-4">
-      <p className="display text-6xl tabular-nums">{avg.toFixed(1)}</p>
+      <p data-testid="rating-average" className="display text-6xl tabular-nums">{animate ? <CountUp value={avg} decimals={1} /> : avg.toFixed(1)}</p>
       <div>
-        <Stars value={avg} className="[&_svg]:size-5" />
-        <p className="mt-1 text-sm text-ink/65">dari {stats.count} ulasan</p>
+        <Stars value={avg} animate={animate} className="[&_svg]:size-5" />
+        <p data-testid="rating-count" className="mt-1 text-sm text-ink/65">dari {animate ? <CountUp value={stats.count} /> : stats.count} ulasan</p>
       </div>
     </div>
   );

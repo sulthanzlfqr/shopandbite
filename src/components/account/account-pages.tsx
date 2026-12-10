@@ -36,6 +36,7 @@ import { useStore } from "@/lib/store";
 import type { Address, Order } from "@/lib/types";
 import { useWaLink } from "@/lib/use-wa";
 import { customerTemplateFor } from "@/lib/wa-templates";
+import { Celebrate, PageSkeleton } from "@/components/motion";
 
 function LoginGate({ next }: { next: string }) {
   return (
@@ -108,7 +109,7 @@ export function AccountPage() {
   const [phone, setPhone] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
 
-  if (!hydrated || !ordersReady) return <div className="h-[70vh]" />;
+  if (!hydrated || !ordersReady) return <PageSkeleton />;
   if (!customer) return <LoginGate next="/account" />;
 
   const mine = orders.filter((o) => o.customerId === customer.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -257,7 +258,7 @@ export function AccountOrdersPage() {
   const { customer, hydrated, ordersReady, orders } = useStore();
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("all");
   const [reorder, setReorder] = useState<Order | null>(null);
-  if (!hydrated || !ordersReady) return <div className="h-[70vh]" />;
+  if (!hydrated || !ordersReady) return <PageSkeleton />;
   if (!customer) return <LoginGate next="/account/orders" />;
 
   const mine = orders.filter((o) => o.customerId === customer.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -462,7 +463,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
   const found = customer ? orders.find((o) => o.id === id && o.customerId === customer.id) : undefined;
   const review = useOrderReviewed(id, found?.status === "completed");
   const nowIso = useNowIso();
-  if (!hydrated || !ordersReady) return <div className="h-[70vh]" />;
+  if (!hydrated || !ordersReady) return <PageSkeleton />;
   if (!customer) return <LoginGate next={`/account/orders/${id}`} />;
   const order = found;
   if (!order) {
@@ -485,6 +486,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
 
   return (
     <div className="mx-auto max-w-5xl px-4 pt-8 pb-28 sm:px-6 md:pb-20 lg:px-8">
+      <Celebrate orderId={order.id} />
       <Link href="/account/orders" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold hover:text-pink-deep">
         <ArrowLeft className="size-4" /> {NAV.orders.label}
       </Link>
@@ -564,7 +566,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
         <section className="space-y-5 rounded-xl border-2 border-ink bg-paper p-5 sm:p-6">
           <h2 className="font-display text-xl font-bold">Status pesanan</h2>
           <CancelRefundStatus order={order} nowIso={nowIso} />
-          <OrderTimeline order={order} batch={batch} nowIso={nowIso} proofAnchor="kirim-bukti" />
+          <OrderTimeline order={order} batch={batch} nowIso={nowIso} proofAnchor="kirim-bukti" animated />
         </section>
 
         <div className="space-y-6">

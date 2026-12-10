@@ -2,7 +2,7 @@ import { cn } from "@/lib/format";
 
 export function Wordmark({ className, light }: { className?: string; light?: boolean }) {
   return (
-    <span className={cn("inline-flex items-baseline gap-1 font-display leading-none font-bold tracking-tight uppercase", className)}>
+    <span className={cn("wordmark inline-flex items-baseline gap-1 font-display leading-none font-bold tracking-tight uppercase", className)}>
       <span className={light ? "text-cream" : "text-ink"}>Shop</span>
       <span className="font-sans text-[0.62em] font-extrabold tracking-normal text-pink-deep normal-case italic">and</span>
       <span className={light ? "text-cream" : "text-ink"}>Bite</span>
@@ -25,7 +25,7 @@ export function StampBadge({ className, text = "JASTIP BANDUNG · WE SHOP, YOU B
   const repeated = text.repeat(2);
   return (
     <div className={cn("grid size-32 place-items-center", className)} aria-hidden>
-      <svg viewBox="0 0 120 120" className="absolute inset-0 size-full animate-[spin_24s_linear_infinite] motion-reduce:animate-none">
+      <svg viewBox="0 0 120 120" className="loop loop-spin absolute inset-0 size-full">
         <defs>
           <path id="stamp-circle" d="M60,60 m-46,0 a46,46 0 1,1 92,0 a46,46 0 1,1 -92,0" />
         </defs>

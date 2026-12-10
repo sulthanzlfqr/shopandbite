@@ -16,12 +16,75 @@
   --color-cream-dark: #f7e6cc;
   --color-paper: #fffdf8;
 
-  --font-display: "Space Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk Variable", "Space Grotesk Fallback", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans Fallback", ui-sans-serif, system-ui, sans-serif;
 
   --shadow-hard: 4px 4px 0 0 #3d2e36;
   --shadow-hard-sm: 2px 2px 0 0 #3d2e36;
   --shadow-hard-pink: 4px 4px 0 0 #f28ab8;
+}
+
+:root {
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-drop: cubic-bezier(0.3, 1.35, 0.55, 1);
+  --dur-tap: 90ms;
+  --dur-press: 160ms;
+  --dur-ui: 240ms;
+  --dur-pop: 380ms;
+  --dur-enter: 600ms;
+  --dur-drop: 760ms;
+  --stagger: 80ms;
+}
+
+@font-face {
+  font-family: "Space Grotesk Fallback";
+  src: local("Arial"), local("ArialMT"), local("Helvetica"), local("Liberation Sans");
+  font-weight: 100 600;
+  size-adjust: 92.7%;
+  ascent-override: 105.7%;
+  descent-override: 31.3%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Space Grotesk Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Helvetica Bold"), local("Liberation Sans Bold");
+  font-weight: 700 900;
+  size-adjust: 92.7%;
+  ascent-override: 105.7%;
+  descent-override: 31.3%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Plus Jakarta Sans Fallback";
+  src: local("Arial"), local("ArialMT"), local("Helvetica"), local("Liberation Sans");
+  font-weight: 100 600;
+  size-adjust: 103.1%;
+  ascent-override: 100.9%;
+  descent-override: 21.3%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Plus Jakarta Sans Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Helvetica Bold"), local("Liberation Sans Bold");
+  font-weight: 700 900;
+  size-adjust: 99.3%;
+  ascent-override: 104.7%;
+  descent-override: 22.2%;
+  line-gap-override: 0%;
+}
+
+@property --bite {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@layer base {
+  :where(a, button, summary, label, [role="button"], [tabindex]):focus-visible {
+    outline: 3px solid var(--color-pink-deep);
+    outline-offset: 2px;
+  }
 }
 
 html {
@@ -43,16 +106,40 @@ body {
 }
 
 @utility btn {
-  @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-md border-2 border-ink px-5 font-display text-sm font-bold tracking-wide uppercase transition-all duration-150 select-none active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:cursor-not-allowed disabled:opacity-40 disabled:active:translate-x-0 disabled:active:translate-y-0;
+  @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-md border-2 border-ink px-5 font-display text-sm font-bold tracking-wide uppercase select-none disabled:cursor-not-allowed disabled:opacity-40;
+  transition-property: translate, box-shadow, background-color, color, opacity;
+  transition-duration: var(--dur-press);
+  transition-timing-function: var(--ease-pop);
+  &:active:not(:disabled) {
+    translate: 2px 2px;
+    box-shadow: none;
+  }
+  &:focus-visible {
+    outline: 3px solid var(--color-pink-deep);
+    outline-offset: 3px;
+  }
+}
+@utility btn-press {
+  &:hover:not(:disabled) {
+    @media (hover: hover) {
+      translate: -2px -2px;
+      box-shadow: 6px 6px 0 0 var(--color-ink);
+    }
+  }
+  &:active:not(:disabled) {
+    translate: 4px 4px;
+    box-shadow: 0 0 0 0 var(--color-ink);
+    transition-duration: var(--dur-tap);
+  }
 }
 @utility btn-primary {
-  @apply btn bg-pink-strong text-ink shadow-hard hover:bg-pink;
+  @apply btn btn-press bg-pink-strong text-ink shadow-hard hover:bg-pink;
 }
 @utility btn-dark {
-  @apply btn bg-yellow text-ink shadow-hard hover:bg-yellow-strong;
+  @apply btn btn-press bg-yellow text-ink shadow-hard hover:bg-yellow-strong;
 }
 @utility btn-ghost {
-  @apply btn bg-paper text-ink shadow-hard hover:bg-white;
+  @apply btn btn-press bg-paper text-ink shadow-hard hover:bg-white;
 }
 @utility btn-sm {
   @apply min-h-10 px-3 text-xs;
@@ -88,6 +175,12 @@ body {
 
 .marquee {
   animation: marquee 28s linear infinite;
+}
+
+.marquee-wrap:hover .marquee,
+.marquee-wrap:active .marquee,
+.marquee-wrap:focus-within .marquee {
+  animation-play-state: paused;
 }
 
 @keyframes marquee {
@@ -129,12 +222,521 @@ body {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .marquee {
-    animation: none;
+@utility card-lift {
+  transition-property: translate, rotate, box-shadow;
+  transition-duration: var(--dur-ui);
+  transition-timing-function: var(--ease-pop);
+  &:hover {
+    @media (hover: hover) {
+      translate: 0 -4px;
+      box-shadow: 6px 8px 0 0 var(--color-ink);
+    }
   }
+  &:active {
+    translate: 2px 2px;
+    box-shadow: 2px 2px 0 0 var(--color-ink);
+    transition-duration: var(--dur-tap);
+  }
+}
+
+@utility card-tilt {
+  transition-property: translate, rotate, box-shadow;
+  transition-duration: var(--dur-ui);
+  transition-timing-function: var(--ease-pop);
+  &:hover {
+    @media (hover: hover) {
+      z-index: 10;
+      rotate: -1.5deg;
+      translate: 0 -3px;
+      box-shadow: 5px 5px 0 0 var(--color-ink);
+    }
+  }
+  &:active {
+    rotate: 0deg;
+    translate: 0 0;
+    box-shadow: none;
+  }
+}
+
+@utility arrow-corner {
+  transition: translate var(--dur-ui) var(--ease-pop);
+  :where(.group):hover & {
+    @media (hover: hover) {
+      translate: 4px -4px;
+    }
+  }
+}
+
+@utility anim-word {
+  animation: pop-word var(--dur-pop) var(--ease-pop) both;
+}
+@utility anim-stamp {
+  animation: stamp 560ms var(--ease-out) both;
+}
+@utility anim-rise {
+  animation: rise var(--dur-pop) var(--ease-pop) both;
+}
+@utility anim-pop-in {
+  animation: pop-in var(--dur-ui) var(--ease-pop) both;
+}
+@utility anim-fade-in {
+  animation: fade-in var(--dur-ui) var(--ease-out) both;
+}
+@utility anim-sheet-up {
+  animation: sheet-up var(--dur-pop) var(--ease-out) both;
+}
+@utility anim-pop-scale {
+  animation: pop-scale var(--dur-ui) var(--ease-pop) both;
+}
+@utility anim-slide-left {
+  animation: slide-left var(--dur-pop) var(--ease-out) both;
+}
+@utility anim-toast-in {
+  animation: toast-in var(--dur-pop) var(--ease-pop) both;
+}
+@utility anim-wiggle {
+  animation: wiggle 520ms var(--ease-out) both;
+  transform-origin: 50% 20%;
+}
+@utility anim-badge-pop {
+  animation: badge-pop 420ms var(--ease-pop) both;
+}
+@utility anim-roll-up {
+  animation: roll-up var(--dur-ui) var(--ease-pop) both;
+}
+@utility anim-roll-down {
+  animation: roll-down var(--dur-ui) var(--ease-pop) both;
+}
+@utility anim-flip {
+  animation: flip var(--dur-pop) var(--ease-pop) both;
+  transform-origin: 50% 50%;
+  backface-visibility: hidden;
+}
+@utility anim-bounce-once {
+  animation: bounce-once 760ms var(--ease-out) both;
+}
+@utility anim-draw-check {
+  stroke-dasharray: 1;
+  animation: draw-check 420ms var(--ease-out) 120ms both;
+}
+@utility anim-draw-y {
+  transform-origin: 50% 0;
+  animation: draw-y var(--dur-pop) var(--ease-out) both;
+}
+@utility anim-flash {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--color-yellow);
+    mix-blend-mode: multiply;
+    pointer-events: none;
+    opacity: 0;
+    animation: flash 1300ms var(--ease-out) both;
+  }
+}
+
+.loop-spin {
+  animation: spin 24s linear infinite;
+}
+.loop-ping {
+  animation: live-ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+.loop-pulse {
+  animation: pulse-soft 1.8s ease-in-out infinite;
+}
+.polaroid {
+  animation:
+    drop var(--dur-drop) var(--ease-drop) var(--drop-delay, 0ms) both,
+    float var(--float-dur, 5s) ease-in-out var(--float-delay, 1.2s) infinite;
+}
+
+[data-offscreen] .loop,
+.loop[data-offscreen] {
+  animation-play-state: paused;
+}
+html[data-tab="hidden"] *,
+html[data-tab="hidden"] *::before,
+html[data-tab="hidden"] *::after {
+  animation-play-state: paused !important;
+}
+
+.reveal-item[data-reveal="hidden"] {
+  opacity: 0;
+}
+.reveal-item[data-reveal="in"] {
+  animation: reveal var(--dur-enter) var(--ease-out) backwards;
+  animation-delay: calc(min(var(--i, 0), 10) * var(--stagger) + var(--d, 0ms));
+}
+.reveal-line {
+  --d: 140ms;
+}
+.reveal-line[data-reveal="hidden"] {
+  opacity: 1;
+  scale: 0;
+}
+.reveal-line[data-reveal="in"] {
+  animation-name: draw-line;
+  animation-duration: var(--dur-pop);
+}
+.reveal-star[data-reveal="hidden"] {
+  opacity: 0;
+}
+.reveal-star[data-reveal="in"] {
+  animation-name: star-pop;
+  animation-duration: var(--dur-pop);
+  animation-timing-function: var(--ease-pop);
+  --d: 200ms;
+}
+
+.flip-cell {
+  display: inline-grid;
+  overflow: hidden;
+  perspective: 240px;
+}
+.roll-cell {
+  display: inline-grid;
+  overflow: hidden;
+}
+
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--color-pink-soft);
+  border: 2px solid rgba(61, 46, 54, 0.1);
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 253, 248, 0.85) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+.toast-shell {
+  transition:
+    opacity var(--dur-ui) var(--ease-out),
+    visibility 0s linear var(--dur-ui);
+}
+.toast-shell[data-open="true"] {
+  transition:
+    opacity var(--dur-press) var(--ease-out),
+    visibility 0s;
+}
+
+.wordmark {
+  --bite: 0px;
+  transition: --bite var(--dur-ui) var(--ease-pop);
+}
+.wordmark:hover,
+a:hover > .wordmark,
+a:focus-visible > .wordmark {
+  --bite: 0.42em;
+}
+.bite-word {
+  -webkit-mask-image:
+    radial-gradient(circle at 100% 0, transparent var(--bite), #000 var(--bite)),
+    radial-gradient(circle at calc(100% - 0.42em) -0.1em, transparent calc(var(--bite) * 0.55), #000 calc(var(--bite) * 0.55));
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle at 100% 0, transparent var(--bite), #000 var(--bite)),
+    radial-gradient(circle at calc(100% - 0.42em) -0.1em, transparent calc(var(--bite) * 0.55), #000 calc(var(--bite) * 0.55));
+  mask-composite: intersect;
+}
+.bite-dot {
+  -webkit-mask-image: radial-gradient(circle at 100% 0, transparent calc(var(--bite) * 0.4), #000 calc(var(--bite) * 0.4));
+  mask-image: radial-gradient(circle at 100% 0, transparent calc(var(--bite) * 0.4), #000 calc(var(--bite) * 0.4));
+}
+
+@keyframes pop-word {
+  0% {
+    opacity: 0;
+    transform: translateY(0.35em) scale(0.6);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-0.04em) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes stamp {
+  0% {
+    opacity: 0;
+    transform: scale(1.9) rotate(-10deg);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(0.92) rotate(4deg);
+  }
+  65% {
+    transform: scale(1.05) rotate(-3deg);
+  }
+  82% {
+    transform: scale(0.99) rotate(1.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(48px);
+  }
+}
+@keyframes pop-scale {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.94);
+  }
+}
+@keyframes slide-left {
+  from {
+    opacity: 0;
+    transform: translateX(48px);
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-28px) scale(0.94);
+  }
+}
+@keyframes wiggle {
+  0%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: rotate(-16deg) scale(1.1);
+  }
+  40% {
+    transform: rotate(13deg) scale(1.1);
+  }
+  60% {
+    transform: rotate(-8deg);
+  }
+  80% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes badge-pop {
+  0% {
+    transform: scale(0.6);
+  }
+  45% {
+    transform: scale(1.35) translateY(-3px);
+  }
+  70% {
+    transform: scale(0.92);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes roll-up {
+  from {
+    opacity: 0;
+    transform: translateY(70%);
+  }
+}
+@keyframes roll-down {
+  from {
+    opacity: 0;
+    transform: translateY(-70%);
+  }
+}
+@keyframes flip {
+  from {
+    opacity: 0.2;
+    transform: rotateX(-90deg);
+  }
+}
+@keyframes bounce-once {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translateY(-18px) scale(1.04, 0.96);
+  }
+  45% {
+    transform: translateY(0) scale(1.06, 0.92);
+  }
+  65% {
+    transform: translateY(-7px);
+  }
+  82% {
+    transform: translateY(0) scale(1.02, 0.98);
+  }
+}
+@keyframes draw-check {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes draw-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes draw-line {
+  from {
+    scale: 0;
+  }
+}
+@keyframes flash {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.85;
+  }
+  45% {
+    opacity: 0.3;
+  }
+  65% {
+    opacity: 0.6;
+  }
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.97);
+  }
+}
+@keyframes star-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.2) rotate(-50deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.25) rotate(8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-115%) rotate(-12deg) scale(1.04);
+  }
+  12% {
+    opacity: 1;
+  }
+  68% {
+    transform: translateY(3%) rotate(2.5deg);
+  }
+  84% {
+    transform: translateY(-1.5%) rotate(-1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -7px;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes live-ping {
+  0% {
+    opacity: 0.65;
+    transform: scale(1);
+  }
+  75%,
+  100% {
+    opacity: 0;
+    transform: scale(2.2);
+  }
+}
+@keyframes pulse-soft {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: scale(1.12);
+  }
+}
+@keyframes shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
+  .animate-spin {
+    animation-duration: 1s !important;
+    animation-iteration-count: infinite !important;
+  }
+  [class*="anim-"],
+  [class*="anim-"]::after,
+  .polaroid,
+  .marquee,
+  .loop-spin,
+  .loop-ping,
+  .loop-pulse,
+  .skeleton::after {
+    animation: none !important;
+  }
+  .reveal-item[data-reveal] {
+    opacity: 1;
+    scale: none;
+    animation: none !important;
   }
 }
 
