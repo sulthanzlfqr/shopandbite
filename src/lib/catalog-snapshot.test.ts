@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import {
@@ -17,8 +17,12 @@ import {
   patchPublicCatalog,
   patchPublicRequests,
   patchPublicReviews,
+  isSnapshotStale,
   SNAPSHOT_CHUNK_CHARS,
+  snapshotFullAt,
   snapshotMeta,
+  splitChunks,
+  timeMs,
 } from "./catalog-snapshot";
 
 const ROOT = path.resolve(__dirname, "../..");
@@ -151,7 +155,7 @@ describe("daftar perubahan katalog", () => {
 describe("pembaca katalog memakai snapshot", () => {
   it("public-data membaca snapshot, bukan koleksi", () => {
     const data = read("src/lib/server/public-data.ts");
-    assert.match(data, /loadSnapshot\(adminDb\(\), key\)/);
+    assert.match(data, /loadSnapshot\(adminDb\(\), key, \{ route: /);
     assert.doesNotMatch(data, /collection\("(restaurants|products|batches|reviews|restaurantRequests|queuePlaces)"\)/);
   });
 
@@ -169,5 +173,107 @@ describe("pembaca katalog memakai snapshot", () => {
       assert.doesNotMatch(src, /expireTags\(/, r);
       assert.equal((src.match(/catalogChanged\(/g) ?? []).length, 1, r);
     }
+  });
+});
+
+describe("umur snapshot", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const now = Date.UTC(2026, 11, 10, 9, 0, 0);
+
+  it("timeMs menerima ms, detik, Timestamp, ISO, dan Date", () => {
+    assert.equal(timeMs(now), now);
+    assert.equal(timeMs(now / 1000), now);
+    assert.equal(timeMs(String(now)), now);
+    assert.equal(timeMs({ toMillis: () => now }), now);
+    assert.equal(timeMs({ seconds: now / 1000, nanoseconds: 0 }), now);
+    assert.equal(timeMs({ _seconds: now / 1000, _nanoseconds: 0 }), now);
+    assert.equal(timeMs(new Date(now).toISOString()), now);
+    assert.equal(timeMs("2026-12-10T16:00:00+07:00"), now);
+    assert.equal(timeMs(new Date(now)), now);
+    for (const bad of [undefined, null, 0, -5, Number.NaN, "", "kemarin", {}, []]) assert.equal(timeMs(bad), 0, String(bad));
+  });
+
+  it("fullAt yang gak ada jatuh ke builtAt, bukan dianggap 0", () => {
+    assert.equal(snapshotFullAt({ fullAt: now }), now);
+    assert.equal(snapshotFullAt({ builtAt: new Date(now).toISOString() }), now);
+    assert.equal(snapshotFullAt({ fullAt: "rusak", builtAt: new Date(now).toISOString() }), now);
+    assert.equal(snapshotFullAt({}), 0);
+    assert.equal(snapshotFullAt(undefined), 0);
+  });
+
+  it("basi tepat setelah 24 jam, gak tergantung zona waktu, detik dihitung benar", () => {
+    assert.equal(isSnapshotStale(now - DAY + 1000, DAY, now), false);
+    assert.equal(isSnapshotStale(now - DAY, DAY, now), true);
+    assert.equal(isSnapshotStale(timeMs((now - 60_000) / 1000), DAY, now), false);
+    assert.equal(isSnapshotStale(timeMs("2026-12-10T15:00:00+07:00"), DAY, now), false);
+    assert.equal(isSnapshotStale(0, DAY, now), true);
+    assert.equal(isSnapshotStale(now * 1000, DAY, now), true);
+    assert.equal(isSnapshotStale(now + 5 * 60_000, DAY, now), false);
+  });
+});
+
+describe("pemecahan dokumen snapshot", () => {
+  it("gak memotong pasangan surrogate emoji di batas bagian", () => {
+    const json = "a".repeat(9) + "\u{1F35C}" + "b".repeat(5);
+    const parts = splitChunks(json, 10);
+    assert.equal(parts.join(""), json);
+    for (const p of parts) {
+      const last = p.charCodeAt(p.length - 1);
+      assert.ok(!(last >= 0xd800 && last <= 0xdbff), JSON.stringify(p));
+    }
+  });
+
+  it("emoji tepat di batas SNAPSHOT_CHUNK_CHARS tetap utuh setelah decode", () => {
+    const name = "x".repeat(SNAPSHOT_CHUNK_CHARS - 10) + "\u{1F35C}".repeat(10);
+    const payload = { restaurants: [{ id: "r1", name }] };
+    const docs = encodeSnapshot(payload, 1, "t");
+    for (const d of docs) assert.doesNotMatch(d.data, /[\ud800-\udbff]$/);
+    const back = decodeSnapshot<typeof payload>(docs[0], docs.slice(1));
+    assert.equal(back?.payload.restaurants[0].name, name);
+  });
+});
+
+const FULL_COLLECTION = /\.collection\(\s*["'](products|restaurants)["']\s*\)(?!\s*\.(doc|where)\(|\s*\.orderBy\([^)]*\)\s*\.limit\()/;
+const CLIENT_FULL_COLLECTION = /collection\(\s*[A-Za-z_().]+\s*,\s*["'](products|restaurants)["']\s*\)/g;
+
+function walk(dir: string, out: string[] = []) {
+  for (const name of readdirSync(path.join(ROOT, dir))) {
+    const rel = path.join(dir, name);
+    if (statSync(path.join(ROOT, rel)).isDirectory()) walk(rel, out);
+    else if (/\.(ts|tsx)$/.test(name) && !/\.test\.tsx?$/.test(name)) out.push(rel);
+  }
+  return out;
+}
+
+describe("baca seluruh koleksi produk/resto", () => {
+  it("di src cuma terjadi di loadCatalog snapshot (server)", () => {
+    const hits = walk("src").filter((f) => FULL_COLLECTION.test(read(f).replace(/\s+/g, " ")));
+    assert.deepEqual(hits.map((f) => f.replace(/\\/g, "/")), ["src/lib/catalog-snapshot-store.ts"]);
+    const store = read("src/lib/catalog-snapshot-store.ts");
+    const fn = store.slice(store.indexOf("async function loadCatalog"), store.indexOf("async function loadReviews"));
+    assert.match(fn, /noteFullRead\(ctx\.reason, ctx\.route\)/);
+    assert.equal((store.match(/db\.collection\("products"\)\)/g) ?? []).length, 1);
+  });
+
+  it("halaman dan provider admin gak query seluruh koleksi produk/resto", () => {
+    const files = [...walk("src/app/admin"), ...walk("src/components/admin"), ...walk("src/lib/data"), "src/lib/admin-provider.tsx"];
+    for (const f of files) {
+      const src = read(f);
+      for (const m of src.matchAll(CLIENT_FULL_COLLECTION)) {
+        const around = src.slice(Math.max(0, (m.index ?? 0) - 20), (m.index ?? 0) + m[0].length + 40);
+        assert.match(around, /query\([^)]*collection\([^)]*\)\s*,\s*where\(/, `${f}: ${around}`);
+      }
+    }
+  });
+
+  it("client admin minta snapshot dibuat lewat ensure, bukan rebuild paksa", () => {
+    const src = read("src/lib/data/catalog.ts");
+    assert.match(src, /tags: \["catalog"\], ensure: true/);
+  });
+
+  it("import menu gak baca seluruh koleksi resto lagi", () => {
+    const src = read("src/lib/server/menu-import.ts");
+    assert.doesNotMatch(src, /tx\.get\(db\.collection\("restaurants"\)\)/);
+    assert.match(src, /loadSnapshot\(db, "public"/);
   });
 });

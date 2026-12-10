@@ -14,7 +14,7 @@ async function postHandler(request: Request) {
   if ("error" in place) return jsonError(400, place.error);
   const ref = db.collection("queuePlaces").doc();
   await ref.set({ ...place, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
-  await catalogChanged({ queuePlaces: true });
+  await catalogChanged({ queuePlaces: true }, { route: "/api/admin/queue-places" });
   return Response.json({ id: ref.id }, { status: 201 });
 }
 

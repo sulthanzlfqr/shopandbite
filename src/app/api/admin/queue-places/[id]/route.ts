@@ -25,7 +25,7 @@ async function putHandler(request: Request, ctx: RouteContext<"/api/admin/queue-
   const place = await validatePlaceBody(db, await readJson(request));
   if ("error" in place) return jsonError(400, place.error);
   await ref.set({ ...place, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-  await catalogChanged({ queuePlaces: true });
+  await catalogChanged({ queuePlaces: true }, { route: "/api/admin/queue-places/[id]" });
   return Response.json({ ok: true });
 }
 
@@ -33,7 +33,7 @@ async function deleteHandler(request: Request, ctx: RouteContext<"/api/admin/que
   const g = await guard(request, ctx);
   if ("denied" in g) return g.denied;
   await adminDb().collection("queuePlaces").doc(g.id).delete();
-  await catalogChanged({ queuePlaces: true });
+  await catalogChanged({ queuePlaces: true }, { route: "/api/admin/queue-places/[id]" });
   return Response.json({ ok: true });
 }
 

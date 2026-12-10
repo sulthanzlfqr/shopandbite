@@ -15,7 +15,7 @@ async function postHandler(request: Request) {
   try {
     const result = await undoLastMenuImport(adminDb(), body.restaurantId, token.email ?? token.uid);
     const { changes, ...rest } = result;
-    await catalogChanged(changes);
+    await catalogChanged(changes, { route: "/api/admin/menu-import/undo" });
     return Response.json({ ok: true, ...rest });
   } catch (err) {
     if (err instanceof HttpError) return jsonError(err.status, err.message);

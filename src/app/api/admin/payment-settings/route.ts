@@ -101,7 +101,7 @@ async function patchHandler(request: Request) {
     const oldKey = qrisKeyFromUrl(before);
     if (oldKey) await deleteObject(publicBucket(), oldKey);
   }
-  await catalogChanged({ settings: true });
+  await catalogChanged({ settings: true }, { route: "/api/admin/payment-settings" });
   return Response.json({ ok: true });
 }
 

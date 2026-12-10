@@ -12,6 +12,7 @@ import { DadakanSettingsPanel, PrioritasSettingsPanel } from "@/components/admin
 import { useStore } from "@/lib/store";
 import { TestOrdersSettingsPanel } from "@/components/admin/test-order-tools";
 import { StatsStartSettingsPanel } from "@/components/admin/stats-settings";
+import { SystemHealthPanel } from "@/components/admin/system-health";
 
 export default function SettingsPage() {
   const { paymentRecipientNames, savePaymentRecipients, notify } = useStore();
@@ -76,6 +77,7 @@ export default function SettingsPage() {
       <NotificationSettings />
       <StatsStartSettingsPanel />
       <TestOrdersSettingsPanel />
+      <SystemHealthPanel />
     </>
   );
 }

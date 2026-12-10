@@ -60,7 +60,7 @@ export function useAdminCatalog(enabled: boolean, notify: (message: string) => v
         if (!s.exists()) {
           if (requested) return;
           requested = true;
-          apiFetch<{ version?: number }>("/api/admin/revalidate", "POST", { tags: ["catalog"] }).catch((err) => {
+          apiFetch<{ version?: number }>("/api/admin/revalidate", "POST", { tags: ["catalog"], ensure: true }).catch((err) => {
             setSnap((cur) => cur ?? { catalog: EMPTY_CATALOG, version: 0 });
             notifyRef.current(firestoreErrorMessage(err, "Gagal memuat data katalog"));
           });

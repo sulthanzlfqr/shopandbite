@@ -31,17 +31,58 @@ export function partId(key: SnapshotKey, index: number) {
   return index === 0 ? key : `${key}~${index}`;
 }
 
+export function splitChunks(json: string, size = SNAPSHOT_CHUNK_CHARS) {
+  const out: string[] = [];
+  let start = 0;
+  while (start < json.length) {
+    let end = Math.min(start + size, json.length);
+    const last = json.charCodeAt(end - 1);
+    if (end < json.length && end - start > 1 && last >= 0xd800 && last <= 0xdbff) end--;
+    out.push(json.slice(start, end));
+    start = end;
+  }
+  return out.length ? out : [""];
+}
+
 export function partCount(json: string) {
-  return Math.max(1, Math.ceil(json.length / SNAPSHOT_CHUNK_CHARS));
+  return splitChunks(json).length;
 }
 
 export function encodeSnapshot(payload: unknown, version: number, builtAt: string): SnapshotDoc[] {
-  const json = JSON.stringify(payload);
-  const parts = partCount(json);
-  return Array.from({ length: parts }, (_, index) => {
-    const data = json.slice(index * SNAPSHOT_CHUNK_CHARS, (index + 1) * SNAPSHOT_CHUNK_CHARS);
-    return index === 0 ? { schema: SNAPSHOT_SCHEMA, version, index, data, parts, builtAt } : { schema: SNAPSHOT_SCHEMA, version, index, data };
-  });
+  const chunks = splitChunks(JSON.stringify(payload));
+  const parts = chunks.length;
+  return chunks.map((data, index) => (index === 0 ? { schema: SNAPSHOT_SCHEMA, version, index, data, parts, builtAt } : { schema: SNAPSHOT_SCHEMA, version, index, data }));
+}
+
+const SECONDS_CUTOFF = 1e11;
+const FUTURE_SLACK_MS = 60 * 60 * 1000;
+
+export function timeMs(value: unknown): number {
+  if (typeof value === "number") return Number.isFinite(value) && value > 0 ? (value < SECONDS_CUTOFF ? value * 1000 : value) : 0;
+  if (typeof value === "string") {
+    if (/^\d+(\.\d+)?$/.test(value.trim())) return timeMs(Number(value));
+    const t = Date.parse(value);
+    return Number.isFinite(t) ? t : 0;
+  }
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : 0;
+  if (value && typeof value === "object") {
+    const v = value as { toMillis?: unknown; seconds?: unknown; _seconds?: unknown; nanoseconds?: unknown; _nanoseconds?: unknown };
+    if (typeof v.toMillis === "function") return timeMs((v.toMillis as () => number).call(value));
+    const seconds = typeof v.seconds === "number" ? v.seconds : typeof v._seconds === "number" ? v._seconds : null;
+    const nanos = typeof v.nanoseconds === "number" ? v.nanoseconds : typeof v._nanoseconds === "number" ? v._nanoseconds : 0;
+    if (seconds !== null) return timeMs(seconds * 1000 + Math.floor(nanos / 1e6));
+  }
+  return 0;
+}
+
+export function snapshotFullAt(main: Record<string, unknown> | undefined): number {
+  return timeMs(main?.fullAt) || timeMs(main?.builtAt);
+}
+
+export function isSnapshotStale(fullAt: number, maxAgeMs: number, now = Date.now()) {
+  if (!fullAt) return true;
+  if (fullAt > now + FUTURE_SLACK_MS) return true;
+  return now - fullAt >= maxAgeMs;
 }
 
 function isSnapshotDoc(value: unknown): value is SnapshotDoc {

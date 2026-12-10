@@ -26,7 +26,7 @@ const FALLBACK: { [K in SnapshotKey]: SnapshotPayload[K] } = {
 
 async function snapshot<K extends SnapshotKey>(key: K, life: typeof NORMAL_LIFE): Promise<SnapshotPayload[K]> {
   try {
-    const value = await buildMemo(`snapshot-${key}`, () => loadSnapshot(adminDb(), key));
+    const value = await buildMemo(`snapshot-${key}`, () => loadSnapshot(adminDb(), key, { route: `public-data:${key}` }));
     cacheLife(life);
     return value;
   } catch (err) {
