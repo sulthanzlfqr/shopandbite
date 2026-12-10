@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { firestore } from "@/lib/firebase/client";
 import { firestoreErrorMessage, tsToLocal } from "@/lib/data/convert";
+import { isLegacyInvite } from "@/lib/invite-admin";
 import { reviewFromDoc } from "@/lib/review-doc";
 import type { Review, ReviewInvite, ReviewNameStyle, Voucher } from "@/lib/types";
 
@@ -58,7 +59,7 @@ const toInvite = (id: string, d: Record<string, unknown>): ReviewInvite => {
   const exp = d.expiresAt as { toMillis?: () => number } | undefined;
   const ms = typeof exp?.toMillis === "function" ? exp.toMillis() : 0;
   const status = d.status === "used" || d.status === "revoked" ? d.status : ms <= Date.now() ? "expired" : "active";
-  return { id, label: String(d.label ?? ""), status, createdAt: tsToLocal(d.createdAt), expiresAt: tsToLocal(d.expiresAt), usedAt: d.usedAt ? tsToLocal(d.usedAt) : undefined };
+  return { id, label: String(d.label ?? ""), status, createdAt: tsToLocal(d.createdAt), expiresAt: tsToLocal(d.expiresAt), usedAt: d.usedAt ? tsToLocal(d.usedAt) : undefined, legacy: isLegacyInvite(d) };
 };
 
 export const useAdminVouchers = (enabled: boolean) => useCollection("vouchers", enabled, toVoucher);

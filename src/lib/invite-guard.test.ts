@@ -12,8 +12,10 @@ const INVITE_COLLECTIONS = /["'`](reviewInvites|inviteClaims)["'`]/;
 const READ_ONLY_SCRIPTS = ["inspect-invites.ts", "check-review-dates.ts"];
 
 const TOKEN_FILES = [
-  "src/app/(shop)/ulasan/[token]/page.tsx",
-  "src/app/(shop)/ulasan/[token]/layout.tsx",
+  "src/app/(shop)/u/[token]/page.tsx",
+  "src/app/(shop)/u/[token]/layout.tsx",
+  "src/app/(shop)/ulasan/[token]/route.ts",
+  "src/lib/server/invite-view.ts",
   "src/app/api/reviews/invite/route.ts",
   "src/app/api/reviews/route.ts",
   "src/app/api/admin/review-invites/route.ts",
@@ -32,9 +34,13 @@ describe("data token undangan gak pernah di-cache", () => {
     }
   });
 
-  it("token dibaca di client lewat POST, bukan dirender ke shell statis", () => {
-    const page = read("src/app/(shop)/ulasan/[token]/page.tsx");
-    assert.doesNotMatch(page, /reviewInvites|adminDb|inviteIdFromToken/);
+  it("token divalidasi di server per request lewat Admin SDK, bukan dari shell statis", () => {
+    const page = read("src/app/(shop)/u/[token]/page.tsx");
+    assert.match(page, /await Promise\.all\(\[params, headers\(\)\]\)/);
+    assert.match(page, /<Suspense/);
+    const view = read("src/lib/server/invite-view.ts");
+    assert.match(view, /adminDb\(\)\.collection\("reviewInvites"\)\.doc\(hashInviteToken\(token\)\)\.get\(\)/);
+    assert.match(view, /normalizeInviteToken\(raw\)/);
     assert.match(read("src/components/shop/invite-review-page.tsx"), /apiFetch<Check>\("\/api\/reviews\/invite", "POST"/);
   });
 

@@ -1,8 +1,19 @@
 import { createHash, randomBytes } from "node:crypto";
-import { TOKEN_PATTERN } from "./reviews";
+import { normalizeInviteToken } from "./reviews";
 
-export function generateInviteToken() {
-  return randomBytes(32).toString("base64url");
+export const TOKEN_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+export const TOKEN_LENGTH = 22;
+
+export function generateInviteToken(length = TOKEN_LENGTH) {
+  let out = "";
+  while (out.length < length) {
+    for (const byte of randomBytes(length * 2)) {
+      if (byte >= 248) continue;
+      out += TOKEN_ALPHABET[byte % TOKEN_ALPHABET.length];
+      if (out.length === length) break;
+    }
+  }
+  return out;
 }
 
 export function hashInviteToken(token: string) {
@@ -10,7 +21,8 @@ export function hashInviteToken(token: string) {
 }
 
 export function inviteIdFromToken(raw: unknown) {
-  return typeof raw === "string" && TOKEN_PATTERN.test(raw) ? hashInviteToken(raw) : null;
+  const token = normalizeInviteToken(raw);
+  return token ? hashInviteToken(token) : null;
 }
 
 export const INVITE_ID_PATTERN = /^[a-f0-9]{64}$/;

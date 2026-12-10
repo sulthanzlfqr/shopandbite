@@ -27,7 +27,7 @@ npm start
 
 ## Routes
 
-Customer: `/`, `/restaurants`, `/restaurants/[slug]`, `/cart`, `/checkout`, `/payment?order=ID`, `/login`, `/account`, `/account/orders`, `/account/orders/[id]`, `/track`, `/request`, `/ulasan`, `/ulasan/[token]`
+Customer: `/`, `/restaurants`, `/restaurants/[slug]`, `/cart`, `/checkout`, `/payment?order=ID`, `/login`, `/account`, `/account/orders`, `/account/orders/[id]`, `/track`, `/request`, `/ulasan`, `/u/[token]` (link undangan; `/ulasan/[token]` lama redirect ke sini)
 
 Owner: `/admin/login` (password bebas, min. 4 karakter), `/admin/dashboard`, `/admin/orders`, `/admin/restaurants`, `/admin/menu`, `/admin/batches`, `/admin/shopping-list`, `/admin/finance`, `/admin/vouchers`, `/admin/requests`, `/admin/reviews`
 
@@ -94,8 +94,17 @@ Koleksi Firestore yang dipakai server (gak bisa diakses dari client): `paymentRe
 
 - **Request resto** (`/request`): request disimpan di `restaurantRequests/ig_<username>`, jadi satu username IG cuma bisa punya satu request. Request baru berstatus `review` dan baru tampil setelah dipublish admin di `/admin/requests`. Vote disimpan di `restaurantRequests/<id>/votes/<uid>`, dan `voteCount` diubah dalam transaksi yang sama. Maksimal 3 request per user per 24 jam.
 - **Voucher** (`/admin/vouchers`): cuma motong fee jastip, harga produk gak kena. Dicek di `/api/vouchers/check` (maks 10 percobaan per 10 menit per user). Kalau lolos, order dan pemakaian voucher ditulis dalam satu transaksi di `/api/orders`, jadi kuota gak bisa kelebihan. Kuota balik kalau order dibatalkan (setujui pembatalan, atau status diubah ke `cancelled`). Snapshot voucher disimpan di `orders/<id>.voucher`.
-- **Ulasan**: dari pesanan selesai (badge "Pesanan terverifikasi") atau dari link undangan `/ulasan/<token>` (badge "Pelanggan setia"). Link dibuat di `/admin/reviews`. Yang disimpan di server cuma hash SHA-256 token-nya, jadi link cuma bisa disalin sesaat setelah dibuat. Ulasan baru berstatus `pending`, dan admin cuma bisa publish, sembunyikan (wajib alasan), atau balas. Foto disimpan di R2 private `review-photos/`, lalu baru disalin ke bucket publik `reviews/` waktu dipublish. Rata-rata rating ada di `stats/reviews`.
+- **Ulasan**: dari pesanan selesai (badge "Pesanan terverifikasi") atau dari link undangan `/u/<token>` (badge "Pelanggan setia"). Link dibuat di `/admin/reviews`. Yang disimpan di server cuma hash SHA-256 token-nya, jadi link cuma bisa disalin sesaat setelah dibuat. Detail link undangan ada di bagian berikut. Ulasan baru berstatus `pending`, dan admin cuma bisa publish, sembunyikan (wajib alasan), atau balas. Foto disimpan di R2 private `review-photos/`, lalu baru disalin ke bucket publik `reviews/` waktu dipublish. Rata-rata rating ada di `stats/reviews`.
 - Query ulasan publik butuh index komposit `reviews (status, publishedAt desc)` di `firestore.indexes.json`. Deploy pakai `firebase deploy --only firestore:indexes`.
+
+### Link undangan ulasan
+
+- `SITE_URL` (server only, dibaca saat runtime, bukan di-inline saat build): domain production tanpa garis miring di akhir, contoh `https://shopandbite.vercel.app`. Link undangan dibentuk di server dari env ini. Kalau kosong, server pakai host request asal https dan sama dengan domain production Vercel (`VERCEL_PROJECT_PRODUCTION_URL`). Link ditolak dibuat kalau alamatnya localhost, IP, http, atau alamat preview Vercel, dan `/admin/reviews` menampilkan peringatan. Setelah mengubah `SITE_URL` di Vercel, redeploy.
+- Token baru: 22 karakter base62 (`A–Z a–z 0–9`, lebih dari 128 bit), tanpa tanda baca, jadi gak terpotong di WhatsApp. Link: `https://<domain>/u/<token>`. Dokumen baru punya `format: "v2"`; dokumen tanpa field itu ditandai **Format lama** di admin.
+- Halaman `/u/<token>` memvalidasi token di server (Admin SDK, tanpa cache) dan menampilkan state valid/belum login, sudah dipakai, kedaluwarsa, dicabut, atau gak ketemu tanpa perlu JavaScript. Spasi, karakter tak terlihat, dan tanda baca di ujung token dibuang sebelum hashing.
+- Admin: tombol **Tes buka link**, **Cabut**, **Cabut semua yang belum dipakai**, **Buat ulang link** (cabut yang lama, buat token baru dengan label sama), dan **Buat ulang semua link format lama** (maksimal 100 per klik).
+- `npx tsx scripts/inspect-invites.ts --dry-run`: read-only, menghitung undangan per status dan per format (lama/baru).
+- `ALLOW_LOCAL_SITE_URL=1` cuma untuk E2E emulator (link `http://127.0.0.1`). Jangan diisi di Vercel.
 
 ## Notifikasi admin (Telegram)
 
@@ -105,7 +114,7 @@ Env (server only, kecuali `NEXT_PUBLIC_SITE_URL`):
 
 - `TELEGRAM_BOT_TOKEN`: token bot dari @BotFather.
 - `TELEGRAM_CHAT_IDS`: satu atau lebih chat ID, pisah koma (contoh `123456789,-1001234567890`).
-- `NEXT_PUBLIC_SITE_URL`: base URL website tanpa garis miring di akhir (contoh `https://shopandbite.com`), dipakai buat link ke halaman admin di pesan.
+- `NEXT_PUBLIC_SITE_URL`: base URL website tanpa garis miring di akhir (contoh `https://shopandbite.vercel.app`), dipakai buat link ke halaman admin di pesan.
 
 Kalau token atau chat ID kosong, notifikasi dilewati tanpa error. Kalau Telegram error atau gak merespons dalam 5 detik, proses utama tetap jalan (order tetap tersimpan), cuma ada log singkat tanpa data pribadi.
 

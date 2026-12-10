@@ -1,3 +1,4 @@
+import { isLegacyInvite } from "../invite-admin";
 import { inviteState, parseInviteDoc } from "../reviews";
 
 const ID_PATTERN = /^[a-f0-9]{64}$/;
@@ -9,6 +10,8 @@ export type InviteSummary = {
   total: number;
   stored: Record<string, number>;
   effective: Record<string, number>;
+  byFormat: { lama: number; baru: number };
+  effectiveByFormat: Record<string, { lama: number; baru: number }>;
   badId: number;
   missingExpiry: number;
   usedWithoutReview: number;
@@ -28,6 +31,8 @@ function ms(v: unknown) {
 export function summarizeInvites(invites: InviteRow[], claims: ClaimRow[], reviewIds: string[], nowMs: number): InviteSummary {
   const stored: Record<string, number> = {};
   const effective: Record<string, number> = {};
+  const byFormat = { lama: 0, baru: 0 };
+  const effectiveByFormat: Record<string, { lama: number; baru: number }> = {};
   const reviews = new Set(reviewIds);
   const inviteIds = new Set(invites.map((i) => i.id));
   let badId = 0;
@@ -44,6 +49,10 @@ export function summarizeInvites(invites: InviteRow[], claims: ClaimRow[], revie
     stored[raw] = (stored[raw] ?? 0) + 1;
     const state = inviteState(parseInviteDoc(data), nowMs);
     effective[state] = (effective[state] ?? 0) + 1;
+    const format = isLegacyInvite(data) ? "lama" : "baru";
+    byFormat[format]++;
+    effectiveByFormat[state] ??= { lama: 0, baru: 0 };
+    effectiveByFormat[state][format]++;
     if (!ID_PATTERN.test(id)) badId++;
     const exp = data.expiresAt as { toMillis?: unknown } | undefined;
     if (typeof exp?.toMillis !== "function") missingExpiry++;
@@ -54,6 +63,8 @@ export function summarizeInvites(invites: InviteRow[], claims: ClaimRow[], revie
     total: invites.length,
     stored,
     effective,
+    byFormat,
+    effectiveByFormat,
     badId,
     missingExpiry,
     usedWithoutReview,
@@ -75,6 +86,10 @@ export function formatInviteSummary(s: InviteSummary) {
   for (const [k, v] of Object.entries(s.stored).sort()) lines.push(`  ${k}: ${v}`);
   lines.push("Status efektif (yang dilihat customer):");
   for (const [k, v] of Object.entries(s.effective).sort()) lines.push(`  ${k}: ${v}`);
+  lines.push(`Format link: lama ${s.byFormat.lama}, baru ${s.byFormat.baru}`, "Status efektif per format (lama / baru):");
+  for (const [k, v] of Object.entries(s.effectiveByFormat).sort()) lines.push(`  ${k}: ${v.lama} / ${v.baru}`);
+  const reissue = (s.effectiveByFormat.active?.lama ?? 0) + (s.effectiveByFormat.expired?.lama ?? 0);
+  lines.push(`Format lama yang bisa dibuat ulang (belum dipakai/dicabut): ${reissue}`);
   lines.push(
     `ID dokumen bukan hash sha256: ${s.badId}`,
     `Tanpa expiresAt yang valid: ${s.missingExpiry}`,
