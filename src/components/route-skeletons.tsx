@@ -4,22 +4,6 @@ export function RouteSkeleton() {
   return <PageSkeleton testId="route-loading" />;
 }
 
-export function RestaurantListSkeleton() {
-  return (
-    <div role="status" aria-busy="true" data-testid="route-loading" className="mx-auto max-w-7xl px-4 pt-8 pb-16 sm:px-6 lg:px-8">
-      <span className="sr-only">Memuat...</span>
-      <Skeleton className="h-3.5 w-28 rounded-full" />
-      <Skeleton className="mt-4 h-12 w-2/3 max-w-md" />
-      <Skeleton className="mt-6 h-12 max-w-xl rounded-xl" />
-      <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {Array.from({ length: 6 }, (_, i) => (
-          <Skeleton key={i} className="h-64 rounded-xl" />
-        ))}
-      </div>
-    </div>
-  );
-}
-
 export function RestaurantDetailSkeleton() {
   return (
     <div role="status" aria-busy="true" data-testid="route-loading">

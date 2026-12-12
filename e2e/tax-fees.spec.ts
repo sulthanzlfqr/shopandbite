@@ -125,7 +125,7 @@ test("override yang menutupi grup terdeteksi di admin, Pakai tarif grup, pratinj
     await expect.poll(async () => (await ref.get()).data()?.feeOverride ?? null, { timeout: 30_000 }).toBeNull();
 
     await admin.goto("/admin/restaurants");
-    await admin.locator("li, tr").filter({ hasText: RESTO.name }).getByRole("button", { name: "Edit" }).first().click();
+    await admin.locator("article").filter({ hasText: RESTO.name }).getByRole("button", { name: "Edit" }).first().click();
     await expect(admin.getByTestId("fee-tier-preview").first()).toHaveText("Pratinjau: 1–3 cup: Rp15.000/cup, 4+ cup: Rp10.000/cup");
     await admin.context().close();
 
