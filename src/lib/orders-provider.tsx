@@ -1,10 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { collection, onSnapshot, orderBy, query, where } from "firebase/firestore";
-import { firestore } from "./firebase/client";
 import { firestoreErrorMessage } from "./data/convert";
-import { orderFromDoc, type OrderDoc } from "./data/order-doc";
 import { useBaseStore } from "./store";
 import { OrdersContext } from "./store-context";
 import type { Order } from "./types";
@@ -17,15 +14,23 @@ export function CustomerOrdersProvider({ children }: { children: React.ReactNode
 
   useEffect(() => {
     if (!key || key === "guest" || !uid) return;
-    const q = query(collection(firestore(), "orders"), where("customerId", "==", uid), orderBy("createdAt", "desc"));
-    return onSnapshot(
-      q,
-      (snap) => setState({ key, orders: snap.docs.map((d) => orderFromDoc(d.id, d.data({ serverTimestamps: "estimate" }) as OrderDoc)) }),
-      (err) => {
-        setState({ key, orders: [] });
-        notify(firestoreErrorMessage(err, "Gagal memuat pesanan"));
-      },
-    );
+    let off: (() => void) | undefined;
+    let cancelled = false;
+    const fail = (err: unknown) => {
+      setState({ key, orders: [] });
+      notify(firestoreErrorMessage(err, "Gagal memuat pesanan"));
+    };
+    import("./data/customer-orders")
+      .then(({ watchCustomerOrders }) => {
+        if (!cancelled) off = watchCustomerOrders(uid, (orders) => setState({ key, orders }), fail);
+      })
+      .catch((err) => {
+        if (!cancelled) fail(err);
+      });
+    return () => {
+      cancelled = true;
+      off?.();
+    };
   }, [key, uid, notify]);
 
   const value = useMemo(

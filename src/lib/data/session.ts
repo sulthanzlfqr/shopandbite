@@ -1,71 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { onIdTokenChanged, type User } from "firebase/auth";
-import { collection, deleteField, doc, getDoc, onSnapshot, serverTimestamp, setDoc, writeBatch } from "firebase/firestore";
-import { authProvider, toAuthUser, type AuthUser } from "@/lib/auth";
-import { firebaseAuth, firestore } from "@/lib/firebase/client";
-import { firestoreErrorMessage, tsMillis, tsToLocal } from "@/lib/data/convert";
-import { loginSignature, parseLoginStamp, shouldTouchLogin } from "@/lib/login-touch";
+import { toAuthUser, type AuthUser } from "@/lib/auth-user";
+import { firestoreErrorMessage, tsToLocal } from "@/lib/data/convert";
 import type { Address, Customer } from "@/lib/types";
+import type { Profile } from "./session-store";
 
 type SessionState = { user: AuthUser | null; admin: boolean; authReady: boolean };
-type Profile = { name?: string; phone?: string; createdAt?: unknown };
 type Keyed<T> = { uid: string; data: T };
 
-const PROFILE_KEYS = ["name", "phone"] as const;
+const loadAuth = () => import("./session-auth");
+const loadStore = () => import("./session-store");
 
-function readStamp(key: string) {
-  try {
-    return parseLoginStamp(window.localStorage.getItem(key));
-  } catch {
-    return null;
-  }
-}
+const ID_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
-function writeStamp(key: string, value: { at: number; sig: string }) {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {}
-}
-
-async function ensureCustomer(u: User) {
-  const user = toAuthUser(u);
-  const key = `snb:login:${u.uid}`;
-  const sig = loginSignature(user.email, user.photoURL);
-  const now = Date.now();
-  if (!shouldTouchLogin(readStamp(key), sig, now)) return;
-  const db = firestore();
-  const ref = doc(db, "customers", u.uid);
-  const snap = await getDoc(ref);
-  if (snap.exists()) {
-    await setDoc(ref, { email: user.email, photoURL: user.photoURL, lastLoginAt: serverTimestamp() }, { merge: true });
-  } else {
-    await setDoc(ref, {
-      name: user.displayName,
-      email: user.email,
-      photoURL: user.photoURL,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-      lastLoginAt: serverTimestamp(),
-    });
-  }
-  writeStamp(key, { at: now, sig });
-}
-
-function addressData(a: Address) {
-  return {
-    label: a.label,
-    recipientName: a.recipientName,
-    phone: a.phone,
-    address: a.address,
-    province: a.province,
-    city: a.city,
-    district: a.district,
-    postalCode: a.postalCode,
-    instructions: a.instructions ?? "",
-    isDefault: a.isDefault,
-  };
+function newDocId() {
+  const bytes = new Uint8Array(20);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => ID_CHARS[b % ID_CHARS.length]).join("");
 }
 
 export function useSession(notify: (message: string) => void) {
@@ -76,7 +28,11 @@ export function useSession(notify: (message: string) => void) {
   const uid = session.user?.uid ?? null;
 
   useEffect(() => {
-    return onIdTokenChanged(firebaseAuth(), async (u) => {
+    let off: (() => void) | undefined;
+    let cancelled = false;
+    loadAuth().then(({ watchIdToken }) => {
+      if (cancelled) return;
+      off = watchIdToken(async (u) => {
       if (!u) {
         setSession({ user: null, admin: false, authReady: true });
         return;
@@ -88,39 +44,47 @@ export function useSession(notify: (message: string) => void) {
         admin = (await u.getIdTokenResult()).claims.admin === true;
       } catch {}
       setSession({ user, admin, authReady: true });
+      });
+    }).catch(() => {
+      if (!cancelled) setSession({ user: null, admin: false, authReady: true });
     });
+    return () => {
+      cancelled = true;
+      off?.();
+    };
   }, []);
 
   useEffect(() => {
     if (!uid) return;
-    const current = firebaseAuth().currentUser;
-    if (current && current.uid === uid) ensureCustomer(current).catch(() => {});
-    const db = firestore();
-    const offProfile = onSnapshot(
-      doc(db, "customers", uid),
-      (snap) => setProfile({ uid, data: snap.exists() ? (snap.data() as Profile) : null }),
-      (err) => {
+    let off: (() => void) | undefined;
+    let cancelled = false;
+    Promise.all([loadAuth(), loadStore()])
+      .then(([{ currentUser }, store]) => {
+        if (cancelled) return;
+        const current = currentUser();
+        if (current && current.uid === uid) store.ensureCustomer(current).catch(() => {});
+        off = store.watchCustomer(uid, {
+          profile: (data) => setProfile({ uid, data }),
+          addresses: (data) => setAddresses({ uid, data }),
+          profileError: (err) => {
+            setProfile({ uid, data: null });
+            notify(firestoreErrorMessage(err, "Gagal memuat profil"));
+          },
+          addressesError: (err) => {
+            setAddresses({ uid, data: [] });
+            notify(firestoreErrorMessage(err, "Gagal memuat alamat"));
+          },
+        });
+      })
+      .catch((err) => {
+        if (cancelled) return;
         setProfile({ uid, data: null });
-        notify(firestoreErrorMessage(err, "Gagal memuat profil"));
-      },
-    );
-    const offAddresses = onSnapshot(
-      collection(db, "customers", uid, "addresses"),
-      (snap) => {
-        const list = snap.docs
-          .map((d) => ({ id: d.id, createdAt: d.data({ serverTimestamps: "estimate" }).createdAt, data: d.data() }))
-          .sort((a, b) => tsMillis(a.createdAt) - tsMillis(b.createdAt))
-          .map(({ id, data }) => ({ ...(data as Omit<Address, "id">), id }) as Address);
-        setAddresses({ uid, data: list });
-      },
-      (err) => {
         setAddresses({ uid, data: [] });
-        notify(firestoreErrorMessage(err, "Gagal memuat alamat"));
-      },
-    );
+        notify(firestoreErrorMessage(err, "Gagal memuat profil"));
+      });
     return () => {
-      offProfile();
-      offAddresses();
+      cancelled = true;
+      off?.();
     };
   }, [uid, notify]);
 
@@ -150,9 +114,9 @@ export function useSession(notify: (message: string) => void) {
   const updateProfile = useCallback(
     (patch: Partial<Pick<Customer, "name" | "phone">>) => {
       if (!uid) return;
-      const data: Record<string, unknown> = { updatedAt: serverTimestamp() };
-      for (const k of PROFILE_KEYS) if (k in patch) data[k] = patch[k] ? patch[k] : deleteField();
-      setDoc(doc(firestore(), "customers", uid), data, { merge: true }).catch(fail("Gagal menyimpan profil"));
+      loadStore()
+        .then((store) => store.writeProfile(uid, patch))
+        .catch(fail("Gagal menyimpan profil"));
     },
     [uid, fail],
   );
@@ -160,26 +124,16 @@ export function useSession(notify: (message: string) => void) {
   const saveAddress = useCallback(
     (address: Address): Address => {
       if (!uid) return address;
-      const db = firestore();
-      const col = collection(db, "customers", uid, "addresses");
-      const ref = address.id ? doc(col, address.id) : doc(col);
-      const final: Address = { ...address, id: ref.id };
+      const final: Address = { ...address, id: address.id || newDocId() };
       const current = addressesRef.current;
       const exists = current.some((a) => a.id === final.id);
       let list = exists ? current.map((a) => (a.id === final.id ? final : a)) : [...current, final];
       if (list.length === 1) list = list.map((a) => ({ ...a, isDefault: true }));
       else if (final.isDefault) list = list.map((a) => ({ ...a, isDefault: a.id === final.id }));
       if (!list.some((a) => a.isDefault)) list = list.map((a, i) => ({ ...a, isDefault: i === 0 }));
-      const batch = writeBatch(db);
-      for (const a of list) {
-        if (a.id === final.id) {
-          batch.set(ref, { ...addressData(a), ...(exists ? {} : { createdAt: serverTimestamp() }), updatedAt: serverTimestamp() }, { merge: true });
-        } else {
-          const before = current.find((x) => x.id === a.id);
-          if (before && before.isDefault !== a.isDefault) batch.update(doc(col, a.id), { isDefault: a.isDefault, updatedAt: serverTimestamp() });
-        }
-      }
-      batch.commit().catch(fail("Gagal menyimpan alamat"));
+      loadStore()
+        .then((store) => store.writeAddresses(uid, final, exists, list, current))
+        .catch(fail("Gagal menyimpan alamat"));
       return list.find((a) => a.id === final.id) ?? final;
     },
     [uid, fail],
@@ -188,15 +142,10 @@ export function useSession(notify: (message: string) => void) {
   const deleteAddress = useCallback(
     (id: string) => {
       if (!uid) return;
-      const db = firestore();
-      const col = collection(db, "customers", uid, "addresses");
       const current = addressesRef.current;
-      const removed = current.find((a) => a.id === id);
-      const rest = current.filter((a) => a.id !== id);
-      const batch = writeBatch(db);
-      batch.delete(doc(col, id));
-      if (removed?.isDefault && rest.length && !rest.some((a) => a.isDefault)) batch.update(doc(col, rest[0].id), { isDefault: true, updatedAt: serverTimestamp() });
-      batch.commit().catch(fail("Gagal menghapus alamat"));
+      loadStore()
+        .then((store) => store.removeAddress(uid, id, current))
+        .catch(fail("Gagal menghapus alamat"));
     },
     [uid, fail],
   );
@@ -204,20 +153,16 @@ export function useSession(notify: (message: string) => void) {
   const setDefaultAddress = useCallback(
     (id: string) => {
       if (!uid) return;
-      const db = firestore();
-      const col = collection(db, "customers", uid, "addresses");
-      const batch = writeBatch(db);
-      for (const a of addressesRef.current) {
-        const next = a.id === id;
-        if (a.isDefault !== next) batch.update(doc(col, a.id), { isDefault: next, updatedAt: serverTimestamp() });
-      }
-      batch.commit().catch(fail("Gagal mengubah alamat utama"));
+      const current = addressesRef.current;
+      loadStore()
+        .then((store) => store.writeDefaultAddress(uid, id, current))
+        .catch(fail("Gagal mengubah alamat utama"));
     },
     [uid, fail],
   );
 
   const refreshClaims = useCallback(async () => {
-    const u = firebaseAuth().currentUser;
+    const u = (await loadAuth()).currentUser();
     if (!u) return false;
     const admin = (await u.getIdTokenResult(true)).claims.admin === true;
     setSession({ user: toAuthUser(u), admin, authReady: true });
@@ -225,6 +170,7 @@ export function useSession(notify: (message: string) => void) {
   }, []);
 
   const signOut = useCallback(async () => {
+    const { authProvider } = await import("@/lib/auth");
     await authProvider.signOut();
   }, []);
 

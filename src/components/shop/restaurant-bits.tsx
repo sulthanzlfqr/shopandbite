@@ -1,7 +1,6 @@
 "use client";
 
 import { flexibleOrdering } from "@/lib/payment-settings";
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ModifierModal } from "@/components/shop/modifier-modal";
 import { selectionLabel } from "@/lib/modifiers";
@@ -9,6 +8,7 @@ import { ArrowUpRight, Check, Clock, MapPin, Minus, Plus } from "lucide-react";
 import { RollingNumber } from "@/components/motion";
 import { InstagramIcon } from "@/components/brand";
 import { FoodImage } from "@/components/food-image";
+import { IntentLink } from "@/components/shop/intent-link";
 import { AvailabilityBadge } from "@/components/ui";
 import { getAvailability, isPurchasable, productAvailabilityView } from "@/lib/availability";
 import { groupCardFee } from "@/lib/fees";
@@ -69,9 +69,8 @@ export function RestaurantCard({ restaurant, compact }: { restaurant: Restaurant
   const idleLabel = restaurantBatchLabel(useBatchState());
 
   return (
-    <Link
+    <IntentLink
       href={`/restaurants/${restaurant.slug}`}
-      prefetch={false}
       className="group card-lift flex h-full flex-col overflow-hidden rounded-xl border-2 border-ink bg-paper shadow-hard"
     >
       <div className="relative">
@@ -116,7 +115,7 @@ export function RestaurantCard({ restaurant, compact }: { restaurant: Restaurant
           </div>
         )}
       </div>
-    </Link>
+    </IntentLink>
   );
 }
 

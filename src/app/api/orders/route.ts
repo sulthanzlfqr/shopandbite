@@ -49,15 +49,20 @@ async function postHandler(request: Request) {
   if ("error" in input) return jsonError(400, input.error);
 
   const db = adminDb();
-  const settings = await loadPaymentSettings(db);
-  if (!paymentMethodAllowed(input.paymentMethod, settings)) return jsonError(400, "Metode pembayaran ini lagi gak tersedia. Pilih transfer bank atau QRIS yang ada ya.");
-  const now = new Date();
   const dadakan = input.orderType === "dadakan";
   const prioritas = input.orderType === "prioritas";
-  let batch: Batch | null = null;
   const batchRef = dadakan || prioritas ? null : db.collection("batches").doc(input.batchId);
-  if (batchRef) {
-    const batchSnap = await batchRef.get();
+  const addressRef = input.delivery === "courier" && input.addressId ? db.collection("customers").doc(token.uid).collection("addresses").doc(input.addressId) : null;
+  const [settings, batchSnap, productSnaps, addressSnap] = await Promise.all([
+    loadPaymentSettings(db),
+    batchRef ? batchRef.get() : null,
+    db.getAll(...input.items.map((i) => db.collection("products").doc(i.productId))),
+    addressRef ? addressRef.get() : null,
+  ]);
+  if (!paymentMethodAllowed(input.paymentMethod, settings)) return jsonError(400, "Metode pembayaran ini lagi gak tersedia. Pilih transfer bank atau QRIS yang ada ya.");
+  const now = new Date();
+  let batch: Batch | null = null;
+  if (batchSnap) {
     if (!batchSnap.exists) return jsonError(409, "Batch ini gak ditemukan. Pilih batch lain ya.");
     batch = plainDoc<Batch>(batchSnap.id, batchSnap.data() ?? {});
     const early = batchOrderBlock(batch);
@@ -70,7 +75,6 @@ async function postHandler(request: Request) {
     if (dateError) return jsonError(settings.dadakan.acceptDadakan ? 400 : 409, dateError);
   }
 
-  const productSnaps = await db.getAll(...input.items.map((i) => db.collection("products").doc(i.productId)));
   const products: Product[] = [];
   for (const snap of productSnaps) {
     if (!snap.exists) return jsonError(409, "Ada menu yang udah gak tersedia. Cek keranjangmu ya.");
@@ -89,8 +93,8 @@ async function postHandler(request: Request) {
   if (hours?.closed.length) return jsonError(409, closedMessage(hours.closed));
 
   let address: OrderAddressSnapshot | null = null;
-  if (input.delivery === "courier" && input.addressId) {
-    const snap = await db.collection("customers").doc(token.uid).collection("addresses").doc(input.addressId).get();
+  if (addressSnap) {
+    const snap = addressSnap;
     if (!snap.exists) return jsonError(400, "Alamat pengiriman gak ditemukan. Pilih ulang alamatnya ya.");
     const a = snap.data() as Address;
     address = {

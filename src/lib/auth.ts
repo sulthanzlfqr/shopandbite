@@ -1,25 +1,12 @@
-import { GoogleAuthProvider, signInWithPopup, signOut as firebaseSignOut, type User } from "firebase/auth";
-import { firebaseAuth } from "@/lib/firebase/client";
+import { GoogleAuthProvider, signInWithPopup, signOut as firebaseSignOut } from "firebase/auth";
+import { firebaseAuth } from "@/lib/firebase/app";
+import { toAuthUser, type AuthUser } from "@/lib/auth-user";
 
-export type AuthUser = {
-  uid: string;
-  displayName: string;
-  email: string;
-  photoURL: string;
-};
+export { toAuthUser, type AuthUser } from "@/lib/auth-user";
 
 export interface AuthProvider {
   signInWithGoogle(): Promise<AuthUser>;
   signOut(): Promise<void>;
-}
-
-export function toAuthUser(user: User): AuthUser {
-  return {
-    uid: user.uid,
-    displayName: user.displayName?.trim() || user.email?.split("@")[0] || "Pelanggan",
-    email: (user.email ?? "").toLowerCase(),
-    photoURL: user.photoURL ?? "",
-  };
 }
 
 export const firebaseGoogleAuth: AuthProvider = {
