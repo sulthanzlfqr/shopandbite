@@ -1,6 +1,6 @@
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { withDeadline } from "@/lib/deadline";
+import { DeadlineError, isDeadlineError, withDeadline } from "@/lib/deadline";
 
 export const BUILD_PHASE = "phase-production-build";
 export const LOAD_MS = 8_000;
@@ -13,7 +13,7 @@ export function isBuildPhase() {
   return process.env.NEXT_PHASE === BUILD_PHASE;
 }
 
-type Stored<T> = { ok: true; value: T } | { ok: false; error: string };
+type Stored<T> = { ok: true; value: T } | { ok: false; error: string; deadline?: { label: string; ms: number } };
 
 export type MemoOptions = { dir?: string; loadMs?: number; waitMs?: number; lockStaleMs?: number; now?: () => number };
 
@@ -78,6 +78,7 @@ export async function buildMemo<T>(key: string, load: () => Promise<T>, opts: Me
   const lock = `${file}.lock`;
   const unwrap = (s: Stored<T>) => {
     if (s.ok) return s.value;
+    if (s.deadline) throw new DeadlineError(s.deadline.label, s.deadline.ms);
     throw new Error(s.error);
   };
   const ready = readStored<T>(file, now());
@@ -88,7 +89,7 @@ export async function buildMemo<T>(key: string, load: () => Promise<T>, opts: Me
       writeStored(file, { ok: true, value });
       return value;
     } catch (err) {
-      writeStored(file, { ok: false, error: err instanceof Error ? err.message : String(err) });
+      writeStored(file, { ok: false, error: err instanceof Error ? err.message : String(err), ...(isDeadlineError(err) ? { deadline: { label: err.label, ms: err.ms } } : {}) });
       throw err;
     } finally {
       try {

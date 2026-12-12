@@ -122,7 +122,7 @@ describe("lock build-memo gak bisa ditunggu tanpa batas", () => {
       return never<number>();
     };
     await assert.rejects(buildMemo("snapshot-requests", load, { dir, loadMs: 50 }), isDeadlineError);
-    await assert.rejects(buildMemo("snapshot-requests", load, { dir, loadMs: 50 }), /melewati batas/);
+    await assert.rejects(buildMemo("snapshot-requests", load, { dir, loadMs: 50 }), isDeadlineError);
     assert.equal(calls, 1);
     rmSync(dir, { recursive: true, force: true });
   });
