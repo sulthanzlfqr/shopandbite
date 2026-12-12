@@ -149,6 +149,25 @@ describe("setiap jenis perubahan menaikkan versi tepat satu", () => {
     }
   });
 
+  it("grup biaya jasa bertingkat: feeGroups resto dan feeGroupId produk ikut snapshot dan patch", async () => {
+    const cup = { id: "cup", name: "Cup", unit: "cup", tiers: [{ minQty: 1, amount: 15000 }, { minQty: 4, amount: 10000 }] };
+    await db.doc("restaurants/r1").update({ feeGroups: [cup] });
+    await db.doc("products/p1").update({ feeGroupId: "cup", feeOverride: null });
+    await patchCatalogSnapshot(db, { restaurants: ["r1"], products: ["p1"] });
+    let payload = (await readSnapshot(db, "public"))!.payload;
+    assert.deepEqual(payload.restaurants.find((r) => r.id === "r1")!.feeGroups, [cup]);
+    assert.equal(payload.products.find((p) => p.id === "p1")!.feeGroupId, "cup");
+    const tiers = [{ minQty: 1, amount: 15000 }, { minQty: 3, amount: 9000 }];
+    await db.doc("restaurants/r1").update({ feeGroups: [{ ...cup, tiers }] });
+    await db.doc("products/p2").update({ restaurantId: "r1", feeGroupId: "cup" });
+    await patchCatalogSnapshot(db, { restaurants: ["r1"], products: ["p2"] });
+    payload = (await readSnapshot(db, "public"))!.payload;
+    assert.deepEqual(payload.restaurants.find((r) => r.id === "r1")!.feeGroups?.[0].tiers, tiers);
+    assert.deepEqual(payload.products.map((p) => p.feeGroupId), ["cup", "cup"]);
+    const rebuilt = await rebuildSnapshot(db, "public");
+    assert.deepEqual(rebuilt.payload.restaurants.find((r) => r.id === "r1")!.feeGroups?.[0].tiers, tiers);
+  });
+
   it("perubahan massal di atas batas jadi satu rebuild, tetap satu versi", async () => {
     const ids = Array.from({ length: SNAPSHOT_PATCH_LIMIT + 1 }, (_, i) => `x${i}`);
     const res = await patchCatalogSnapshot(db, { products: ids });

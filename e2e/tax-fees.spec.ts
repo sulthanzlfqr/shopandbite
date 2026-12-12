@@ -5,6 +5,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import { customer } from "./helpers";
 import { checkout, customerPage, ownerPage } from "./flows";
 import { E2E } from "./env";
+import { resyncCatalog } from "./catalog-sync";
 
 const WIDTHS = [360, 390, 430];
 const SHOTS = process.env.E2E_SHOTS_DIR;
@@ -103,4 +104,48 @@ test("PPN dan grup biaya jasa bertingkat di kartu menu, cart, checkout, dan deta
   });
   await admin.context().close();
   await page.context().close();
+});
+
+test("override yang menutupi grup terdeteksi di admin, Pakai tarif grup, pratinjau tingkatan, dan kartu menu ikut tier keranjang", async ({ browser }, info) => {
+  test.skip(info.project.name !== "mobile", "cuma dicek di project mobile");
+  test.setTimeout(300_000);
+  const VANILLA = { id: "roti-merak-09", name: "Susu Merak Vanilla" };
+  const ref = db().collection("products").doc(VANILLA.id);
+  await ref.update({ feeGroupId: GROUP.id, feeOverride: { amount: 15000, unit: "cup" }, jastipFee: 15000, feeUnit: "cup" });
+  await resyncCatalog();
+  try {
+    const admin = await ownerPage(browser, { width: 390, height: 844 });
+    await admin.goto(`/admin/menu?restaurant=${RESTO.id}`);
+    const warning = admin.getByTestId("fee-override-warning");
+    await expect(warning).toContainText("Override menutupi grup biaya jasa", { timeout: 30_000 });
+    const card = admin.getByTestId("menu-card").filter({ hasText: VANILLA.name });
+    await expect(card.getByTestId("fee-override-shadow")).toBeVisible();
+    await card.getByRole("button", { name: "Pakai tarif grup" }).click();
+    await expect(warning).toHaveCount(0, { timeout: 30_000 });
+    await expect.poll(async () => (await ref.get()).data()?.feeOverride ?? null, { timeout: 30_000 }).toBeNull();
+
+    await admin.goto("/admin/restaurants");
+    await admin.locator("li, tr").filter({ hasText: RESTO.name }).getByRole("button", { name: "Edit" }).first().click();
+    await expect(admin.getByTestId("fee-tier-preview").first()).toHaveText("Pratinjau: 1–3 cup: Rp15.000/cup, 4+ cup: Rp10.000/cup");
+    await admin.context().close();
+
+    const page = await customerPage(browser, { width: 390, height: 844 }, customer("tier"));
+    await page.goto(`/restaurants/${RESTO.slug}`);
+    const vanilla = page.locator("article").filter({ hasText: VANILLA.name }).first();
+    const kopi = page.locator("article").filter({ hasText: RESTO.drink }).first();
+    await expect(vanilla.getByTestId("card-fee")).toContainText("mulai 4 cup", { timeout: 30_000 });
+    await vanilla.getByRole("button", { name: /Tambah/ }).first().click();
+    await vanilla.getByRole("button", { name: "Tambah" }).click();
+    await kopi.getByRole("button", { name: /Tambah/ }).first().click();
+    await expect(vanilla.getByTestId("card-fee-hint")).toHaveText(/Tambah 1 cup lagi, biaya jasa jadi Rp\s?10\.000\/cup/);
+    await kopi.getByRole("button", { name: "Tambah" }).click();
+    await expect(vanilla.getByTestId("card-fee")).toContainText(/Biaya jasa Rp\s?10\.000\/cup \(4 cup Cup di keranjang\)/);
+    await expect(vanilla.getByTestId("card-fee-hint")).toHaveCount(0);
+    await page.goto("/cart");
+    await expect(page.getByText(/Cup: 4 cup · biaya jasa Rp\s?10\.000\/cup/).first()).toBeVisible({ timeout: 30_000 });
+    await page.context().close();
+  } finally {
+    await ref.update({ feeGroupId: null, feeOverride: null, jastipFee: 5000, feeUnit: "cup" });
+    await resyncCatalog();
+  }
 });

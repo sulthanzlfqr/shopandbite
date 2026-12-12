@@ -5,7 +5,7 @@ import { ModifierEditor } from "@/components/admin/modifier-editor";
 import { validateModifierGroups } from "@/lib/modifiers";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { FileJson, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { AlertTriangle, FileJson, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Modal, PageHeader } from "@/components/admin/admin-shell";
 import { ImageCropUpload, useImageSession } from "@/components/admin/image-crop-upload";
 import { FoodImage } from "@/components/food-image";
@@ -16,7 +16,7 @@ import { AvailabilityBadge, EmptyState } from "@/components/ui";
 import { productAvailabilityView } from "@/lib/availability";
 import { flexibleOrdering } from "@/lib/payment-settings";
 import { batchHasRestaurant } from "@/lib/batch-availability";
-import { FEE_UNITS, feeGroupOf, formatFee, groupTierText, resolveFee, restaurantFee, validFeeGroup } from "@/lib/fees";
+import { FEE_UNITS, feeGroupOf, formatFee, groupTierText, overrideShadowsGroup, resolveFee, restaurantFee, validFeeGroup } from "@/lib/fees";
 import { cn, rupiah, slugify } from "@/lib/format";
 import { productImageUrls } from "@/lib/image-crop";
 import { newId, useStore } from "@/lib/store";
@@ -31,7 +31,7 @@ const STOCK_LABEL: Record<StockLevel, string> = {
 
 export function MenuManager() {
   const params = useSearchParams();
-  const { restaurants, products, batches, saveProduct, deleteProduct, notify, paymentSettings, setProductsFeeGroup } = useStore();
+  const { restaurants, products, batches, saveProduct, deleteProduct, notify, paymentSettings, setProductsFeeGroup, clearFeeOverrides } = useStore();
   const acceptDadakan = flexibleOrdering(paymentSettings);
   const [choice, setChoice] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
@@ -50,6 +50,21 @@ export function MenuManager() {
   }, [products, restaurantId, q]);
 
   const visibleSelected = selected.filter((id) => list.some((p) => p.id === id));
+  const shadowedIds = list.filter((p) => overrideShadowsGroup(p, restaurant)).map((p) => p.id);
+  const selectedShadowed = visibleSelected.filter((id) => shadowedIds.includes(id));
+  const [groupBusy, setGroupBusy] = useState<string[]>([]);
+  const applyGroupRate = async (ids: string[]) => {
+    if (!ids.length) return;
+    setGroupBusy(ids);
+    try {
+      await clearFeeOverrides(ids);
+      notify(ids.length === 1 ? "Menu sekarang pakai tarif grup" : `${ids.length} menu sekarang pakai tarif grup`);
+      setSelected((s) => s.filter((id) => !ids.includes(id)));
+    } catch {
+    } finally {
+      setGroupBusy([]);
+    }
+  };
   const toggle = (id: string, on: boolean) => setSelected((s) => (on ? [...s.filter((x) => x !== id), id] : s.filter((x) => x !== id)));
   const applyBulk = async () => {
     if (!visibleSelected.length) return;
@@ -132,6 +147,18 @@ export function MenuManager() {
             </div>
           </div>
 
+          {shadowedIds.length > 0 && (
+            <div data-testid="fee-override-warning" role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-ink bg-yellow-soft p-4">
+              <p className="flex min-w-0 items-start gap-2 text-sm">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                <span><strong>Override menutupi grup biaya jasa</strong> di {shadowedIds.length} menu. Tingkatan grupnya gak pernah dipakai selama override ini ada.</span>
+              </p>
+              <button type="button" className="btn-primary btn-sm min-h-11" disabled={groupBusy.length > 0} onClick={() => applyGroupRate(shadowedIds)}>
+                Pakai tarif grup untuk {shadowedIds.length} menu
+              </button>
+            </div>
+          )}
+
           {groups.length > 0 && list.length > 0 && (
             <div data-testid="bulk-fee-group" className="panel mb-5 flex flex-wrap items-end gap-3 p-4">
               <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
@@ -148,6 +175,11 @@ export function MenuManager() {
               <button type="button" className="btn-primary btn-sm min-h-11" disabled={!visibleSelected.length || bulkBusy} onClick={applyBulk}>
                 Pasang grup ke menu terpilih
               </button>
+              {selectedShadowed.length > 0 && (
+                <button type="button" data-testid="bulk-use-group-rate" className="btn-ghost btn-sm min-h-11" disabled={groupBusy.length > 0} onClick={() => applyGroupRate(selectedShadowed)}>
+                  Pakai tarif grup untuk menu terpilih ({selectedShadowed.length})
+                </button>
+              )}
             </div>
           )}
 
@@ -188,6 +220,7 @@ export function MenuManager() {
                         <td className="px-4 py-3 text-right tabular-nums">
                           <span className="block text-pink-deep">{formatFee(p.jastipFee, p.feeUnit)}</span>
                           <span className="text-[11px] text-ink/50">{feeSourceLabel(p, restaurant)}</span>
+                          {shadowedIds.includes(p.id) && <ShadowWarning busy={groupBusy.includes(p.id)} onUse={() => applyGroupRate([p.id])} />}
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex flex-col items-start gap-1">
@@ -221,6 +254,7 @@ export function MenuManager() {
                           <p className="truncate text-xs text-ink/50">{p.category}{p.isDemo ? " · demo" : ""}</p>
                           <p className="mt-1 text-sm font-semibold tabular-nums">{rupiah(p.price)}</p>
                           <p className="text-xs break-words text-pink-deep">+{formatFee(p.jastipFee, p.feeUnit)} <span className="text-ink/50">{feeSourceLabel(p, restaurant)}</span></p>
+                          {shadowedIds.includes(p.id) && <ShadowWarning busy={groupBusy.includes(p.id)} onUse={() => applyGroupRate([p.id])} />}
                         </div>
                       </div>
                       <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -280,10 +314,24 @@ export function MenuManager() {
   );
 }
 
+function ShadowWarning({ busy, onUse }: { busy: boolean; onUse: () => void }) {
+  return (
+    <span data-testid="fee-override-shadow" className="mt-1 flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-left text-[11px] font-semibold text-red-700 md:justify-end">
+      <span className="inline-flex items-center gap-1"><AlertTriangle className="size-3.5 shrink-0" /> Override menutupi grup biaya jasa</span>
+      <button type="button" className="min-h-9 rounded-md border-2 border-ink bg-paper px-2 text-ink hover:bg-yellow disabled:opacity-50" disabled={busy} onClick={onUse}>
+        Pakai tarif grup
+      </button>
+    </span>
+  );
+}
+
 function feeSourceLabel(p: Product, restaurant: Restaurant | undefined) {
   const resolved = resolveFee(p, restaurant);
   const source = resolved.source;
-  if (source === "product") return "override produk";
+  if (source === "product") {
+    const shadowed = overrideShadowsGroup(p, restaurant) ? feeGroupOf(p, restaurant) : null;
+    return shadowed ? `override produk, grup ${shadowed.name} gak dipakai` : "override produk";
+  }
   if (source === "group") {
     const group = feeGroupOf(p, restaurant);
     return group ? `grup ${group.name}: ${groupTierText(group)}` : "grup";
@@ -435,6 +483,12 @@ function MenuForm({
               <input type="checkbox" className="size-4 accent-[#F28AB8]" checked={!!form.feeOverride} onChange={(e) => { setFeeAmount(fee.amount); set("feeOverride", e.target.checked ? { amount: fee.amount, unit: fee.unit } : null); }} /> Override fee produk ini
             </label>
           </div>
+          {form.feeOverride && feeGroupOf(form, restaurant) && (
+            <div data-testid="form-override-shadow" role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border-2 border-ink bg-yellow-soft p-3 text-sm">
+              <span className="flex items-start gap-2"><AlertTriangle className="mt-0.5 size-4 shrink-0" /> Override menutupi grup biaya jasa {feeGroupOf(form, restaurant)!.name}. Tingkatannya gak akan dipakai.</span>
+              <button type="button" className="btn-ghost btn-sm min-h-11" onClick={() => set("feeOverride", null)}>Pakai tarif grup</button>
+            </div>
+          )}
           {form.feeOverride && (
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <div>

@@ -147,6 +147,7 @@ export type AdminValue = {
   deleteRestaurant: (id: string) => void;
   saveProduct: (product: Product, discard?: string[]) => void;
   setProductsFeeGroup: (ids: string[], feeGroupId: string | null) => Promise<void>;
+  clearFeeOverrides: (ids: string[]) => Promise<void>;
 
   deleteProduct: (id: string) => void;
   saveBatch: (batch: Batch) => Promise<boolean>;

@@ -2,7 +2,7 @@
 
 import { Plus, Trash2 } from "lucide-react";
 import { NumberInput } from "@/components/number-input";
-import { FEE_UNITS, MAX_FEE_GROUPS, MAX_FEE_TIERS, validateFeeGroups } from "@/lib/fees";
+import { FEE_UNITS, MAX_FEE_GROUPS, MAX_FEE_TIERS, tierRangesText, validateFeeGroups } from "@/lib/fees";
 import type { FeeGroup, FeeUnit } from "@/lib/types";
 
 export type FeeTierDraft = { minQty: number | null; amount: number | null };
@@ -19,6 +19,11 @@ export function draftError(draft: FeeGroupDraft) {
   if (qtys[0] !== 1) return "Tingkatan pertama harus mulai dari 1.";
   for (let i = 1; i < qtys.length; i++) if ((qtys[i] as number) <= (qtys[i - 1] as number)) return "Minimal qty harus unik dan urut naik.";
   return null;
+}
+
+export function draftPreview(draft: FeeGroupDraft) {
+  if (draftError(draft)) return null;
+  return tierRangesText({ unit: draft.unit, tiers: draft.tiers.map((t) => ({ minQty: t.minQty as number, amount: t.amount as number })) });
 }
 
 export function fromDrafts(drafts: FeeGroupDraft[]): FeeGroup[] | { error: string } {
@@ -88,7 +93,11 @@ export function FeeGroupsEditor({ value, onChange, error }: { value: FeeGroupDra
               <button type="button" className="mt-2 min-h-11 text-xs font-semibold underline underline-offset-4 disabled:opacity-40" onClick={() => addTier(i)} disabled={g.tiers.length >= MAX_FEE_TIERS}>
                 + Tambah tingkatan
               </button>
-              {problem && <p className="mt-1 text-xs font-medium text-red-700">{problem}</p>}
+              {problem ? (
+                <p className="mt-1 text-xs font-medium text-red-700">{problem}</p>
+              ) : (
+                <p data-testid="fee-tier-preview" className="mt-2 rounded-md bg-pink-soft px-3 py-2 text-xs font-semibold">Pratinjau: {draftPreview(g)}</p>
+              )}
             </li>
           );
         })}

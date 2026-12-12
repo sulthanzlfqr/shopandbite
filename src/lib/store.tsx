@@ -317,6 +317,7 @@ const ADMIN_DEFAULTS: AdminValue = {
   deleteRestaurant: noop,
   saveProduct: noop,
   setProductsFeeGroup: async () => {},
+  clearFeeOverrides: async () => {},
 
   deleteProduct: noop,
   saveBatch: () => Promise.resolve(false),
