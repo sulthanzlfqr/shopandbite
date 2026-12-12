@@ -25,14 +25,17 @@ import {
   type SnapshotPayload,
 } from "@/lib/catalog-snapshot";
 import { PUBLIC_REQUEST_STATUSES } from "@/lib/requests";
+import { withDeadline } from "@/lib/deadline";
 
 export const FULL_REBUILD_MS = 24 * 60 * 60 * 1000;
 export const FALLBACK_WINDOW_MS = 10 * 60 * 1000;
 export const REBUILD_LOCK_MS = 10 * 60 * 1000;
 export const CLAIM_RETRY_MS = 60 * 1000;
+export const SNAPSHOT_TIMEOUT_MS = 8 * 1000;
+export const FALLBACK_READ_TIMEOUT_MS = 30 * 1000;
 
 export type FullReadReason = "fallback" | "invalid" | "rebuild" | "admin" | "admin-bulk" | "script";
-export type LoadOptions = { route?: string; now?: number };
+export type LoadOptions = { route?: string; now?: number; timeoutMs?: number };
 export type SnapshotSource = "snapshot" | "rebuild" | "memory" | "fallback";
 
 type FullReadEvent = { at: number; reason: FullReadReason; route: string };
@@ -328,7 +331,7 @@ export async function resolveSnapshot<K extends SnapshotKey>(db: Firestore, key:
   }
   s.fallbackAttemptAt.set(key, now);
   const reason: FullReadReason = found.state === "missing" ? "fallback" : "invalid";
-  const run = fallbackRead(db, key, reason, found.version, opts.route, now);
+  const run = withDeadline(fallbackRead(db, key, reason, found.version, opts.route, now), FALLBACK_READ_TIMEOUT_MS, `baca penuh ${key}`);
   s.fallbackPending.set(key, run);
   run.then(
     () => s.fallbackPending.delete(key),
@@ -357,7 +360,7 @@ export function loadSnapshot<K extends SnapshotKey>(db: Firestore, key: K, opts:
   const s = state();
   const pending = s.inflight.get(key) as Promise<SnapshotPayload[K]> | undefined;
   if (pending) return pending;
-  const run = resolveSnapshot(db, key, opts).then((r) => r.payload);
+  const run = withDeadline(resolveSnapshot(db, key, opts), opts.timeoutMs ?? SNAPSHOT_TIMEOUT_MS, `snapshot ${key}`).then((r) => r.payload);
   s.inflight.set(key, run);
   run.then(
     () => s.inflight.delete(key),
