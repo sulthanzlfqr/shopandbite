@@ -9,6 +9,7 @@ import type { QueuePlace, Review, ReviewStats } from "@/lib/types";
 import { buildMemo, isBuildPhase } from "@/lib/server/build-memo";
 import { loadSnapshot } from "@/lib/server/catalog-snapshot";
 import { reportFirestoreFailure } from "@/lib/server/quota";
+import { readOrFallback } from "@/lib/snapshot-fallback";
 
 export const CATALOG_TAG = "catalog";
 export const REVIEWS_TAG = "reviews";
@@ -25,17 +26,13 @@ const FALLBACK: { [K in SnapshotKey]: SnapshotPayload[K] } = {
 };
 
 async function snapshot<K extends SnapshotKey>(key: K, life: typeof NORMAL_LIFE): Promise<SnapshotPayload[K]> {
-  try {
-    const value = await buildMemo(`snapshot-${key}`, () => loadSnapshot(adminDb(), key, { route: `public-data:${key}` }));
-    cacheLife(life);
-    return value;
-  } catch (err) {
-    reportFirestoreFailure(err);
-    if (!isBuildPhase()) throw err;
-    console.error(JSON.stringify({ event: "snapshot-build-fallback", key, error: err instanceof Error ? err.message : String(err) }));
-    cacheLife(FALLBACK_LIFE);
-    return FALLBACK[key];
-  }
+  const result = await readOrFallback(key, () => buildMemo(`snapshot-${key}`, async () => loadSnapshot(adminDb(), key, { route: `public-data:${key}` })), {
+    fallback: FALLBACK[key],
+    allowFallback: isBuildPhase(),
+    onError: reportFirestoreFailure,
+  });
+  cacheLife(result.fallback ? FALLBACK_LIFE : life);
+  return result.value;
 }
 
 export async function getCatalog(): Promise<PublicCatalog> {
