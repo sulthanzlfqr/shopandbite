@@ -193,7 +193,7 @@ export function RestaurantDetail({ slug }: { slug: string }) {
                   <p className="mt-1 text-sm text-ink/70">{hereCount} item dari {restaurant.name}{allCount > hereCount && ` · ${allCount - hereCount} dari resto lain`}</p>
                   <ul className="mt-3 space-y-1.5 text-sm">
                     {here.map((l) => (
-                      <li key={l.productId} className="flex justify-between gap-2"><span className="truncate">{l.qty}× {l.product.name}</span><span className="tabular-nums">{rupiah((l.product.price + l.product.jastipFee) * l.qty)}</span></li>
+                      <li key={l.productId} className="flex justify-between gap-2"><span className="truncate">{l.qty}× {l.product.name}</span><span className="tabular-nums">{rupiah((l.product.price + (cartTotals.fees[l.productId]?.amount ?? l.product.jastipFee)) * l.qty)}</span></li>
                     ))}
                   </ul>
                   <Link href="/cart" className="btn-primary mt-4 w-full">Lihat keranjang · {rupiah(allTotal)}</Link>

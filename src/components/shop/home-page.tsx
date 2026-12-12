@@ -2,6 +2,7 @@
 
 import { flexibleOrdering } from "@/lib/payment-settings";
 import Link from "next/link";
+import { IntentLink } from "@/components/shop/intent-link";
 import { useRouter } from "next/navigation";
 import { Fragment, useMemo, useState } from "react";
 import {
@@ -122,11 +123,11 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
               <span className="size-2 rounded-full bg-green" /> Bandung Food Hunting
             </Sticker>
             <h1 className="display mt-6 text-[15vw] sm:text-7xl lg:text-[5.2rem] xl:text-[6rem]">
-              <span className="anim-word inline-block" style={delay(60)}>Lagi</span>{" "}
-              <span className="outline-ink anim-stamp inline-block text-yellow" style={delay(240)}>ngidam</span>{" "}
+              <span className="anim-word inline-block" style={delay(0)}>Lagi</span>{" "}
+              <span className="outline-ink anim-stamp inline-block text-yellow" style={delay(90)}>ngidam</span>{" "}
               {HERO_TAIL.map((w, i) => (
                 <Fragment key={w}>
-                  <span className="anim-word inline-block" style={delay(560 + i * 70)}>{w}</span>
+                  <span className="anim-word inline-block" style={delay(220 + i * 45)}>{w}</span>
                   {i < HERO_TAIL.length - 1 && " "}
                 </Fragment>
               ))}
@@ -135,7 +136,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
               {SITE_INTRO}
             </p>
 
-            <form onSubmit={submit} style={delay(760)} className="anim-rise mt-7 flex max-w-xl items-stretch gap-2 rounded-xl border-2 border-ink bg-paper p-1.5 shadow-hard">
+            <form onSubmit={submit} style={delay(300)} className="anim-rise mt-7 flex max-w-xl items-stretch gap-2 rounded-xl border-2 border-ink bg-paper p-1.5 shadow-hard">
               <label htmlFor="home-search" className="sr-only">Cari resto atau makanan</label>
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-ink/50" />
@@ -155,14 +156,14 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
             </form>
             <div className="no-scrollbar mt-4 -mr-4 flex gap-2 overflow-x-auto pr-4 sm:mr-0 sm:flex-wrap sm:pr-0">
               {heroCategories.map((c, i) => (
-                <Link key={c.name} href={categoryHref(c)} data-testid="hero-category" style={delay(860 + i * 60)} className="anim-pop-in shrink-0 rounded-full border-2 border-ink bg-paper px-3 py-1.5 text-sm font-semibold transition hover:-translate-y-0.5 hover:bg-yellow active:translate-y-0.5">
+                <Link key={c.name} href={categoryHref(c)} data-testid="hero-category" style={delay(320 + i * 35)} className="anim-pop-in shrink-0 rounded-full border-2 border-ink bg-paper px-3 py-1.5 text-sm font-semibold transition hover:-translate-y-0.5 hover:bg-yellow active:translate-y-0.5">
                   {c.name}
                 </Link>
               ))}
             </div>
 
             {active && (
-              <Link href="/#jadwal" style={delay(1000)} className="group anim-rise card-lift mt-8 flex max-w-xl items-stretch overflow-hidden rounded-lg border-2 border-ink bg-paper shadow-hard">
+              <Link href="/#jadwal" style={delay(380)} className="group anim-rise card-lift mt-8 flex max-w-xl items-stretch overflow-hidden rounded-lg border-2 border-ink bg-paper shadow-hard">
                 <div className="grid w-20 shrink-0 place-items-center border-r-2 border-ink bg-green text-center text-ink sm:w-24">
                   <div>
                     <p className="font-display text-3xl leading-none font-bold">{shortDate(active.shoppingDate).day}</p>
@@ -191,7 +192,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
               </Link>
             )}
             {!active && (
-              <Link href="/#jadwal" data-testid="hero-batch-status" style={delay(1000)} className="anim-rise mt-8 flex max-w-xl items-center gap-3 rounded-lg border-2 border-ink bg-paper p-4 shadow-hard-sm transition hover:-translate-y-0.5">
+              <Link href="/#jadwal" data-testid="hero-batch-status" style={delay(380)} className="anim-rise mt-8 flex max-w-xl items-center gap-3 rounded-lg border-2 border-ink bg-paper p-4 shadow-hard-sm transition hover:-translate-y-0.5">
                 <CalendarDays className="size-5 shrink-0 text-pink-deep" />
                 <BatchStateText className="text-sm font-semibold" />
               </Link>
@@ -201,10 +202,9 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
           <div className="relative hidden sm:block lg:col-span-5">
             <div className="relative mx-auto aspect-[4/5] max-w-md lg:mt-2 lg:max-w-none">
               {collage.map((r, i) => (
-                <Link
+                <IntentLink
                   key={r.id}
                   href={`/restaurants/${r.slug}`}
-                  prefetch={false}
                   style={{ "--drop-delay": `${280 + i * 180}ms`, "--float-delay": `${1300 + i * 180}ms`, "--float-dur": `${4.6 + i * 0.7}s` } as React.CSSProperties}
                   className={cn(
                     "polaroid loop absolute overflow-hidden rounded-2xl border-2 border-ink bg-paper p-2 shadow-hard transition-[rotate,box-shadow] duration-200 hover:z-10 hover:rotate-0 hover:shadow-[6px_8px_0_0_var(--color-ink)]",
@@ -218,7 +218,7 @@ export function HomePage({ reviews, reviewStats }: { reviews: Review[]; reviewSt
                     <RestaurantLogo restaurant={r} className="size-7 text-[10px]" />
                     <p className="truncate font-display text-sm font-bold">{r.name}</p>
                   </div>
-                </Link>
+                </IntentLink>
               ))}
               <StampBadge className="absolute -right-3 -bottom-6 z-20 size-28 sm:size-32" />
             </div>

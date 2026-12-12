@@ -1,4 +1,5 @@
 import { taxRowsFor } from "./tax";
+import { orderRestaurantNotes } from "./restaurant-notes";
 import { itemRefundTotal } from "./order-rules";
 import { chargesOf, chargeTotals, cheaperOf, priceDiffTotal, shortageOf, shortageRefundAmount } from "./price-adjust";
 import { deliveredLines } from "./shortage";
@@ -48,10 +49,13 @@ export function printableOrders<T extends PrintOrder>(orders: T[], query: { batc
 
 export type LabelLine = { name: string; qty: number; unit: string; replacedFrom?: string; ordered?: number; modifiers?: string };
 
-export function labelGroups(order: Pick<Order, "items">, products: Pick<Product, "id" | "unit">[] = []) {
+export function labelGroups(order: Pick<Order, "items"> & Partial<Pick<Order, "restaurantNotes">>, products: Pick<Product, "id" | "unit">[] = []) {
   const units = new Map(products.map((p) => [p.id, p.unit]));
   const groups = new Map<string, LabelLine[]>();
+  const notes = new Map<string, string>();
   for (const item of order.items) {
+    const note = order.restaurantNotes?.[item.restaurantId];
+    if (note && !notes.has(item.restaurantName)) notes.set(item.restaurantName, note);
     if (item.stockOut?.action === "refund") continue;
     const list = groups.get(item.restaurantName) ?? [];
     const mods = item.modifiers?.length ? modifierLabel(item.modifiers) : undefined;
@@ -70,10 +74,10 @@ export function labelGroups(order: Pick<Order, "items">, products: Pick<Product,
     }
     if (list.length) groups.set(item.restaurantName, list);
   }
-  return Array.from(groups.entries()).map(([restaurant, items]) => ({ restaurant, items }));
+  return Array.from(groups.entries()).map(([restaurant, items]) => ({ restaurant, items, ...(notes.get(restaurant) ? { note: notes.get(restaurant) } : {}) }));
 }
 
-export function notaLines(order: Pick<Order, "items" | "subtotal" | "jastipTotal" | "total" | "deliveryFee"> & Partial<Pick<Order, "voucher" | "extraCharges" | "taxes" | "taxTotal">>) {
+export function notaLines(order: Pick<Order, "items" | "subtotal" | "jastipTotal" | "total" | "deliveryFee"> & Partial<Pick<Order, "voucher" | "extraCharges" | "taxes" | "taxTotal" | "restaurantNotes">>) {
   const refunds = order.items.filter((i): i is OrderItem & { stockOut: { action: "refund"; amount: number } } => i.stockOut?.action === "refund");
   const cheaper = order.items.flatMap((i) => {
     const adj = cheaperOf(i);
@@ -105,6 +109,7 @@ export function notaLines(order: Pick<Order, "items" | "subtotal" | "jastipTotal
     extraPaid: charges.paid,
     extraOutstanding: charges.outstanding,
     net: order.total + charges.paid - refundTotal,
+    restaurantNotes: orderRestaurantNotes(order),
   };
 }
 

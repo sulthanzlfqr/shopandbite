@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { RestaurantNotesBox } from "@/components/order-restaurant-note";
 import { useMemo, useState } from "react";
 import { ArrowLeft, Check, ChevronDown, Clock, ExternalLink, Loader2, MapPin, MessageCircle, Minus, PackageX, Play, Plus, Printer, ReceiptText, Sun, WifiOff } from "lucide-react";
 import { Modal } from "@/components/modal";
@@ -298,6 +299,7 @@ function RestaurantCard({
           <span className="block font-display text-lg leading-tight font-bold">{group.name}</span>
           <span className="text-sm font-semibold tabular-nums">
             {progress.done}/{progress.total} item
+            {group.notes.length > 0 && <span data-testid="shopping-note-count" className="ml-2 rounded-full border-2 border-ink bg-paper px-2 text-[11px]">{group.notes.length} catatan</span>}
           </span>
         </span>
         <ChevronDown className={cn("size-6 shrink-0 transition", open && "rotate-180")} />
@@ -316,6 +318,7 @@ function RestaurantCard({
               </p>
             )}
           </div>
+          <RestaurantNotesBox notes={group.notes} className="mx-4 mb-3" />
           <ul className="divide-y-2 divide-ink/10 border-t-2 border-ink/10">
             {group.items.map((item) => {
               const p = itemProgress(item, state);

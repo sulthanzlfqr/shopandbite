@@ -13,6 +13,7 @@ import { useMounted } from "./use-mounted";
 import { UPLOAD_PROGRESS, uploadPercent } from "./proof/upload-flow";
 import { DEFAULT_STATS_START } from "./stats-scope";
 import { AdminContext, BaseContext, CatalogContext, OrdersContext, type AdminValue, type BaseValue, type CatalogValue, type NewOrderInput, type NewQueueOrderInput, type ToastAction, type ToastState } from "./store-context";
+import { CART_NOTES_KEY, readStoredNotes, withNote, type RestaurantNotes } from "./restaurant-notes";
 import type { CartItem, PaymentMethod } from "./types";
 
 export type { AdminOrderAction, ToastAction, CartLine, NewOrderInput, NewQueueOrderInput } from "./store-context";
@@ -25,6 +26,7 @@ const MAX_QTY = 20;
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [boxRestaurantIds, setBoxRestaurantIds] = useState<string[]>([]);
+  const [cartNotes, setCartNotes] = useState<RestaurantNotes>({});
   const [cartLoaded, setCartLoaded] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -74,6 +76,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (Array.isArray(saved)) setBoxRestaurantIds(saved.filter((id): id is string => typeof id === "string"));
       }
     } catch {}
+    try {
+      setCartNotes(readStoredNotes(localStorage.getItem(CART_NOTES_KEY)));
+    } catch {}
     setCartLoaded(true);
   }, []);
 
@@ -84,6 +89,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(BOX_KEY, JSON.stringify(boxRestaurantIds));
     } catch {}
   }, [cart, boxRestaurantIds, cartLoaded]);
+
+  useEffect(() => {
+    if (!cartLoaded) return;
+    try {
+      if (Object.keys(cartNotes).length) localStorage.setItem(CART_NOTES_KEY, JSON.stringify(cartNotes));
+      else localStorage.removeItem(CART_NOTES_KEY);
+    } catch {}
+  }, [cartNotes, cartLoaded]);
 
   const addToCart = useCallback(
     (productId: string, batchId: string, qty = 1, name?: string, modifiers?: Record<string, string[]>) => {
@@ -138,19 +151,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const clearCart = useCallback(() => {
     setCart([]);
     setBoxRestaurantIds([]);
+    setCartNotes({});
+  }, []);
+
+  const setCartNote = useCallback((restaurantId: string, text: string) => {
+    setCartNotes((notes) => withNote(notes, restaurantId, text));
   }, []);
 
   const setUseBox = useCallback((restaurantId: string, on: boolean) => {
     setBoxRestaurantIds((list) => (on ? Array.from(new Set([...list, restaurantId])) : list.filter((id) => id !== restaurantId)));
   }, []);
 
-  const stateRef = useRef({ cart, boxRestaurantIds });
+  const stateRef = useRef({ cart, boxRestaurantIds, cartNotes });
   useEffect(() => {
-    stateRef.current = { cart, boxRestaurantIds };
-  }, [cart, boxRestaurantIds]);
+    stateRef.current = { cart, boxRestaurantIds, cartNotes };
+  }, [cart, boxRestaurantIds, cartNotes]);
 
   const createOrder = useCallback(async (input: NewOrderInput) => {
-    const { cart: current, boxRestaurantIds: boxIds } = stateRef.current;
+    const { cart: current, boxRestaurantIds: boxIds, cartNotes: notes } = stateRef.current;
     const { id } = await apiFetch<{ id: string }>("/api/orders", "POST", {
       customerName: input.customerName,
       whatsapp: input.whatsapp,
@@ -161,6 +179,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       requestedDate: input.requestedDate,
       deliverBy: input.deliverBy,
       notes: input.notes,
+      restaurantNotes: notes,
       paymentMethod: input.paymentMethod,
       termsAccepted: input.termsAccepted,
       termsVersion: TERMS_VERSION,
@@ -170,6 +189,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
     setCart([]);
     setBoxRestaurantIds([]);
+    setCartNotes({});
     return id;
   }, []);
 
@@ -238,6 +258,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     removeFromCartWhere,
     clearCart,
     setUseBox,
+    setCartNote,
     createOrder,
     createQueueOrder,
     setOrderPayment,
@@ -257,6 +278,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const live: BaseValue = {
     cart,
     boxRestaurantIds,
+    cartNotes,
     admin: session.admin,
     authReady: session.authReady,
     baseHydrated: cartLoaded && session.authReady && session.customerReady,
@@ -268,6 +290,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [server] = useState<BaseValue>(() => ({
     cart: [],
     boxRestaurantIds: [],
+    cartNotes: {},
     admin: false,
     authReady: false,
     baseHydrated: false,
@@ -317,6 +340,7 @@ const ADMIN_DEFAULTS: AdminValue = {
   deleteRestaurant: noop,
   saveProduct: noop,
   setProductsFeeGroup: async () => {},
+  clearFeeOverrides: async () => {},
 
   deleteProduct: noop,
   saveBatch: () => Promise.resolve(false),

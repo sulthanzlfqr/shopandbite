@@ -1,7 +1,6 @@
 "use client";
 
 import { flexibleOrdering } from "@/lib/payment-settings";
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ModifierModal } from "@/components/shop/modifier-modal";
 import { selectionLabel } from "@/lib/modifiers";
@@ -9,9 +8,10 @@ import { ArrowUpRight, Check, Clock, MapPin, Minus, Plus } from "lucide-react";
 import { RollingNumber } from "@/components/motion";
 import { InstagramIcon } from "@/components/brand";
 import { FoodImage } from "@/components/food-image";
+import { IntentLink } from "@/components/shop/intent-link";
 import { AvailabilityBadge } from "@/components/ui";
 import { getAvailability, isPurchasable, productAvailabilityView } from "@/lib/availability";
-import { productFeeLabel } from "@/lib/fees";
+import { groupCardFee } from "@/lib/fees";
 import { taxBadge } from "@/lib/tax";
 import { restaurantBatchLabel } from "@/lib/batch-status";
 import { useBatchState } from "@/components/shop/batch-deadline";
@@ -69,9 +69,8 @@ export function RestaurantCard({ restaurant, compact }: { restaurant: Restaurant
   const idleLabel = restaurantBatchLabel(useBatchState());
 
   return (
-    <Link
+    <IntentLink
       href={`/restaurants/${restaurant.slug}`}
-      prefetch={false}
       className="group card-lift flex h-full flex-col overflow-hidden rounded-xl border-2 border-ink bg-paper shadow-hard"
     >
       <div className="relative">
@@ -116,14 +115,14 @@ export function RestaurantCard({ restaurant, compact }: { restaurant: Restaurant
           </div>
         )}
       </div>
-    </Link>
+    </IntentLink>
   );
 }
 
 const ADDED_MS = 1300;
 
 export function MenuItemCard({ product, restaurant }: { product: Product; restaurant?: Restaurant }) {
-  const { batches, addToCart, cart, setQty, removeFromCart, paymentSettings, setCartModifiers } = useStore();
+  const { batches, addToCart, cart, setQty, removeFromCart, paymentSettings, setCartModifiers, cartTotals } = useStore();
   const [picking, setPicking] = useState<"add" | "edit" | null>(null);
   const [added, setAdded] = useState(false);
   useEffect(() => {
@@ -136,6 +135,8 @@ export function MenuItemCard({ product, restaurant }: { product: Product; restau
   const targetId = option.kind === "batch" ? option.batch.id : "";
   const hint = canBuy ? <p className="mt-1.5 text-[11px] font-semibold text-pink-deep">{optionLabel}</p> : null;
   const inCart = cart.find((c) => c.productId === product.id);
+  const groupUsage = product.feeGroupId ? cartTotals.groups.find((g) => g.restaurantId === product.restaurantId && g.groupId === product.feeGroupId) : undefined;
+  const fee = groupCardFee(product, restaurant, groupUsage?.qty ?? 0);
   const add = () => {
     if (hasModifiers) return setPicking("add");
     addToCart(product.id, targetId);
@@ -205,8 +206,9 @@ export function MenuItemCard({ product, restaurant }: { product: Product; restau
         <p className="mt-2 flex flex-wrap items-baseline gap-x-2">
           <span className="font-display text-lg font-bold tabular-nums">{rupiah(product.price)}</span>
           {taxBadge(restaurant) && <span data-testid="tax-badge" className="text-[11px] font-semibold text-ink/60">{taxBadge(restaurant)}</span>}
-          <span className="text-xs text-ink/60">{productFeeLabel(product, restaurant)}{product.unit ? ` · ${product.unit}` : ""}</span>
+          <span data-testid="card-fee" className="text-xs text-ink/60">{fee.label}{product.unit ? ` · ${product.unit}` : ""}</span>
         </p>
+        {fee.hint && <p data-testid="card-fee-hint" className="mt-1 text-[11px] font-semibold text-pink-deep">{fee.hint}</p>}
 
         {hint}
         {modifierNote}

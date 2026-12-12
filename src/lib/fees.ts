@@ -144,6 +144,40 @@ export function productFeeLabel(product: FeeProduct & { jastipFee: number; feeUn
   return group ? `Biaya jasa ${groupTierText(group)}` : feeLabel(product);
 }
 
+export function overrideShadowsGroup(product: Partial<Pick<Product, "feeOverride" | "feeGroupId">>, restaurant: FeeRestaurant | undefined) {
+  return validFee(product.feeOverride) && !!feeGroupOf(product, restaurant);
+}
+
+export type TierRange = { from: number; to: number | null; amount: number };
+
+export function tierRanges(group: Pick<FeeGroup, "tiers">): TierRange[] {
+  const tiers = sortedTiers(group);
+  return tiers.map((t, i) => ({ from: t.minQty, to: i + 1 < tiers.length ? tiers[i + 1].minQty - 1 : null, amount: t.amount }));
+}
+
+export function tierRangesText(group: Pick<FeeGroup, "tiers" | "unit">) {
+  return tierRanges(group)
+    .map((r) => {
+      const span = r.to === null ? `${r.from}+` : r.to === r.from ? `${r.from}` : `${r.from}–${r.to}`;
+      return `${span} ${group.unit}: ${formatFee(r.amount, group.unit)}`;
+    })
+    .join(", ");
+}
+
+export type GroupCardFee = { label: string; hint: string | null };
+
+export function groupCardFee(product: FeeProduct & { jastipFee: number; feeUnit?: FeeUnit }, restaurant: FeeRestaurant | undefined, qtyInCart = 0): GroupCardFee {
+  const group = validFee(product.feeOverride) ? null : feeGroupOf(product, restaurant);
+  if (!group) return { label: feeLabel(product), hint: null };
+  if (qtyInCart <= 0) return { label: `Biaya jasa ${groupTierText(group)}`, hint: null };
+  const tier = tierFor(group, qtyInCart);
+  const next = nextTier(group, qtyInCart);
+  return {
+    label: `Biaya jasa ${formatFee(tier.amount, group.unit)} (${qtyInCart} ${group.unit} ${group.name} di keranjang)`,
+    hint: next ? `Tambah ${next.need} ${group.unit} lagi, biaya jasa jadi ${formatFee(next.amount, group.unit)}` : null,
+  };
+}
+
 export function feeRuleSummary(restaurant: FeeRestaurant, options: { hasDrinks?: boolean; drinkFee?: number } = {}) {
   const parts: string[] = [];
   const rule = restaurant.feeRule;

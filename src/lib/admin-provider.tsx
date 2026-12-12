@@ -407,6 +407,29 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     [fail, refreshCatalog, applyLocal],
   );
 
+  const clearFeeOverrides = useCallback(
+    async (ids: string[]) => {
+      const db = firestore();
+      const list = stateRef.current.rawProducts.filter((p) => ids.includes(p.id));
+      const fees = new Map(list.map((p) => [p.id, resolveFee({ ...p, feeOverride: null }, stateRef.current.restaurants.find((r) => r.id === p.restaurantId))]));
+      const patchOf = (id: string) => ({ feeOverride: null, jastipFee: fees.get(id)!.amount, feeUnit: fees.get(id)!.unit });
+      const settle = applyLocal(list.map((p): LocalEdit => ({ name: "products", id: p.id, doc: { id: p.id, ...patchOf(p.id) } as unknown as Product })));
+      try {
+        for (let i = 0; i < list.length; i += 400) {
+          const batch = writeBatch(db);
+          list.slice(i, i + 400).forEach((p) => batch.update(doc(db, "products", p.id), patchOf(p.id)));
+          await batch.commit();
+        }
+        await refreshCatalog({ products: list.map((p) => p.id) }, settle);
+      } catch (err) {
+        settle("discard");
+        fail("Gagal memakai tarif grup")(err);
+        throw err;
+      }
+    },
+    [fail, refreshCatalog, applyLocal],
+  );
+
   const deleteProduct = useCallback(
     (id: string) => {
       const product = stateRef.current.products.find((p) => p.id === id);
@@ -531,6 +554,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     deleteRestaurant,
     saveProduct,
     setProductsFeeGroup,
+    clearFeeOverrides,
     deleteProduct,
     saveBatch,
     deleteBatch,

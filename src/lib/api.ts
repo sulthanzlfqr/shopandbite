@@ -1,5 +1,3 @@
-import { firebaseAuth } from "@/lib/firebase/client";
-
 export class ApiError extends Error {
   status: number;
   data: Record<string, unknown>;
@@ -17,6 +15,7 @@ async function parse<T>(res: Response): Promise<T> {
 }
 
 async function authHeader() {
+  const { firebaseAuth } = await import("@/lib/firebase/app");
   const auth = firebaseAuth();
   await auth.authStateReady();
   const user = auth.currentUser;

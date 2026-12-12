@@ -20,21 +20,22 @@ import { takeRateSlot } from "@/lib/rate/slot";
 import { ACTIVE_ORDER_SCAN, ACTIVE_UNPAID_MESSAGE, activeUnpaidCount, MAX_ACTIVE_UNPAID, ORDER_RATE, ORDER_RATE_MESSAGE, retryAfterSeconds } from "@/lib/rate/rules";
 import type { Address, Batch, OrderAddressSnapshot, OrderItem, Product, Restaurant } from "@/lib/types";
 import { withQuota } from "@/lib/server/quota";
+import { notesForOrder, type RestaurantNotes } from "@/lib/restaurant-notes";
 
-function restaurantItems(items: OrderItem[]) {
-  const map = new Map<string, { name: string; items: { name: string; qty: number }[] }>();
+function restaurantItems(items: OrderItem[], notes: RestaurantNotes) {
+  const map = new Map<string, { name: string; items: { name: string; qty: number }[]; note?: string }>();
   for (const item of items) {
-    const entry = map.get(item.restaurantId) ?? { name: item.restaurantName, items: [] };
+    const entry = map.get(item.restaurantId) ?? { name: item.restaurantName, items: [], ...(notes[item.restaurantId] ? { note: notes[item.restaurantId] } : {}) };
     entry.items.push({ name: item.name, qty: item.qty });
     map.set(item.restaurantId, entry);
   }
   return Array.from(map.values());
 }
 
-function restaurantQty(items: OrderItem[]) {
-  const map = new Map<string, { name: string; qty: number }>();
+function restaurantQty(items: OrderItem[], notes: RestaurantNotes) {
+  const map = new Map<string, { name: string; qty: number; note?: string }>();
   for (const item of items) {
-    const entry = map.get(item.restaurantId) ?? { name: item.restaurantName, qty: 0 };
+    const entry = map.get(item.restaurantId) ?? { name: item.restaurantName, qty: 0, ...(notes[item.restaurantId] ? { note: notes[item.restaurantId] } : {}) };
     entry.qty += item.qty;
     map.set(item.restaurantId, entry);
   }
@@ -48,15 +49,20 @@ async function postHandler(request: Request) {
   if ("error" in input) return jsonError(400, input.error);
 
   const db = adminDb();
-  const settings = await loadPaymentSettings(db);
-  if (!paymentMethodAllowed(input.paymentMethod, settings)) return jsonError(400, "Metode pembayaran ini lagi gak tersedia. Pilih transfer bank atau QRIS yang ada ya.");
-  const now = new Date();
   const dadakan = input.orderType === "dadakan";
   const prioritas = input.orderType === "prioritas";
-  let batch: Batch | null = null;
   const batchRef = dadakan || prioritas ? null : db.collection("batches").doc(input.batchId);
-  if (batchRef) {
-    const batchSnap = await batchRef.get();
+  const addressRef = input.delivery === "courier" && input.addressId ? db.collection("customers").doc(token.uid).collection("addresses").doc(input.addressId) : null;
+  const [settings, batchSnap, productSnaps, addressSnap] = await Promise.all([
+    loadPaymentSettings(db),
+    batchRef ? batchRef.get() : null,
+    db.getAll(...input.items.map((i) => db.collection("products").doc(i.productId))),
+    addressRef ? addressRef.get() : null,
+  ]);
+  if (!paymentMethodAllowed(input.paymentMethod, settings)) return jsonError(400, "Metode pembayaran ini lagi gak tersedia. Pilih transfer bank atau QRIS yang ada ya.");
+  const now = new Date();
+  let batch: Batch | null = null;
+  if (batchSnap) {
     if (!batchSnap.exists) return jsonError(409, "Batch ini gak ditemukan. Pilih batch lain ya.");
     batch = plainDoc<Batch>(batchSnap.id, batchSnap.data() ?? {});
     const early = batchOrderBlock(batch);
@@ -69,7 +75,6 @@ async function postHandler(request: Request) {
     if (dateError) return jsonError(settings.dadakan.acceptDadakan ? 400 : 409, dateError);
   }
 
-  const productSnaps = await db.getAll(...input.items.map((i) => db.collection("products").doc(i.productId)));
   const products: Product[] = [];
   for (const snap of productSnaps) {
     if (!snap.exists) return jsonError(409, "Ada menu yang udah gak tersedia. Cek keranjangmu ya.");
@@ -88,8 +93,8 @@ async function postHandler(request: Request) {
   if (hours?.closed.length) return jsonError(409, closedMessage(hours.closed));
 
   let address: OrderAddressSnapshot | null = null;
-  if (input.delivery === "courier" && input.addressId) {
-    const snap = await db.collection("customers").doc(token.uid).collection("addresses").doc(input.addressId).get();
+  if (addressSnap) {
+    const snap = addressSnap;
     if (!snap.exists) return jsonError(400, "Alamat pengiriman gak ditemukan. Pilih ulang alamatnya ya.");
     const a = snap.data() as Address;
     address = {
@@ -111,6 +116,7 @@ async function postHandler(request: Request) {
   const { items, subtotal, jastipTotal, taxTotal, taxes, boxRestaurantIds, deliveryFee } = priced;
   const priorityFee = prioritas ? settings.prioritas.fee : 0;
   const total = orderTotal({ subtotal, jastip: jastipTotal, tax: taxTotal, priorityFee });
+  const restaurantNotes = notesForOrder(input.restaurantNotes, restaurantIds);
   const confirmBy = dadakan ? confirmationExpiresAt(settings.dadakan, now) : prioritas ? prioritasConfirmExpiresAt(settings.prioritas, now, input.deliverBy) : null;
 
   const data = {
@@ -129,6 +135,7 @@ async function postHandler(request: Request) {
       ? { deliverBy: input.deliverBy, priorityFee, hoursUnknown: !!hours?.unknown.length, hoursUnknownRestaurants: hours?.unknown ?? [], confirmation: pendingConfirmation(confirmBy) }
       : {}),
     notes: input.notes ?? null,
+    ...(Object.keys(restaurantNotes).length ? { restaurantNotes } : {}),
     paymentMethod: input.paymentMethod,
     status: "pending-confirmation",
     paymentStatus: "unpaid",
@@ -184,7 +191,7 @@ async function postHandler(request: Request) {
         notifyAdmin(
           batch
             ? { type: "order", orderId: id, customerName: input.customerName, total: finalTotal,
-                tax: taxTotal || undefined, restaurants: restaurantQty(items), delivery: input.delivery, batch: batchLabel(batch) }
+                tax: taxTotal || undefined, restaurants: restaurantQty(items, restaurantNotes), delivery: input.delivery, batch: batchLabel(batch) }
             : prioritas
             ? {
                 type: "prioritas",
@@ -196,7 +203,7 @@ async function postHandler(request: Request) {
                 confirmBy: confirmBy ?? "",
                 priorityFee,
                 hoursUnknown: hours?.unknown ?? [],
-                restaurants: restaurantItems(items),
+                restaurants: restaurantItems(items, restaurantNotes),
                 delivery: input.delivery,
               }
             : {
@@ -207,7 +214,7 @@ async function postHandler(request: Request) {
                 tax: taxTotal || undefined,
                 requestedDate: input.requestedDate ?? "",
                 confirmBy: confirmBy ?? "",
-                restaurants: restaurantItems(items),
+                restaurants: restaurantItems(items, restaurantNotes),
                 delivery: input.delivery,
               },
         ),

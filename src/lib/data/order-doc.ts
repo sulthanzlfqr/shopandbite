@@ -1,4 +1,5 @@
 import { tsToLocal } from "@/lib/data/convert";
+import { orderNotesFromDoc } from "@/lib/restaurant-notes";
 import type { Order, OrderAddressSnapshot, OrderItem, ProofCheck } from "@/lib/types";
 
 export type ProofCheckDoc = Omit<ProofCheck, "checkedAt"> & { checkedAt: unknown; proofKey?: string | null };
@@ -7,13 +8,14 @@ export function proofCheckFromDoc(d: ProofCheckDoc): ProofCheck & { proofKey?: s
   return { ...d, reasons: d.reasons ?? [], checkedAt: tsToLocal(d.checkedAt) };
 }
 
-export type OrderDoc = Omit<Order, "id" | "createdAt" | "addressId" | "addressLabel" | "address" | "city" | "proof" | "notes" | "proofCheck" | "proofRejection" | "verifiedAt" | "termsAcceptedAt" | "printedAt"> & {
+export type OrderDoc = Omit<Order, "id" | "createdAt" | "addressId" | "addressLabel" | "address" | "city" | "proof" | "notes" | "restaurantNotes" | "proofCheck" | "proofRejection" | "verifiedAt" | "termsAcceptedAt" | "printedAt"> & {
   termsAcceptedAt?: unknown;
   printedAt?: unknown;
   proofCheck?: ProofCheckDoc | null;
   proofRejection?: { reason: string; at: unknown } | null;
   verifiedAt?: unknown;
   notes?: string | null;
+  restaurantNotes?: unknown;
   address: OrderAddressSnapshot | null;
   proof: { key: string; uploadedAt: unknown; contentType: string; uploadedBy?: "customer" | "admin"; source?: string; addedBy?: string } | null;
   createdAt: unknown;
@@ -52,6 +54,7 @@ export function orderFromDoc(id: string, d: OrderDoc): Order {
     ...(typeof d.queueFee === "number" ? { queueFee: d.queueFee } : {}),
     restaurantIds: d.restaurantIds ?? [],
     notes: d.notes ?? undefined,
+    ...(orderNotesFromDoc(d.restaurantNotes) ? { restaurantNotes: orderNotesFromDoc(d.restaurantNotes) } : {}),
     items: (d.items ?? []) as OrderItem[],
     boxRestaurantIds: d.boxRestaurantIds ?? [],
     subtotal: d.subtotal,

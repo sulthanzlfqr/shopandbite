@@ -25,7 +25,7 @@ export type OrderNotifyEvent = {
   customerName: string;
   total: number;
   tax?: number;
-  restaurants: { name: string; qty: number }[];
+  restaurants: { name: string; qty: number; note?: string }[];
   delivery: DeliveryMethod;
   batch: string;
 };
@@ -38,7 +38,7 @@ export type DadakanNotifyEvent = {
   tax?: number;
   requestedDate: string;
   confirmBy: string;
-  restaurants: { name: string; items: { name: string; qty: number }[] }[];
+  restaurants: { name: string; items: { name: string; qty: number }[]; note?: string }[];
   delivery: DeliveryMethod;
 };
 
@@ -52,7 +52,7 @@ export type PrioritasNotifyEvent = {
   confirmBy: string;
   priorityFee: number;
   hoursUnknown: string[];
-  restaurants: { name: string; items: { name: string; qty: number }[] }[];
+  restaurants: { name: string; items: { name: string; qty: number }[]; note?: string }[];
   delivery: DeliveryMethod;
 };
 
@@ -228,6 +228,10 @@ function lines(...parts: (string | null | undefined | false)[]) {
   return parts.filter((p): p is string => typeof p === "string").join("\n");
 }
 
+function noteLine(note: string | undefined) {
+  return note ? `\n  📝 <b>Catatan:</b> <i>${escapeHtml(truncate(note, 200))}</i>` : "";
+}
+
 function taxNote(tax: number | undefined) {
   return tax ? ` (termasuk PPN ${rupiah(tax)})` : "";
 }
@@ -236,7 +240,7 @@ export function formatNotifyMessage(event: NotifyEvent, baseUrl?: string) {
   const e = escapeHtml;
   switch (event.type) {
     case "order": {
-      const items = event.restaurants.map((r) => `• ${e(r.name)}: ${r.qty} item`);
+      const items = event.restaurants.map((r) => `• ${e(r.name)}: ${r.qty} item${noteLine(r.note)}`);
       return lines(
         `🛍️ <b>Order baru #${e(event.orderId)}</b>`,
         `Nama: ${e(event.customerName)}`,
@@ -248,7 +252,7 @@ export function formatNotifyMessage(event: NotifyEvent, baseUrl?: string) {
       );
     }
     case "dadakan": {
-      const groups = event.restaurants.map((r) => `<b>${e(r.name)}</b>\n${r.items.map((i) => `• ${i.qty}× ${e(i.name)}`).join("\n")}`);
+      const groups = event.restaurants.map((r) => `<b>${e(r.name)}</b>\n${r.items.map((i) => `• ${i.qty}× ${e(i.name)}`).join("\n")}${noteLine(r.note)}`);
       return lines(
         `⚡ <b>Order dadakan #${e(event.orderId)}</b>`,
         `Nama: ${e(event.customerName)}`,
@@ -261,7 +265,7 @@ export function formatNotifyMessage(event: NotifyEvent, baseUrl?: string) {
       );
     }
     case "prioritas": {
-      const groups = event.restaurants.map((r) => `<b>${e(r.name)}</b>\n${r.items.map((i) => `• ${i.qty}× ${e(i.name)}`).join("\n")}`);
+      const groups = event.restaurants.map((r) => `<b>${e(r.name)}</b>\n${r.items.map((i) => `• ${i.qty}× ${e(i.name)}`).join("\n")}${noteLine(r.note)}`);
       return lines(
         `🚀 <b>Order prioritas #${e(event.orderId)}</b>`,
         `Nama: ${e(event.customerName)}`,

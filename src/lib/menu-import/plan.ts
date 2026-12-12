@@ -384,6 +384,7 @@ function compute(data: MenuImport, ctx: ImportContext, newId: (prefix: string) =
     const chosenCategory = p.category ?? null;
     const groupId = groupIdByName(nextRestaurant.feeGroups, p.feeGroup);
     if (p.feeGroup && !groupId) warnings.push(`Grup biaya jasa "${p.feeGroup}" gak ada di resto ini, diabaikan.`);
+    if (ex?.feeOverride && !feeOverride && groupId) warnings.push('Override biaya jasa lama menutupi grup biaya jasa. Pakai tombol "Pakai tarif grup" di admin Menu.');
 
     if (!ex) {
       const section = sectionFor(p, isDrink, chosenCategory, sections, nextRestaurant);
