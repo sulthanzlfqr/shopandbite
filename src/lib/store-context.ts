@@ -64,6 +64,7 @@ export type NewQueueOrderInput = {
 export type BaseValue = {
   cart: CartItem[];
   boxRestaurantIds: string[];
+  cartNotes: Record<string, string>;
   admin: boolean;
   authReady: boolean;
   baseHydrated: boolean;
@@ -79,6 +80,7 @@ export type BaseValue = {
   removeFromCartWhere: (match: (item: CartItem) => boolean) => void;
   clearCart: () => void;
   setUseBox: (restaurantId: string, on: boolean) => void;
+  setCartNote: (restaurantId: string, text: string) => void;
   createOrder: (input: NewOrderInput) => Promise<string>;
   createQueueOrder: (input: NewQueueOrderInput) => Promise<string>;
   setOrderPayment: (id: string, method: PaymentMethod) => Promise<void>;

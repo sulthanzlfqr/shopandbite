@@ -51,6 +51,8 @@ export type ShoppingItem = {
   allocated?: boolean;
 };
 
+export type ShoppingNote = { orderId: string; customerName: string; note: string };
+
 export type ShoppingGroup = {
   restaurantId: string;
   name: string;
@@ -58,6 +60,7 @@ export type ShoppingGroup = {
   hours?: string;
   location?: string;
   items: ShoppingItem[];
+  notes: ShoppingNote[];
 };
 
 export function aggregateShopping(
@@ -79,7 +82,10 @@ export function aggregateShopping(
         hours: r?.hours,
         location: r?.location,
         items: [],
+        notes: [],
       };
+      const note = order.restaurantNotes?.[item.restaurantId];
+      if (note && !group.notes.some((n) => n.orderId === order.id)) group.notes.push({ orderId: order.id, customerName: order.customerName, note });
       let row = group.items.find((x) => x.productId === item.productId);
       if (!row) {
         row = { productId: item.productId, restaurantId: item.restaurantId, name: item.name, unit: units.get(item.productId) || item.feeUnit || "pcs", price: item.price, qty: 0, orders: [] };
@@ -95,6 +101,7 @@ export function aggregateShopping(
   return Array.from(groups.values())
     .map((g) => ({
       ...g,
+      notes: [...g.notes].sort((a, b) => a.orderId.localeCompare(b.orderId)),
       items: g.items
         .map((i) => ({ ...i, orders: [...i.orders].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.orderId.localeCompare(a.orderId)) }))
         .sort((a, b) => a.name.localeCompare(b.name)),

@@ -3,6 +3,7 @@ import { isSelection } from "./modifiers";
 import { normalizeCode } from "./vouchers";
 import { paymentMethodShape } from "./payment-settings";
 import { TERMS_VERSION } from "./terms";
+import { parseRestaurantNotes, type RestaurantNotes } from "./restaurant-notes";
 import type { DeliveryMethod, OrderType, PaymentMethod } from "./types";
 
 export type CreateOrderInput = {
@@ -15,6 +16,7 @@ export type CreateOrderInput = {
   requestedDate?: string;
   deliverBy?: string;
   notes?: string;
+  restaurantNotes: RestaurantNotes;
   paymentMethod: PaymentMethod;
   items: { productId: string; qty: number; modifiers?: Record<string, string[]> }[];
   boxRestaurantIds: string[];
@@ -49,6 +51,8 @@ export function parseCreateOrder(raw: unknown): CreateOrderInput | { error: stri
   if (orderType === "prioritas" && (typeof b.deliverBy !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(b.deliverBy))) return { error: "Pilih tanggal dan jam paling lambat sampai." };
   const notes = parseNotes(b.notes);
   if (typeof notes !== "string") return notes;
+  const parsedNotes = parseRestaurantNotes(b.restaurantNotes);
+  if ("error" in parsedNotes) return parsedNotes;
   const paymentMethod = paymentMethodShape(b.paymentMethod);
   if (!paymentMethod) return { error: "Metode pembayaran gak valid. Pilih transfer bank atau QRIS." };
   if (!Array.isArray(b.items) || b.items.length === 0 || b.items.length > 100) return { error: "Keranjangmu kosong." };
@@ -79,6 +83,7 @@ export function parseCreateOrder(raw: unknown): CreateOrderInput | { error: stri
     requestedDate: orderType === "dadakan" ? (b.requestedDate as string) : undefined,
     deliverBy: orderType === "prioritas" ? (b.deliverBy as string) : undefined,
     notes: notes || undefined,
+    restaurantNotes: parsedNotes.notes,
     paymentMethod,
     items,
     termsVersion: TERMS_VERSION,

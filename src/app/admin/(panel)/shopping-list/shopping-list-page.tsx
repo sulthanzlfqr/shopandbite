@@ -7,6 +7,7 @@ import { Check, Layers, ListChecks, MapPin, MessageCircle, Play, Printer, Rotate
 import { PageHeader } from "@/components/admin/admin-shell";
 import { EmptyState } from "@/components/ui";
 import { Wordmark } from "@/components/brand";
+import { RestaurantNotesBox } from "@/components/order-restaurant-note";
 import { cn, formatDay, rupiah } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import { ORDER_TYPE_LABEL, shoppingPath } from "@/lib/dadakan";
@@ -231,6 +232,7 @@ export default function ShoppingListPage() {
                       </p>
                       <p className="shrink-0 font-display font-bold tabular-nums">{rupiah(g.total)}</p>
                     </header>
+                    <RestaurantNotesBox notes={g.notes} className="m-3" />
                     <ul className="divide-y divide-ink/15">
                       {g.rows.map((r) => {
                         const key = `${g.store}::${r.productId}`;

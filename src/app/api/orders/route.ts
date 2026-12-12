@@ -20,21 +20,22 @@ import { takeRateSlot } from "@/lib/rate/slot";
 import { ACTIVE_ORDER_SCAN, ACTIVE_UNPAID_MESSAGE, activeUnpaidCount, MAX_ACTIVE_UNPAID, ORDER_RATE, ORDER_RATE_MESSAGE, retryAfterSeconds } from "@/lib/rate/rules";
 import type { Address, Batch, OrderAddressSnapshot, OrderItem, Product, Restaurant } from "@/lib/types";
 import { withQuota } from "@/lib/server/quota";
+import { notesForOrder, type RestaurantNotes } from "@/lib/restaurant-notes";
 
-function restaurantItems(items: OrderItem[]) {
-  const map = new Map<string, { name: string; items: { name: string; qty: number }[] }>();
+function restaurantItems(items: OrderItem[], notes: RestaurantNotes) {
+  const map = new Map<string, { name: string; items: { name: string; qty: number }[]; note?: string }>();
   for (const item of items) {
-    const entry = map.get(item.restaurantId) ?? { name: item.restaurantName, items: [] };
+    const entry = map.get(item.restaurantId) ?? { name: item.restaurantName, items: [], ...(notes[item.restaurantId] ? { note: notes[item.restaurantId] } : {}) };
     entry.items.push({ name: item.name, qty: item.qty });
     map.set(item.restaurantId, entry);
   }
   return Array.from(map.values());
 }
 
-function restaurantQty(items: OrderItem[]) {
-  const map = new Map<string, { name: string; qty: number }>();
+function restaurantQty(items: OrderItem[], notes: RestaurantNotes) {
+  const map = new Map<string, { name: string; qty: number; note?: string }>();
   for (const item of items) {
-    const entry = map.get(item.restaurantId) ?? { name: item.restaurantName, qty: 0 };
+    const entry = map.get(item.restaurantId) ?? { name: item.restaurantName, qty: 0, ...(notes[item.restaurantId] ? { note: notes[item.restaurantId] } : {}) };
     entry.qty += item.qty;
     map.set(item.restaurantId, entry);
   }
@@ -111,6 +112,7 @@ async function postHandler(request: Request) {
   const { items, subtotal, jastipTotal, taxTotal, taxes, boxRestaurantIds, deliveryFee } = priced;
   const priorityFee = prioritas ? settings.prioritas.fee : 0;
   const total = orderTotal({ subtotal, jastip: jastipTotal, tax: taxTotal, priorityFee });
+  const restaurantNotes = notesForOrder(input.restaurantNotes, restaurantIds);
   const confirmBy = dadakan ? confirmationExpiresAt(settings.dadakan, now) : prioritas ? prioritasConfirmExpiresAt(settings.prioritas, now, input.deliverBy) : null;
 
   const data = {
@@ -129,6 +131,7 @@ async function postHandler(request: Request) {
       ? { deliverBy: input.deliverBy, priorityFee, hoursUnknown: !!hours?.unknown.length, hoursUnknownRestaurants: hours?.unknown ?? [], confirmation: pendingConfirmation(confirmBy) }
       : {}),
     notes: input.notes ?? null,
+    ...(Object.keys(restaurantNotes).length ? { restaurantNotes } : {}),
     paymentMethod: input.paymentMethod,
     status: "pending-confirmation",
     paymentStatus: "unpaid",
@@ -184,7 +187,7 @@ async function postHandler(request: Request) {
         notifyAdmin(
           batch
             ? { type: "order", orderId: id, customerName: input.customerName, total: finalTotal,
-                tax: taxTotal || undefined, restaurants: restaurantQty(items), delivery: input.delivery, batch: batchLabel(batch) }
+                tax: taxTotal || undefined, restaurants: restaurantQty(items, restaurantNotes), delivery: input.delivery, batch: batchLabel(batch) }
             : prioritas
             ? {
                 type: "prioritas",
@@ -196,7 +199,7 @@ async function postHandler(request: Request) {
                 confirmBy: confirmBy ?? "",
                 priorityFee,
                 hoursUnknown: hours?.unknown ?? [],
-                restaurants: restaurantItems(items),
+                restaurants: restaurantItems(items, restaurantNotes),
                 delivery: input.delivery,
               }
             : {
@@ -207,7 +210,7 @@ async function postHandler(request: Request) {
                 tax: taxTotal || undefined,
                 requestedDate: input.requestedDate ?? "",
                 confirmBy: confirmBy ?? "",
-                restaurants: restaurantItems(items),
+                restaurants: restaurantItems(items, restaurantNotes),
                 delivery: input.delivery,
               },
         ),

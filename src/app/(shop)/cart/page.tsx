@@ -1,6 +1,7 @@
 "use client";
 
 import { flexibleOrdering } from "@/lib/payment-settings";
+import { RestaurantNoteField } from "@/components/shop/restaurant-note-field";
 import Link from "next/link";
 import { useState } from "react";
 import { ModifierModal } from "@/components/shop/modifier-modal";
@@ -146,6 +147,7 @@ export default function CartPage() {
                     <span className="shrink-0 tabular-nums">{rupiah(g.tax.taxAmount)}</span>
                   </div>
                 )}
+                <RestaurantNoteField restaurantId={g.id} restaurantName={g.restaurant?.name ?? "resto"} className="border-t-2 border-ink/15 px-4 pt-3 pb-1" />
                 <div className="flex items-center justify-between border-t-2 border-dashed border-ink px-4 py-3 text-sm">
                   <span>Subtotal {g.restaurant?.name}</span>
                   <strong className="font-display text-base tabular-nums">{rupiah(g.subtotal)}</strong>

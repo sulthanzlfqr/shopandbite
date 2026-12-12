@@ -6,6 +6,7 @@ import { ORDER_TYPE_LABEL, orderTypeOf, scheduledDateOf } from "./dadakan";
 import { cheaperRefundTotal, fulfilledQtyOf, outstandingCharges, shortageOf, stockRefundTotal } from "./price-adjust";
 import { shortageHandling } from "./shortage";
 import { siteUrl } from "./site-url";
+import { oneLine } from "./restaurant-notes";
 import type { Batch, Order, PaymentSettings } from "./types";
 
 export type WaAudience = "customer" | "admin";
@@ -241,7 +242,20 @@ function itemLines(order: Pick<Order, "items" | "queue">): SummaryLine[] {
   return out;
 }
 
-export function itemSummary(order: Pick<Order, "items" | "queue"> & Partial<Pick<Order, "taxes" | "taxTotal">>, max = MAX_SUMMARY_ITEMS) {
+export function waSafeText(text: string) {
+  return oneLine(text).replace(/([*_~`])/g, "$1\u200B");
+}
+
+function noteLines(order: Pick<Order, "items"> & Partial<Pick<Order, "restaurantNotes">>) {
+  const out = new Map<string, string>();
+  for (const i of order.items ?? []) {
+    const note = order.restaurantNotes?.[i.restaurantId];
+    if (note && !out.has(i.restaurantName)) out.set(i.restaurantName, `  📝 Catatan: ${waSafeText(note)}`);
+  }
+  return out;
+}
+
+export function itemSummary(order: Pick<Order, "items" | "queue"> & Partial<Pick<Order, "taxes" | "taxTotal" | "restaurantNotes">>, max = MAX_SUMMARY_ITEMS) {
   const lines = itemLines(order);
   const shown = lines.slice(0, max);
   const groups = new Map<string, string[]>();
@@ -249,6 +263,7 @@ export function itemSummary(order: Pick<Order, "items" | "queue"> & Partial<Pick
   for (const t of taxRowsFor({ items: order.items ?? [], taxes: order.taxes }, order.queue?.placeName)) {
     if (groups.has(t.restaurantName)) groups.get(t.restaurantName)!.push(`  ${t.label}: ${rupiah(t.taxAmount)}`);
   }
+  for (const [r, line] of noteLines(order)) if (groups.has(r)) groups.get(r)!.push(line);
   const body = Array.from(groups, ([r, ls]) => (groups.size > 1 || r ? [`*${r}*`, ...ls].join("\n") : ls.join("\n"))).join("\n\n");
   const rest = lines.length - shown.length;
   return rest > 0 ? `${body}\n+${rest} item lainnya, cek di link pesanan` : body;

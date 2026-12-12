@@ -1,6 +1,8 @@
 "use client";
 
 import { TaxRows } from "@/components/tax-rows";
+import { OrderRestaurantNote } from "@/components/order-restaurant-note";
+import { orderRestaurantNotes } from "@/lib/restaurant-notes";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -582,6 +584,16 @@ function OrderDrawer({
               </li>
             ))}
           </ul>
+          {orderRestaurantNotes(order).length > 0 && (
+            <div data-testid="admin-restaurant-notes" className="mt-2 space-y-1.5">
+              {orderRestaurantNotes(order).map((r) => (
+                <div key={r.restaurantId}>
+                  <p className="text-[11px] font-bold tracking-wider text-pink-deep uppercase">Catatan untuk {r.restaurant}</p>
+                  <OrderRestaurantNote note={r.note} restaurant={r.restaurant} className="mt-0.5" />
+                </div>
+              ))}
+            </div>
+          )}
           <div className="mt-3 space-y-1.5 border-t-2 border-dashed border-ink pt-3">
             {orderTypeOf(order) !== "antri" && <SummaryRow label="Product cost" value={rupiah(order.subtotal)} />}
             <TaxRows order={order} fallbackName={order.queue?.placeName} />

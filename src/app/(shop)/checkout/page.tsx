@@ -27,6 +27,7 @@ import { DADAKAN_INFO, dadakanDateRange, requestedDateError } from "@/lib/dadaka
 import { orderChoice, orderChoiceSummary } from "@/lib/order-choices";
 import { useNowIso } from "@/lib/use-mounted";
 import { BatchDeadlineText } from "@/components/shop/batch-deadline";
+import { RestaurantNoteField } from "@/components/shop/restaurant-note-field";
 import type { Address, DeliveryMethod, OrderType, PaymentMethod } from "@/lib/types";
 import { markCelebrate, sessionStore } from "@/lib/motion-utils";
 import { PageSkeleton } from "@/components/motion";
@@ -360,7 +361,14 @@ export default function CheckoutPage() {
               )}
             </div>
             {fieldError("batch")}
-            <label htmlFor="notes" className="label mt-5">Catatan (opsional)</label>
+            {groups.length > 0 && (
+              <div data-testid="checkout-restaurant-notes" className="mt-5 space-y-3">
+                {groups.map(([rid, lines]) => (
+                  <RestaurantNoteField key={rid} restaurantId={rid} restaurantName={lines[0].restaurant?.name ?? "resto"} />
+                ))}
+              </div>
+            )}
+            <label htmlFor="notes" className="label mt-5">Catatan untuk pesanan ini (opsional)</label>
             <textarea id="notes" rows={3} className="input py-3" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Varian rasa, request packing, dll." maxLength={300} />
           </fieldset>
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { TaxRows } from "@/components/tax-rows";
+import { OrderRestaurantNote } from "@/components/order-restaurant-note";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -588,6 +589,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
                       </li>
                     ))}
                   </ul>
+                  <OrderRestaurantNote note={order.restaurantNotes?.[items[0]?.restaurantId ?? ""]} restaurant={rest} />
                 </div>
               ))}
             </div>

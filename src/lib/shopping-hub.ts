@@ -151,7 +151,8 @@ export function antriToday(orders: Pick<Order, "status" | "paymentStatus" | "ord
 }
 
 export type ListRow = { productId: string; name: string; price: number; qty: number; orders: number; types: HubType[] };
-export type ListStore = { store: string; rows: ListRow[]; total: number; boxOrders: number };
+export type ListNote = { orderId: string; customerName: string; note: string };
+export type ListStore = { store: string; rows: ListRow[]; total: number; boxOrders: number; notes: ListNote[] };
 
 export function hubOrders(orders: Order[], keys: string[]) {
   const set = new Set(keys);
@@ -159,19 +160,21 @@ export function hubOrders(orders: Order[], keys: string[]) {
 }
 
 export function listStores(orders: Order[]): ListStore[] {
-  const stores = new Map<string, { rows: Map<string, ListRow>; boxOrders: number }>();
+  const stores = new Map<string, { rows: Map<string, ListRow>; boxOrders: number; notes: ListNote[] }>();
   for (const o of orders) {
     const type = orderTypeOf(o);
     if (type === "antri") continue;
     for (const rid of o.boxRestaurantIds ?? []) {
       const name = o.items.find((i) => i.restaurantId === rid)?.restaurantName;
       if (!name) continue;
-      const s = stores.get(name) ?? { rows: new Map(), boxOrders: 0 };
+      const s = stores.get(name) ?? { rows: new Map(), boxOrders: 0, notes: [] };
       s.boxOrders += 1;
       stores.set(name, s);
     }
     for (const i of activeItems(o)) {
-      const s = stores.get(i.restaurantName) ?? { rows: new Map<string, ListRow>(), boxOrders: 0 };
+      const s = stores.get(i.restaurantName) ?? { rows: new Map<string, ListRow>(), boxOrders: 0, notes: [] };
+      const note = o.restaurantNotes?.[i.restaurantId];
+      if (note && !s.notes.some((n) => n.orderId === o.id)) s.notes.push({ orderId: o.id, customerName: o.customerName, note });
       for (const l of deliveredLines(i)) {
         const row = s.rows.get(l.productId) ?? { productId: l.productId, name: l.name, price: l.price, qty: 0, orders: 0, types: [] };
         row.qty += l.qty;
@@ -185,7 +188,7 @@ export function listStores(orders: Order[]): ListStore[] {
   return Array.from(stores.entries())
     .map(([store, s]) => {
       const rows = Array.from(s.rows.values()).map((r) => ({ ...r, types: [...r.types].sort((a, b) => HUB_TYPE_ORDER[a] - HUB_TYPE_ORDER[b]) }));
-      return { store, rows, total: rows.reduce((sum, r) => sum + r.price * r.qty, 0), boxOrders: s.boxOrders };
+      return { store, rows, total: rows.reduce((sum, r) => sum + r.price * r.qty, 0), boxOrders: s.boxOrders, notes: [...s.notes].sort((a, b) => a.orderId.localeCompare(b.orderId)) };
     })
     .filter((s) => s.rows.length > 0)
     .sort((a, b) => a.store.localeCompare(b.store));

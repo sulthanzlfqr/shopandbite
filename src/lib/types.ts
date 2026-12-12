@@ -485,6 +485,7 @@ export type Order = {
   queueFee?: number;
   restaurantIds: string[];
   notes?: string;
+  restaurantNotes?: Record<string, string>;
   items: OrderItem[];
   boxRestaurantIds?: string[];
   subtotal: number;

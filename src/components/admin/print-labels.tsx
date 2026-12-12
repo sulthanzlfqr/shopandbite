@@ -207,7 +207,7 @@ export function PrintLabels() {
 
 function Label({ order, batch, products, qr }: { order: Order; batch?: Batch; products: Product[]; qr?: string }) {
   const groups = labelGroups(order, products);
-  const lines = groups.reduce((s, g) => s + g.items.length + 1, 0);
+  const lines = groups.reduce((s, g) => s + g.items.length + 1 + (g.note ? 2 : 0), 0);
   const dense = lines > 14;
   return (
     <div className={cn("flex h-full flex-col p-[5mm] leading-tight", dense ? "text-[7.5pt]" : "text-[9pt]")}>
@@ -252,6 +252,11 @@ function Label({ order, batch, products, qr }: { order: Order; batch?: Batch; pr
                 </li>
               ))}
             </ul>
+            {g.note && (
+              <p data-testid="label-restaurant-note" className="mt-[0.5mm] border-2 border-black px-[1.5mm] py-[0.5mm] font-bold break-words whitespace-pre-line">
+                Catatan: {g.note}
+              </p>
+            )}
           </div>
         ))}
       </div>
@@ -305,6 +310,16 @@ function Nota({ order }: { order: Order }) {
           ))}
         </tbody>
       </table>
+      {n.restaurantNotes.length > 0 && (
+        <div data-testid="nota-restaurant-notes" className="mt-[2mm] space-y-[0.6mm] border-t border-black pt-[1.5mm]">
+          {n.restaurantNotes.map((r) => (
+            <p key={r.restaurantId} className="break-words whitespace-pre-line">
+              <span className="font-bold">Catatan {r.restaurant}: </span>
+              {r.note}
+            </p>
+          ))}
+        </div>
+      )}
       <div className="mt-auto space-y-[0.8mm] border-t-2 border-black pt-[2mm]">
         <Row label="Harga produk" value={rupiah(n.subtotal)} />
         {n.taxes.map((t) => (
